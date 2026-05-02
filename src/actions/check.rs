@@ -104,6 +104,12 @@ impl Action for Check {
                 }
             }
         }
+        if !winget_urls.is_empty() && !self.quiet {
+            println!(
+                "   {} WinGet index ...",
+                "Fetching".green().bold(),
+            );
+        }
         for url in &winget_urls {
             crate::sources::winget::refresh_cache(runtime, url).await?;
         }
@@ -118,7 +124,7 @@ impl Action for Check {
                     resolve_sources(&ch.sources, &sw.source_configs, &config.costom_sources)?;
 
                 for sk in resolved.keys() {
-                    let label = format!("{} / {} / {}", sw.id, ch.name, sk);
+                    let label = format!("{} - {} ({})", sw.name.bold(), ch.name.green(), sk);
 
                     let source = dispatch_source(sk, &resolved)?;
                     match source.check(runtime).await {
@@ -236,9 +242,9 @@ impl Action for Check {
         }
 
         if failed > 0 {
-            Err(RuntimeError::IO(std::io::Error::other(
-                format!("{failed} source(s) failed"),
-            )))
+            Err(RuntimeError::IO(std::io::Error::other(format!(
+                "{failed} source(s) failed"
+            ))))
         } else {
             Ok(())
         }
