@@ -2,6 +2,10 @@
 name = "installer-updates-checker"
 version = "0.0.1"
 edition = "2024"
+authors = ["William Zhong"]
+readme = "README.md"
+license = "MIT"
+description = "Updates Checker for Installers"
 
 [[bin]]
 name = "instckr"
