@@ -177,7 +177,7 @@ impl WinGet {
             "SELECT v.version FROM versions v
              WHERE v.rowid IN (
                  SELECT m.version FROM manifest m
-                 WHERE m.id = (SELECT i.rowid FROM ids i WHERE i.id = ?1)
+                 WHERE m.id = (SELECT i.rowid FROM ids i WHERE i.id = ?1 COLLATE NOCASE)
              )
              ORDER BY v.version DESC
              LIMIT 1",
