@@ -77,8 +77,6 @@ impl Action for Check {
         let db = runtime.load_database("current.db")?;
         db.create_tables()?;
 
-        let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-
         let mut success = 0u32;
         let mut failed = 0u32;
         let mut retry_queue: VecDeque<RetryItem> = VecDeque::new();
@@ -127,6 +125,7 @@ impl Action for Check {
                     match source.check(runtime).await {
                         Ok(version) => {
                             success += 1;
+                            let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
                             db.update_info(sw, ch, sk, &version, &now)?;
                             if !self.quiet {
                                 println!(
@@ -186,6 +185,7 @@ impl Action for Check {
                         name: item.ch_name,
                         sources: Default::default(),
                     };
+                    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
                     db.update_info(&sw, &ch, &item.sk, &version, &now)?;
                     if !self.quiet {
                         println!(
