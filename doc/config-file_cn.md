@@ -127,13 +127,17 @@ version-regex = '(?P<version>.+)'
 
 对一个固定 URL 发 HEAD 请求，用以下方式之一确定版本：
 
+- 如果配置了 `version-in-url`：从最终 URL（追踪重定向后）中用正则提取版本
 - 如果配置了 `version-in-filename`：从 URL 文件名或 `Content-Disposition` 头中提取版本（同时识别标准 `filename` 和 RFC 5987 `filename*=` 参数，其他参数如 `size` 等会被忽略）
 - 否则：使用 `Last-Modified` 或 `Date` 响应头的时间戳（格式 `YYYY-MM-DD HH:MM:SS`）
+
+`version-in-url` 和 `version-in-filename` 互斥，不能同时使用。
 
 | 参数 | 必需 | 默认值 | 说明 |
 |------|------|--------|------|
 | `url` | 是 | — | 目标文件 URL |
-| `version-in-filename` | 否 | — | 从文件名提取版本的正则；不配置则用时间戳 |
+| `version-in-url` | 否 | — | 从最终 URL 提取版本的正则；与 `version-in-filename` 互斥 |
+| `version-in-filename` | 否 | — | 从文件名提取版本的正则；与 `version-in-url` 互斥 |
 | `headers` | 否 | — | 自定义 HTTP 请求头（注意：因使用 redirect policy，headers 在 client builder 级别设置） |
 
 ```toml
@@ -143,6 +147,15 @@ source = "fixed-link"
 [softwares.sources.params]
 url = "https://example.com/app-v1.2.3.zip"
 version-in-filename = 'v(?P<version>[0-9.]+)'
+```
+
+```toml
+[[softwares.sources]]
+source = "fixed-link"
+
+[softwares.sources.params]
+url = "https://dl.example.com/apps/1.2.3/download"
+version-in-url = '/(?P<version>[0-9.]+)/'
 ```
 
 ### `external-command`

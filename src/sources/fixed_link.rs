@@ -44,6 +44,7 @@ fn build_header_map(
 pub struct FixedLink {
     url: String,
     version_in_filename: Option<Regex>,
+    version_in_url: Option<Regex>,
     custom_headers: Option<Vec<(String, String)>>,
 }
 
@@ -129,11 +130,32 @@ impl Source for FixedLink {
             })
             .transpose()?;
 
+        let version_in_url = config
+            .get("version-in-url")
+            .and_then(|v| v.as_str())
+            .map(|s| {
+                Regex::new(s).map_err(|e| {
+                    RuntimeError::SourceError(
+                        SourceKind::FixedLink,
+                        format!("invalid version-in-url: {e}"),
+                    )
+                })
+            })
+            .transpose()?;
+
+        if version_in_filename.is_some() && version_in_url.is_some() {
+            return Err(RuntimeError::SourceError(
+                SourceKind::FixedLink,
+                "\"version-in-filename\" and \"version-in-url\" are mutually exclusive".to_string(),
+            ));
+        }
+
         let custom_headers = parse_headers(config);
 
         Ok(Self {
             url,
             version_in_filename,
+            version_in_url,
             custom_headers,
         })
     }
@@ -166,7 +188,21 @@ impl Source for FixedLink {
 
         let final_url = response.url();
 
-        if let Some(ref regex) = self.version_in_filename {
+        if let Some(ref regex) = self.version_in_url {
+            let url_str = final_url.as_str();
+            let version = regex
+                .captures(url_str)
+                .and_then(|caps| caps.name("version"))
+                .map(|m| m.as_str().to_string())
+                .ok_or_else(|| {
+                    RuntimeError::SourceError(
+                        kind,
+                        format!("version-in-url did not match url '{url_str}'"),
+                    )
+                })?;
+
+            Ok(version)
+        } else if let Some(ref regex) = self.version_in_filename {
             let cd_header = response
                 .headers()
                 .get("Content-Disposition")

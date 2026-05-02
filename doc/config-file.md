@@ -127,13 +127,17 @@ version-regex = '(?P<version>.+)'
 
 Sends a HEAD request to a fixed URL and determines the version by one of the following strategies:
 
+- If `version-in-url` is configured: extracts the version from the final URL (after following redirects)
 - If `version-in-filename` is configured: extracts the version from the URL's filename or the `Content-Disposition` header (both standard `filename` and RFC 5987 `filename*=` parameters are recognized; other parameters like `size` are ignored)
 - Otherwise: uses the `Last-Modified` or `Date` response header timestamp (formatted as `YYYY-MM-DD HH:MM:SS`)
+
+`version-in-url` and `version-in-filename` are mutually exclusive and cannot be used together.
 
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
 | `url` | Yes | — | Target file URL |
-| `version-in-filename` | No | — | Regex to extract version from the filename; when omitted, uses the timestamp |
+| `version-in-url` | No | — | Regex to extract version from the final URL; mutually exclusive with `version-in-filename` |
+| `version-in-filename` | No | — | Regex to extract version from the filename; mutually exclusive with `version-in-url` |
 | `headers` | No | — | Custom HTTP request headers (note: applied at the client-builder level due to the redirect policy) |
 
 ```toml
@@ -143,6 +147,15 @@ source = "fixed-link"
 [softwares.sources.params]
 url = "https://example.com/app-v1.2.3.zip"
 version-in-filename = 'v(?P<version>[0-9.]+)'
+```
+
+```toml
+[[softwares.sources]]
+source = "fixed-link"
+
+[softwares.sources.params]
+url = "https://dl.example.com/apps/1.2.3/download"
+version-in-url = '/(?P<version>[0-9.]+)/'
 ```
 
 ### `external-command`
