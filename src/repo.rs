@@ -1,0 +1,238 @@
+use std::{collections::HashMap, str::FromStr};
+
+use strfmt::strfmt;
+
+use crate::common::{RuntimeError, Void};
+
+/// The type of a version source.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum SourceKind {
+    GitHubRelease,
+    GitHubRepoArchive,
+    WinGet,
+    WebPageTag,
+    WebPageText,
+    FixedLink,
+    ExternalCommand,
+    Costom(String),
+}
+
+impl FromStr for SourceKind {
+    type Err = Void;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "github-release" => Ok(Self::GitHubRelease),
+            "github-repo" => Ok(Self::GitHubRepoArchive),
+            "winget" => Ok(Self::WinGet),
+            "webpage-tag" => Ok(Self::WebPageTag),
+            "webpage-text" => Ok(Self::WebPageText),
+            "fixed-link" => Ok(Self::FixedLink),
+            "external-command" => Ok(Self::ExternalCommand),
+            _ => Ok(Self::Costom(s.to_string())),
+        }
+    }
+}
+
+impl std::fmt::Display for SourceKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::GitHubRelease => write!(f, "github-release"),
+            Self::GitHubRepoArchive => write!(f, "github-repo"),
+            Self::WinGet => write!(f, "winget"),
+            Self::WebPageTag => write!(f, "webpage-tag"),
+            Self::WebPageText => write!(f, "webpage-text"),
+            Self::FixedLink => write!(f, "fixed-link"),
+            Self::ExternalCommand => write!(f, "external-command"),
+            Self::Costom(s) => write!(f, "{s}"),
+        }
+    }
+}
+
+/// Condition for injecting conditional parameters in a custom source definition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ParamCondition {
+    Exists,
+    NotExist,
+}
+
+impl FromStr for ParamCondition {
+    type Err = RuntimeError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "arg-exists" => Ok(Self::Exists),
+            "arg-not-exist" => Ok(Self::NotExist),
+            _ => Err(RuntimeError::UnknownCondition(s.to_string())),
+        }
+    }
+}
+
+/// A raw TOML table used for source configuration.
+pub type TOMLTable = HashMap<String, toml::Value>;
+
+/// A map from source kind to its resolved configuration parameters.
+pub type SourceConfig = HashMap<SourceKind, TOMLTable>;
+
+/// A named channel within a software entry.
+#[derive(Debug, Clone)]
+pub struct Channel {
+    pub name: String,
+    pub sources: SourceConfig,
+}
+
+/// Describes when a conditional parameter should be injected into a custom source.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ConditionalParam {
+    pub arg: String,
+    pub condition: ParamCondition,
+}
+
+/// A software entry parsed from `repo.toml`.
+#[derive(Debug, Clone)]
+pub struct Software {
+    pub id: String,
+    pub name: String,
+    pub channels: Vec<Channel>,
+    pub source_configs: SourceConfig,
+}
+
+/// A custom source template defined in `[[sources]]`.
+#[derive(Debug, Clone)]
+pub struct CostomSource {
+    pub name: String,
+    pub base: SourceKind,
+    pub args: HashMap<String, bool>,
+    pub params: HashMap<String, toml::Value>,
+    pub conditional_params: HashMap<ConditionalParam, TOMLTable>,
+}
+
+/// The full repository configuration parsed from `repo.toml`.
+#[derive(Debug, Clone)]
+pub struct Repository {
+    pub softwares: Vec<Software>,
+    pub costom_sources: Vec<CostomSource>,
+}
+
+/// Apply strfmt-style string templates using the given variable map, recursing into arrays and tables.
+fn apply_strfmt_value(value: &toml::Value, vars: &HashMap<String, String>) -> toml::Value {
+    match value {
+        toml::Value::String(s) => strfmt(s, vars)
+            .map(toml::Value::String)
+            .unwrap_or_else(|_| toml::Value::String(s.clone())),
+        toml::Value::Array(arr) => {
+            toml::Value::Array(arr.iter().map(|v| apply_strfmt_value(v, vars)).collect())
+        }
+        toml::Value::Table(table) => toml::Value::Table(
+            table
+                .iter()
+                .map(|(k, v)| (k.clone(), apply_strfmt_value(v, vars)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// Convert a `TOMLTable` into a flat string map for strfmt variable substitution.
+fn toml_table_to_str_map(table: &TOMLTable) -> HashMap<String, String> {
+    table
+        .iter()
+        .map(|(k, v)| {
+            let s = match v {
+                toml::Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            (k.clone(), s)
+        })
+        .collect()
+}
+
+/// Merge software-level and channel-level source configurations, resolving custom sources.
+pub fn resolve_sources(
+    channel_sources: &SourceConfig,
+    software_source_config: &SourceConfig,
+    costom_sources: &[CostomSource],
+) -> Result<SourceConfig, RuntimeError> {
+    let mut resolved = SourceConfig::new();
+
+    let extend_source = |resolved: &mut SourceConfig,
+                         kind: &SourceKind,
+                         params: &TOMLTable|
+     -> Result<(), RuntimeError> {
+        match kind {
+            SourceKind::Costom(name) => {
+                let costom = costom_sources
+                    .iter()
+                    .find(|s| s.name == *name)
+                    .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
+                let mut visited = Vec::new();
+                let (rk, rp) = resolve_costom_source(costom, costom_sources, params, &mut visited)?;
+                resolved.entry(rk).or_default().extend(rp);
+            }
+            other => {
+                resolved
+                    .entry(other.clone())
+                    .or_default()
+                    .extend(params.iter().map(|(k, v)| (k.clone(), v.clone())));
+            }
+        }
+        Ok(())
+    };
+
+    for (kind, params) in software_source_config {
+        extend_source(&mut resolved, kind, params)?;
+    }
+    for (kind, params) in channel_sources {
+        extend_source(&mut resolved, kind, params)?;
+    }
+
+    Ok(resolved)
+}
+
+/// Recursively resolve a custom source into a concrete source kind and its parameter map.
+fn resolve_costom_source(
+    costom_source: &CostomSource,
+    costom_sources: &[CostomSource],
+    resolved: &TOMLTable,
+    visited: &mut Vec<String>,
+) -> Result<(SourceKind, TOMLTable), RuntimeError> {
+    if visited.contains(&costom_source.name) {
+        return Err(RuntimeError::RecursiveBase(costom_source.name.clone()));
+    }
+    visited.push(costom_source.name.clone());
+
+    let (base_kind, base_params) = match &costom_source.base {
+        SourceKind::Costom(name) => {
+            let base_source = costom_sources
+                .iter()
+                .find(|s| s.name == *name)
+                .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
+            resolve_costom_source(base_source, costom_sources, resolved, visited)?
+        }
+        base => (base.clone(), TOMLTable::new()),
+    };
+
+    let vars = toml_table_to_str_map(resolved);
+
+    let formatted_params: TOMLTable = costom_source
+        .params
+        .iter()
+        .chain(
+            costom_source
+                .conditional_params
+                .iter()
+                .filter(|(cond, _)| {
+                    let exists = resolved.contains_key(&cond.arg);
+                    matches!(
+                        (cond.condition, exists),
+                        (ParamCondition::Exists, true) | (ParamCondition::NotExist, false)
+                    )
+                })
+                .flat_map(|(_, cp)| cp.iter()),
+        )
+        .map(|(k, v)| (k.clone(), apply_strfmt_value(v, &vars)))
+        .collect();
+
+    let mut final_params = base_params;
+    final_params.extend(formatted_params);
+
+    Ok((base_kind, final_params))
+}

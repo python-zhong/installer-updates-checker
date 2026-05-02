@@ -1,0 +1,121 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::common::RuntimeError;
+use crate::config::parse_config;
+use crate::database::SoftwareInfoDB;
+use crate::repo::Repository;
+
+/// Provides access to runtime paths, config loading, and database access.
+pub struct Runtime {
+    data_dir: Option<PathBuf>,
+}
+
+impl Runtime {
+    pub fn new(data_dir: Option<PathBuf>) -> Self {
+        Self { data_dir }
+    }
+
+    /// Get the data directory path (from CLI `--data-dir`, or defaults to current directory).
+    pub fn data_dir(&self) -> &Path {
+        self.data_dir.as_deref().unwrap_or(Path::new("."))
+    }
+
+    /// Get the path to the config file (`repo.toml` inside the data directory).
+    pub fn repo_file_path(&self) -> PathBuf {
+        self.data_dir().join("repo.toml")
+    }
+
+    /// Get the path to the database directory (`db/` inside the data directory).
+    pub fn database_dir(&self) -> PathBuf {
+        self.data_dir().join("db")
+    }
+
+    /// Get the path to the source data cache directory (`data/` inside the data directory).
+    pub fn source_data_dir(&self) -> PathBuf {
+        self.data_dir().join("data")
+    }
+
+    /// Get the path to the scripts directory (`scripts/` inside the data directory).
+    pub fn script_dir(&self) -> PathBuf {
+        self.data_dir().join("scripts")
+    }
+
+    /// Create the data directory and all subdirectories (db, data, scripts) if they don't exist.
+    pub fn create_data_dir(&self) -> Result<(), RuntimeError> {
+        let data_dir = self.data_dir();
+
+        // Validate and create data directory
+        if data_dir.is_file() {
+            return Err(RuntimeError::RepoDirError(format!(
+                "data directory is a file: {}",
+                data_dir.display()
+            )));
+        }
+        if !data_dir.exists() {
+            fs::create_dir_all(data_dir)?;
+        }
+
+        // Config file
+        let config_file = self.repo_file_path();
+        if config_file.is_dir() {
+            return Err(RuntimeError::RepoDirError(format!(
+                "config file is a directory: {}",
+                config_file.display()
+            )));
+        }
+        if !config_file.exists() {
+            fs::write(&config_file, "")?;
+        }
+
+        // Database directory
+        let db_dir = self.database_dir();
+        if db_dir.is_file() {
+            return Err(RuntimeError::RepoDirError(format!(
+                "database directory is a file: {}",
+                db_dir.display()
+            )));
+        }
+        if !db_dir.exists() {
+            fs::create_dir_all(&db_dir)?;
+        }
+
+        // Source data directory
+        let src_dir = self.source_data_dir();
+        if src_dir.is_file() {
+            return Err(RuntimeError::RepoDirError(format!(
+                "source data directory is a file: {}",
+                src_dir.display()
+            )));
+        }
+        if !src_dir.exists() {
+            fs::create_dir_all(&src_dir)?;
+        }
+
+        // Scripts directory
+        let scripts_dir = self.script_dir();
+        if scripts_dir.is_file() {
+            return Err(RuntimeError::RepoDirError(format!(
+                "scripts directory is a file: {}",
+                scripts_dir.display()
+            )));
+        }
+        if !scripts_dir.exists() {
+            fs::create_dir_all(&scripts_dir)?;
+        }
+
+        Ok(())
+    }
+
+    /// Load and parse the config file (`repo.toml`).
+    pub async fn load_config(&self) -> Result<Repository, RuntimeError> {
+        let config_path = self.repo_file_path();
+        let content = tokio::fs::read_to_string(&config_path).await?;
+        parse_config(&content)
+    }
+
+    /// Open a database file by name (e.g. `current.db` or `local.db`) from the database directory.
+    pub fn load_database(&self, name: &str) -> Result<SoftwareInfoDB, RuntimeError> {
+        SoftwareInfoDB::new(self.database_dir().join(name))
+    }
+}

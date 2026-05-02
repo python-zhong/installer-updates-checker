@@ -1,0 +1,138 @@
+use std::path::PathBuf;
+
+use rusqlite::Connection;
+
+use crate::common::RuntimeError;
+use crate::repo::{Channel, Software, SourceKind};
+
+/// A stored version check result retrieved from the database.
+pub struct LastCheckInfo {
+    pub version_info: String,
+    pub last_check: String,
+}
+
+/// A SQLite-backed database for persisting version check results.
+pub struct SoftwareInfoDB {
+    conn: Connection,
+}
+
+impl SoftwareInfoDB {
+    /// Open or create a database at the given path.
+    pub fn new(path: PathBuf) -> Result<Self, RuntimeError> {
+        Ok(Self {
+            conn: Connection::open(path)?,
+        })
+    }
+
+    /// Create the softwares table if it does not already exist.
+    pub fn create_tables(&self) -> Result<(), RuntimeError> {
+        self.conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS softwares (
+                name TEXT,
+                id TEXT,
+                channel TEXT,
+                source TEXT,
+                version_info TEXT,
+                last_check TEXT,
+                UNIQUE(id, channel, source)
+            );",
+        )?;
+        Ok(())
+    }
+
+    /// Remove database rows for software/channel/source combinations that no longer exist in config.
+    pub fn remove_unused(&self, softwares: &[Software]) -> Result<(), RuntimeError> {
+        use std::collections::HashSet;
+
+        let mut valid: HashSet<(String, String, String)> = HashSet::new();
+        for sw in softwares {
+            for ch in &sw.channels {
+                for sk in ch.sources.keys().chain(sw.source_configs.keys()) {
+                    valid.insert((sw.id.clone(), ch.name.clone(), sk.to_string()));
+                }
+            }
+        }
+
+        let existing: Vec<(String, String, String)> = {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT id, channel, source FROM softwares")?;
+            stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+
+        for (id, channel, source) in existing {
+            let key = (id, channel, source);
+            if !valid.contains(&key) {
+                self.conn.execute(
+                    "DELETE FROM softwares WHERE id = ?1 AND channel = ?2 AND source = ?3",
+                    rusqlite::params![key.0, key.1, key.2],
+                )?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Commit the current transaction.
+    pub fn commit(&self) -> Result<(), RuntimeError> {
+        self.conn.execute("COMMIT", [])?;
+        Ok(())
+    }
+
+    /// Fetch stored check info for a specific software/channel/source combination.
+    pub fn fetch_info(
+        &self,
+        software: &Software,
+        channel: &Channel,
+        source: &SourceKind,
+    ) -> Result<Option<LastCheckInfo>, RuntimeError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT version_info, last_check FROM softwares WHERE id = ?1 AND channel = ?2 AND source = ?3",
+        )?;
+        let mut rows = stmt.query(rusqlite::params![
+            software.id,
+            channel.name,
+            source.to_string()
+        ])?;
+        match rows.next()? {
+            Some(row) => {
+                let version_info: String = row.get(0)?;
+                let last_check: String = row.get(1)?;
+                Ok(Some(LastCheckInfo {
+                    version_info,
+                    last_check,
+                }))
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// Insert or update a version check result for a specific software/channel/source.
+    pub fn update_info(
+        &self,
+        software: &Software,
+        channel: &Channel,
+        source: &SourceKind,
+        version_info: &str,
+        last_check: &str,
+    ) -> Result<(), RuntimeError> {
+        self.conn.execute(
+            "INSERT INTO softwares (name, id, channel, source, version_info, last_check)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(id, channel, source) DO UPDATE SET
+                name = excluded.name,
+                version_info = excluded.version_info,
+                last_check = excluded.last_check",
+            rusqlite::params![
+                software.name,
+                software.id,
+                channel.name,
+                source.to_string(),
+                version_info,
+                last_check,
+            ],
+        )?;
+        Ok(())
+    }
+}

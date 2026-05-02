@@ -1,0 +1,278 @@
+# repo.toml 配置文件
+
+配置文件位于实例目录，文件名为 `repo.toml`。实例目录默认为当前工作目录，可通过 CLI `--data-dir` 或环境变量 `INSTUPD_DATA_DIR` 改变。
+
+## 顶层结构
+
+```toml
+[[sources]]      # 自定义来源定义（可选）
+[[softwares]]    # 软件定义（至少一个）
+```
+
+## 软件定义 `[[softwares]]`
+
+```toml
+[[softwares]]
+id = "7zip.7zip"            # 唯一标识符
+name = "7-Zip"              # 显示名称
+
+# 软件级别的来源配置（会被 channel 继承和覆盖）
+[[softwares.sources]]
+source = "github-release"   # 来源类型
+[softwares.sources.params]
+repo = "ip7z/7zip"          # 来源参数
+
+# 频道列表
+[[softwares.channels]]
+name = "stable"             # 频道名
+```
+
+来源的最终配置由 **software 级别** 和 **channel 级别** 合并而成。channel 级别的参数会覆盖 software 级别的同名参数。若使用了自定义来源（`[sources]`），`resolve_sources` 会递归解析并合并。
+
+> **提示：** 当 channel 级别的来源与 software 级别完全相同时，可以省略 `[[softwares.channels.sources]]` 部分——channel 会自动继承 software 级别的来源。仅当需要为特定 channel 覆盖或新增来源类型时，才需添加 `[[softwares.channels.sources]]`。
+
+---
+
+## 来源类型
+
+所有来源都使用 `(?P<version>...)` 命名捕获组从原始文本中提取版本号。
+
+### `github-release`
+
+从 GitHub 最新 Release 中获取版本信息。
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `repo` | 是 | — | GitHub 仓库名，格式 `owner/repo` |
+| `type` | 是 | — | `"tag"`（取 tag_name）或 `"title"`（取 release title） |
+| `version-regex` | 是 | — | 从 tag/title 中提取版本的正则表达式 |
+| `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub） |
+| `api-key` | 否 | — | GitHub API 密钥（提高速率限制） |
+
+```toml
+[[softwares.sources]]
+source = "github-release"
+
+[softwares.sources.params]
+repo = "ip7z/7zip"
+type = "tag"
+version-regex = '(?P<version>.+)'
+```
+
+### `github-repo`
+
+获取 GitHub 仓库最新 commit 的 SHA（用于追踪开发版）。
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `repo` | 是 | — | GitHub 仓库名，格式 `owner/repo` |
+| `branch` | 否 | 默认分支 | 目标分支名 |
+| `sha-length` | 否 | `12` | 短 SHA 长度（范围 6–40）；例如 `7` 表示 7 位 SHA |
+| `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL |
+| `api-key` | 否 | — | GitHub API 密钥 |
+
+```toml
+[[softwares.sources]]
+source = "github-repo"
+
+[softwares.sources.params]
+repo = "astral-sh/uv"
+branch = "main"
+```
+
+### `webpage-tag`
+
+抓取网页中 CSS 选择器匹配元素的文本内容，再用正则提取版本。
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `url` | 是 | — | 目标网页 URL |
+| `selector` | 是 | — | CSS 选择器 |
+| `version-regex` | 是 | — | 从元素纯文本中提取版本的正则 |
+| `headers` | 否 | — | 自定义 HTTP 请求头 |
+
+```toml
+[[softwares.sources]]
+source = "webpage-tag"
+
+[softwares.sources.params]
+url = "https://example.com/download"
+selector = ".version-tag"
+version-regex = 'v(?P<version>[0-9.]+)'
+
+[softwares.sources.params.headers]
+Referer = "https://example.com"
+```
+
+### `webpage-text`
+
+抓取整个网页的文本内容，用正则全局搜索版本。
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `url` | 是 | — | 目标网页 URL |
+| `version-regex` | 是 | — | 从页面全文匹配版本的正则 |
+| `headers` | 否 | — | 自定义 HTTP 请求头 |
+
+```toml
+[[softwares.sources]]
+source = "webpage-text"
+
+[softwares.sources.params]
+url = "https://example.com/version.txt"
+version-regex = '(?P<version>.+)'
+```
+
+### `fixed-link`
+
+对一个固定 URL 发 HEAD 请求，用以下方式之一确定版本：
+
+- 如果配置了 `version-in-filename`：从 URL 文件名或 `Content-Disposition` 头中提取版本（同时识别标准 `filename` 和 RFC 5987 `filename*=` 参数，其他参数如 `size` 等会被忽略）
+- 否则：使用 `Last-Modified` 或 `Date` 响应头的时间戳（格式 `YYYY-MM-DD HH:MM:SS`）
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `url` | 是 | — | 目标文件 URL |
+| `version-in-filename` | 否 | — | 从文件名提取版本的正则；不配置则用时间戳 |
+| `headers` | 否 | — | 自定义 HTTP 请求头（注意：因使用 redirect policy，headers 在 client builder 级别设置） |
+
+```toml
+[[softwares.sources]]
+source = "fixed-link"
+
+[softwares.sources.params]
+url = "https://example.com/app-v1.2.3.zip"
+version-in-filename = 'v(?P<version>[0-9.]+)'
+```
+
+### `external-command`
+
+执行外部命令，从 stdout 中提取版本。
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `arg<n>` | 是 | — | 命令及其参数，按 `<n>` 数字排序构建（n>=0） |
+| `version-regex` | 是 | — | 从 stdout 提取版本的正则 |
+| `env` | 否 | — | 设置环境变量表 |
+| `cwd` | 否 | `scripts/` | 工作目录 |
+
+```toml
+[[softwares.sources]]
+source = "external-command"
+
+[softwares.sources.params]
+arg0 = "python3"
+arg1 = "check_version.py"
+arg2 = "--flag"
+version-regex = '(?P<version>[0-9.]+)'
+
+[softwares.sources.params.env]
+PATH = "/usr/local/bin"
+```
+
+### `winget`
+
+从 Windows 包管理器（WinGet）缓存中查询版本。
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `winget-id` | 是 | — | WinGet 包 ID |
+| `source-url` | 否 | `https://cdn.winget.microsoft.com/cache` | 自定义 WinGet 缓存源 URL |
+
+```toml
+[[softwares.sources]]
+source = "winget"
+
+[softwares.sources.params]
+winget-id = "7zip.7zip"
+```
+
+WinGet 缓存在 `check` 命令的预扫描阶段自动刷新（每个唯一 `source-url` 只刷新一次）。
+
+---
+
+## 自定义来源 `[[sources]]`
+
+自定义来源允许以已有来源类型为 `base`，预定义参数模板，并在软件配置中按名称引用。
+
+```toml
+[[sources]]
+name = "my-app-github"        # 自定义来源名称
+base = "github-release"       # 基类型：内置来源类型或其他自定义来源名称
+
+# 声明需要的参数（由引用的软件在 params 中提供）
+[[sources.args]]
+name = "project"                 # 参数名
+required = true               # 是否必需
+
+[[sources.args]]
+name = "token"
+required = false
+
+# 基础参数（可使用 {arg_name} 引用传入的参数值）
+[sources.params]
+repo = "my-org/{project}"
+type = "tag"
+version-regex = '(?P<version>.+)'
+
+# 条件参数：仅当某个参数存在/不存在时额外注入
+[[sources.params.if]]
+condition = "arg-exists"       # 条件："arg-exists" 或 "arg-not-exist"
+arg = "token"                  # 检查的参数名
+
+[sources.params.if.params]
+api-key = "{token}"
+```
+
+### 条件参数
+
+| 条件 | 说明 |
+|------|------|
+| `arg-exists` | 当指定参数存在时，注入额外参数 |
+| `arg-not-exist` | 当指定参数不存在时，注入额外参数 |
+
+### 参数模板
+
+自定义来源的 `params` 中可以使用 `{arg_name}` 语法引用调用方传入的值（通过 `strfmt` 库实现模板替换）。
+
+### 递归解析
+
+自定义来源的 `base` 可以是另一个自定义来源，实现多层继承。循环引用会触发编译错误。
+
+### 使用自定义来源
+
+在软件配置中直接以自定义来源的 `name` 作为 `source` 值：
+
+```toml
+[[softwares.sources]]
+source = "my-app-github"
+
+[softwares.sources.params]
+project = "my-app"
+```
+
+## 配置合并规则
+
+1. `resolve_sources()` 按顺序合并 **software 级别** 和 **channel 级别** 的来源配置
+2. 同一来源类型在 channel 级别的参数会覆盖 software 级别的同名参数
+3. 若 channel 未定义任何来源，则仅使用 software 级别的来源（无需覆盖）
+4. 自定义来源（`Costom`）通过 `[[sources]]` 定义的模板递归解析为具体类型
+5. 最终的 `SourceConfig` 只包含具体来源类型（`GitHubRelease`、`WinGet` 等，不含 `Costom`）
+
+## 版本正则规则
+
+所有 `version-regex` 和 `version-in-filename` 必须包含 `(?P<version>...)` 命名捕获组。
+程序只提取该命名组匹配的内容作为版本号。
+
+示例：
+
+```regex
+# 匹配 "1.2.3"
+(?P<version>[0-9.]+)
+
+# 匹配 "v1.2.3" 中的 "1.2.3"
+v(?P<version>[0-9.]+)
+
+# 从 "App Version 1.2.3.456" 中提取
+App Version (?P<version>[0-9.]+)
+```

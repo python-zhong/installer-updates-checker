@@ -1,0 +1,246 @@
+use std::collections::{HashSet, VecDeque};
+
+use async_trait::async_trait;
+use colored::Colorize;
+
+use crate::actions::Action;
+use crate::common::RuntimeError;
+use crate::repo::{Channel, Software, SourceKind, resolve_sources};
+use crate::runtime::Runtime;
+use crate::sources::{Source, dispatch_source};
+
+/// The "check" subcommand: queries all configured sources and stores results in `current.db`.
+pub struct Check {
+    quiet: bool,
+    exclude_ids: Option<String>,
+    include_ids: Option<String>,
+    retry: u32,
+}
+
+/// A queued source check that failed and will be retried.
+struct RetryItem {
+    source: Box<dyn Source>,
+    label: String,
+    sw_name: String,
+    sw_id: String,
+    ch_name: String,
+    sk: SourceKind,
+    retries_left: u32,
+    total_retries: u32,
+}
+
+impl Check {
+    pub fn new(
+        quiet: bool,
+        exclude_ids: Option<String>,
+        include_ids: Option<String>,
+        retry: u32,
+    ) -> Self {
+        Self {
+            quiet,
+            exclude_ids,
+            include_ids,
+            retry,
+        }
+    }
+
+    /// Check whether a software should be skipped based on include/exclude filters.
+    fn is_filtered(&self, sw: &Software) -> bool {
+        if let Some(ref exclude) = self.exclude_ids {
+            let ids: HashSet<&str> = exclude
+                .split(',')
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if ids.contains(sw.id.as_str()) {
+                return true;
+            }
+        }
+        if let Some(ref include) = self.include_ids {
+            let ids: HashSet<&str> = include
+                .split(',')
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !ids.contains(sw.id.as_str()) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+#[async_trait]
+impl Action for Check {
+    async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
+        let config = runtime.load_config().await?;
+        let db = runtime.load_database("current.db")?;
+        db.create_tables()?;
+
+        let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+        let mut success = 0u32;
+        let mut failed = 0u32;
+        let mut retry_queue: VecDeque<RetryItem> = VecDeque::new();
+
+        // Pre-scan: collect unique WinGet source URLs and refresh caches
+        let mut winget_urls: HashSet<String> = HashSet::new();
+        for sw in &config.softwares {
+            if self.is_filtered(sw) {
+                continue;
+            }
+            for ch in &sw.channels {
+                let resolved =
+                    resolve_sources(&ch.sources, &sw.source_configs, &config.costom_sources)?;
+                for (sk, params) in &resolved {
+                    if let SourceKind::WinGet = sk {
+                        let url = params
+                            .get("source-url")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("https://cdn.winget.microsoft.com/cache")
+                            .to_string();
+                        winget_urls.insert(url);
+                    }
+                }
+            }
+        }
+        for url in &winget_urls {
+            crate::sources::winget::refresh_cache(runtime, url).await?;
+        }
+
+        for sw in &config.softwares {
+            if self.is_filtered(sw) {
+                continue;
+            }
+
+            for ch in &sw.channels {
+                let resolved =
+                    resolve_sources(&ch.sources, &sw.source_configs, &config.costom_sources)?;
+
+                for sk in resolved.keys() {
+                    let label = format!("{} / {} / {}", sw.id, ch.name, sk);
+
+                    let source = dispatch_source(sk, &resolved)?;
+                    match source.check(runtime).await {
+                        Ok(version) => {
+                            success += 1;
+                            db.update_info(sw, ch, sk, &version, &now)?;
+                            if !self.quiet {
+                                println!(
+                                    "   {} {} ... {}",
+                                    "Checking".green().bold(),
+                                    label,
+                                    version.magenta(),
+                                );
+                            }
+                        }
+                        Err(e) => {
+                            // Always show warning, even in quiet mode
+                            if self.retry > 0 {
+                                println!(
+                                    "   {} {} ... {}",
+                                    "warning:".bold().yellow(),
+                                    label,
+                                    format!("{e} (will retry)").yellow(),
+                                );
+                                retry_queue.push_back(RetryItem {
+                                    source,
+                                    label,
+                                    sw_name: sw.name.clone(),
+                                    sw_id: sw.id.clone(),
+                                    ch_name: ch.name.clone(),
+                                    sk: sk.clone(),
+                                    retries_left: self.retry,
+                                    total_retries: self.retry,
+                                });
+                            } else {
+                                println!(
+                                    "   {} {} ... {}",
+                                    "warning:".bold().yellow(),
+                                    label,
+                                    format!("{e}").yellow(),
+                                );
+                                failed += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Process retry queue (FIFO)
+        while let Some(mut item) = retry_queue.pop_front() {
+            match item.source.check(runtime).await {
+                Ok(version) => {
+                    success += 1;
+                    let sw = Software {
+                        id: item.sw_id,
+                        name: item.sw_name,
+                        channels: vec![],
+                        source_configs: Default::default(),
+                    };
+                    let ch = Channel {
+                        name: item.ch_name,
+                        sources: Default::default(),
+                    };
+                    db.update_info(&sw, &ch, &item.sk, &version, &now)?;
+                    if !self.quiet {
+                        println!(
+                            "   {} {} ... {}",
+                            "Checking".green().bold(),
+                            item.label,
+                            version.magenta(),
+                        );
+                    }
+                }
+                Err(e) => {
+                    let attempt = item.total_retries - item.retries_left + 1;
+                    item.retries_left -= 1;
+
+                    if item.retries_left > 0 {
+                        println!(
+                            "{}: failed when checking {}: {e} {}",
+                            "warning".bold().yellow(),
+                            item.label.bold().cyan(),
+                            format!("(retry {}/{})", attempt, item.total_retries).bright_black(),
+                        );
+                        retry_queue.push_back(item);
+                    } else {
+                        println!(
+                            "{}: {} {e} {}",
+                            "warning".bold().yellow(),
+                            item.label.bold().cyan(),
+                            format!("(all {} retries exhausted)", item.total_retries)
+                                .bright_black(),
+                        );
+                        failed += 1;
+                    }
+                }
+            }
+        }
+
+        db.remove_unused(&config.softwares)?;
+
+        if !self.quiet {
+            let summary = if failed == 0 {
+                format!("Finished: {} succeeded", success)
+                    .green()
+                    .bold()
+                    .to_string()
+            } else {
+                format!("Finished: {} succeeded, {} failed", success, failed)
+                    .bold()
+                    .to_string()
+            };
+            println!("    {summary}");
+        }
+
+        if failed > 0 {
+            Err(RuntimeError::IO(std::io::Error::other(
+                format!("{failed} source(s) failed"),
+            )))
+        } else {
+            Ok(())
+        }
+    }
+}
