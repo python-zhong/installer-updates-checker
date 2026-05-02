@@ -47,22 +47,22 @@ impl Check {
     /// Check whether a software should be skipped based on include/exclude filters.
     fn is_filtered(&self, sw: &Software) -> bool {
         if let Some(ref exclude) = self.exclude_ids {
-            let ids: HashSet<&str> = exclude
+            let ids: Vec<String> = exclude
                 .split(',')
-                .map(|s| s.trim())
+                .map(|s| s.trim().to_lowercase())
                 .filter(|s| !s.is_empty())
                 .collect();
-            if ids.contains(sw.id.as_str()) {
+            if ids.contains(&sw.id.to_lowercase()) {
                 return true;
             }
         }
         if let Some(ref include) = self.include_ids {
-            let ids: HashSet<&str> = include
+            let ids: Vec<String> = include
                 .split(',')
-                .map(|s| s.trim())
+                .map(|s| s.trim().to_lowercase())
                 .filter(|s| !s.is_empty())
                 .collect();
-            if !ids.contains(sw.id.as_str()) {
+            if !ids.contains(&sw.id.to_lowercase()) {
                 return true;
             }
         }
@@ -105,10 +105,7 @@ impl Action for Check {
             }
         }
         if !winget_urls.is_empty() && !self.quiet {
-            println!(
-                "   {} WinGet index ...",
-                "Fetching".green().bold(),
-            );
+            println!("   {} WinGet index ...", "Fetching".green().bold(),);
         }
         for url in &winget_urls {
             crate::sources::winget::refresh_cache(runtime, url).await?;

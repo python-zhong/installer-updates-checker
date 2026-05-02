@@ -70,9 +70,9 @@ impl List {
     /// Check whether a software should be included based on id/name filters.
     fn should_include(&self, sw: &Software) -> bool {
         if let Some(ref id_filter) = self.include_id {
-            sw.id.contains(id_filter)
+            sw.id.to_lowercase().contains(&id_filter.to_lowercase())
         } else if let Some(ref name_filter) = self.include_name {
-            sw.name.contains(name_filter)
+            sw.name.to_lowercase().contains(&name_filter.to_lowercase())
         } else {
             true
         }
