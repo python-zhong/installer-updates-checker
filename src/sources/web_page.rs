@@ -117,12 +117,12 @@ impl Source for WebPageTag {
             .send()
             .await
             .map_err(|e| {
-                RuntimeError::SourceError(kind.clone(), format!("HTTP request failed: {e}"))
+                RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
             })?
             .text()
             .await
             .map_err(|e| {
-                RuntimeError::SourceError(kind.clone(), format!("failed to read response: {e}"))
+                RuntimeError::TransientError(kind.clone(), format!("failed to read response: {e}"))
             })?;
 
         let document = Html::parse_document(&html_str);
@@ -218,12 +218,12 @@ impl Source for WebPageText {
             .send()
             .await
             .map_err(|e| {
-                RuntimeError::SourceError(kind.clone(), format!("HTTP request failed: {e}"))
+                RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
             })?
             .text()
             .await
             .map_err(|e| {
-                RuntimeError::SourceError(kind.clone(), format!("failed to read response: {e}"))
+                RuntimeError::TransientError(kind.clone(), format!("failed to read response: {e}"))
             })?;
 
         let version = self

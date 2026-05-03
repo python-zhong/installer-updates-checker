@@ -31,7 +31,7 @@ async fn github_get(
     headers: HeaderMap,
 ) -> Result<serde_json::Value, RuntimeError> {
     let response = client.get(url).headers(headers).send().await.map_err(|e| {
-        RuntimeError::SourceError(kind.clone(), format!("HTTP request failed: {e}"))
+        RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
     })?;
 
     if !response.status().is_success() {
@@ -44,7 +44,7 @@ async fn github_get(
     }
 
     response.json().await.map_err(|e| {
-        RuntimeError::SourceError(kind.clone(), format!("failed to parse response: {e}"))
+        RuntimeError::TransientError(kind.clone(), format!("failed to parse response: {e}"))
     })
 }
 

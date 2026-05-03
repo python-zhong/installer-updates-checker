@@ -22,8 +22,17 @@ pub enum RuntimeError {
     DatabaseError(#[from] rusqlite::Error),
     #[error("source error ({0}): {1}")]
     SourceError(SourceKind, String),
+    #[error("network error ({0}): {1}")]
+    TransientError(SourceKind, String),
 }
 
 /// An uninhabitable type, used as the error type for infallible conversions.
 #[derive(Debug)]
 pub enum Void {}
+
+impl RuntimeError {
+    /// Whether the error is a transient network failure worth retrying.
+    pub fn is_retryable(&self) -> bool {
+        matches!(self, Self::TransientError(..))
+    }
+}

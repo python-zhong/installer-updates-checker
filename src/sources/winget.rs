@@ -70,7 +70,7 @@ impl WinGet {
     ) -> Result<String, RuntimeError> {
         let kind = SourceKind::WinGet;
         let response = client.head(msix_url).send().await.map_err(|e| {
-            RuntimeError::SourceError(kind.clone(), format!("WinGet HEAD request failed: {e}"))
+            RuntimeError::TransientError(kind.clone(), format!("WinGet HEAD request failed: {e}"))
         })?;
 
         if !response.status().is_success() {
@@ -105,7 +105,7 @@ impl WinGet {
     ) -> Result<(), RuntimeError> {
         let kind = SourceKind::WinGet;
         let response = client.get(msix_url).send().await.map_err(|e| {
-            RuntimeError::SourceError(kind.clone(), format!("WinGet cache download failed: {e}"))
+            RuntimeError::TransientError(kind.clone(), format!("WinGet cache download failed: {e}"))
         })?;
 
         if !response.status().is_success() {

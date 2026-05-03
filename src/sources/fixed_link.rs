@@ -176,7 +176,7 @@ impl Source for FixedLink {
         })?;
 
         let response = client.head(&self.url).send().await.map_err(|e| {
-            RuntimeError::SourceError(kind.clone(), format!("HTTP request failed: {e}"))
+            RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
         })?;
 
         if !response.status().is_success() {

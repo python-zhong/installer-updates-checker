@@ -143,16 +143,19 @@ impl Action for Check {
                 for sk in resolved.keys() {
                     let label = format!("{} - {} ({})", sw.name.bold(), ch.name.green(), sk);
                     let params = resolved.get(sk).cloned().unwrap_or_default();
-                    let source = dispatch_source(sk, &resolved).map_err(|e| {
-                        let msg = match &e {
-                            RuntimeError::SourceError(_, m) => m.clone(),
-                            _ => e.to_string(),
-                        };
-                        RuntimeError::SourceError(
-                            sk.clone(),
-                            format!("{msg} (in {} @ {})", sw.name, ch.name),
-                        )
-                    })?;
+                    let source = match dispatch_source(sk, &resolved) {
+                        Ok(s) => s,
+                        Err(e) => {
+                            println!(
+                                "     {} {} ... {}",
+                                "Failed".bold().red(),
+                                label,
+                                format!("{e}").yellow(),
+                            );
+                            failed += 1;
+                            continue;
+                        }
+                    };
                     items.push(CheckItem {
                         source,
                         label,
@@ -210,7 +213,7 @@ impl Action for Check {
                     }
                 }
                 Err(e) => {
-                    if self.retry > 0 {
+                    if self.retry > 0 && e.is_retryable() {
                         println!(
                             "     {} {} ... {}",
                             "Failed".bold().red(),
