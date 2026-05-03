@@ -274,7 +274,7 @@ project = "my-app"
 
 ## 版本正则规则
 
-所有 `version-regex` 和 `version-in-filename` 必须包含 `(?P<version>...)` 命名捕获组。
+所有 `version-regex`、`version-in-filename` 和 `version-in-url` 必须包含 `(?P<version>...)` 命名捕获组。
 程序只提取该命名组匹配的内容作为版本号。
 
 示例：

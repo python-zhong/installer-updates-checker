@@ -274,7 +274,7 @@ project = "my-app"
 
 ## Version Regex Convention
 
-All `version-regex` and `version-in-filename` fields **must** include the `(?P<version>...)` named capture group. Only the content matched by this named group is extracted as the version string.
+All `version-regex`, `version-in-filename`, and `version-in-url` fields **must** include the `(?P<version>...)` named capture group. Only the content matched by this named group is extracted as the version string.
 
 Examples:
 
