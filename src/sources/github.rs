@@ -1,6 +1,5 @@
 use async_trait::async_trait;
 use regex::Regex;
-use reqwest::Client;
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
 
 use crate::common::RuntimeError;
@@ -26,11 +25,11 @@ fn build_headers(kind: &SourceKind, api_key: &Option<String>) -> Result<HeaderMa
 
 /// Make a GET request to the GitHub API and return the response as parsed JSON.
 async fn github_get(
+    client: &reqwest::Client,
     kind: &SourceKind,
     url: &str,
     headers: HeaderMap,
 ) -> Result<serde_json::Value, RuntimeError> {
-    let client = Client::new();
     let response = client.get(url).headers(headers).send().await.map_err(|e| {
         RuntimeError::SourceError(kind.clone(), format!("HTTP request failed: {e}"))
     })?;
@@ -63,6 +62,7 @@ pub struct GitHubRelease {
     _base_url: String,
     api_key: Option<String>,
     include_prerelease: bool,
+    client: reqwest::Client,
 }
 
 #[async_trait]
@@ -126,6 +126,7 @@ impl Source for GitHubRelease {
             _base_url,
             api_key,
             include_prerelease,
+            client: reqwest::Client::new(),
         })
     }
 
@@ -147,7 +148,7 @@ impl Source for GitHubRelease {
 
         // Fast path: try the latest release first.
         let latest_url = format!("{}/repos/{}/releases/latest", self._base_url, self.repo);
-        if let Ok(json) = github_get(&kind, &latest_url, headers.clone()).await
+        if let Ok(json) = github_get(&self.client, &kind, &latest_url, headers.clone()).await
             && let Some(version) = extract(&json)
         {
             return Ok(version);
@@ -158,7 +159,7 @@ impl Source for GitHubRelease {
             "{}/repos/{}/releases?per_page=100",
             self._base_url, self.repo
         );
-        let json = github_get(&kind, &all_url, headers).await?;
+        let json = github_get(&self.client, &kind, &all_url, headers).await?;
 
         let releases = json.as_array().ok_or_else(|| {
             RuntimeError::SourceError(
@@ -190,6 +191,7 @@ pub struct GitHubTag {
     version_regex: Regex,
     _base_url: String,
     api_key: Option<String>,
+    client: reqwest::Client,
 }
 
 #[async_trait]
@@ -231,6 +233,7 @@ impl Source for GitHubTag {
             version_regex,
             _base_url,
             api_key,
+            client: reqwest::Client::new(),
         })
     }
 
@@ -240,7 +243,7 @@ impl Source for GitHubTag {
 
         // GitHub tags API returns tags sorted by creation time (most recent first).
         let url = format!("{}/repos/{}/tags?per_page=100", self._base_url, self.repo);
-        let json = github_get(&kind, &url, headers).await?;
+        let json = github_get(&self.client, &kind, &url, headers).await?;
 
         let tags = json.as_array().ok_or_else(|| {
             RuntimeError::SourceError(
@@ -281,6 +284,7 @@ pub struct GitHubRepoArchive {
     _base_url: String,
     api_key: Option<String>,
     sha_length: usize,
+    client: reqwest::Client,
 }
 
 #[async_trait]
@@ -332,6 +336,7 @@ impl Source for GitHubRepoArchive {
             _base_url,
             api_key,
             sha_length,
+            client: reqwest::Client::new(),
         })
     }
 
@@ -343,7 +348,7 @@ impl Source for GitHubRepoArchive {
         }
 
         let headers = build_headers(&kind, &self.api_key)?;
-        let json = github_get(&kind, &url, headers).await?;
+        let json = github_get(&self.client, &kind, &url, headers).await?;
 
         let sha = json[0]["sha"].as_str().ok_or_else(|| {
             RuntimeError::SourceError(kind, "GitHub API response missing commit sha".to_string())

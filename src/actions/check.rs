@@ -1,11 +1,13 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use colored::Colorize;
+use tokio::sync::Semaphore;
 
 use crate::actions::Action;
 use crate::common::RuntimeError;
-use crate::repo::{Channel, Software, SourceKind, resolve_sources};
+use crate::repo::{Channel, Software, SourceConfig, SourceKind, TOMLTable, resolve_sources};
 use crate::runtime::Runtime;
 use crate::sources::{Source, dispatch_source};
 
@@ -19,12 +21,12 @@ pub struct Check {
 
 /// A queued source check that failed and will be retried.
 struct RetryItem {
-    source: Box<dyn Source>,
     label: String,
     sw_name: String,
     sw_id: String,
     ch_name: String,
     sk: SourceKind,
+    params: TOMLTable,
     retries_left: u32,
     total_retries: u32,
 }
@@ -82,7 +84,7 @@ impl Action for Check {
         let mut retry_queue: VecDeque<RetryItem> = VecDeque::new();
 
         // Pre-scan: collect unique WinGet source URLs and refresh caches
-        let mut winget_urls: HashSet<String> = HashSet::new();
+        let mut winget_urls: HashMap<String, bool> = HashMap::new();
         for sw in &config.softwares {
             if self.is_filtered(sw) {
                 continue;
@@ -101,7 +103,7 @@ impl Action for Check {
                             .and_then(|v| v.as_str())
                             .unwrap_or("https://cdn.winget.microsoft.com/cache")
                             .to_string();
-                        winget_urls.insert(url);
+                        winget_urls.insert(url, true);
                     }
                 }
             }
@@ -109,10 +111,22 @@ impl Action for Check {
         if !winget_urls.is_empty() && !self.quiet {
             println!("   {} WinGet index ...", "Fetching".green().bold(),);
         }
-        for url in &winget_urls {
+        for url in winget_urls.keys() {
             crate::sources::winget::refresh_cache(runtime, url).await?;
         }
 
+        // Collect all check items with their metadata and resolved params.
+        struct CheckItem {
+            source: Box<dyn Source>,
+            label: String,
+            sw_name: String,
+            sw_id: String,
+            ch_name: String,
+            sk: SourceKind,
+            params: TOMLTable,
+        }
+
+        let mut items = Vec::new();
         for sw in &config.softwares {
             if self.is_filtered(sw) {
                 continue;
@@ -128,59 +142,103 @@ impl Action for Check {
 
                 for sk in resolved.keys() {
                     let label = format!("{} - {} ({})", sw.name.bold(), ch.name.green(), sk);
-
+                    let params = resolved.get(sk).cloned().unwrap_or_default();
                     let source = dispatch_source(sk, &resolved)?;
-                    match source.check(runtime).await {
-                        Ok(version) => {
-                            success += 1;
-                            let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-                            db.update_info(sw, ch, sk, &version, &now)?;
-                            if !self.quiet {
-                                println!(
-                                    "   {} {} ... {}",
-                                    "Checking".green().bold(),
-                                    label,
-                                    version.magenta(),
-                                );
-                            }
-                        }
-                        Err(e) => {
-                            // Always show warning, even in quiet mode
-                            if self.retry > 0 {
-                                println!(
-                                    "   {} {} ... {}",
-                                    "warning:".bold().yellow(),
-                                    label,
-                                    format!("{e} (will retry)").yellow(),
-                                );
-                                retry_queue.push_back(RetryItem {
-                                    source,
-                                    label,
-                                    sw_name: sw.name.clone(),
-                                    sw_id: sw.id.clone(),
-                                    ch_name: ch.name.clone(),
-                                    sk: sk.clone(),
-                                    retries_left: self.retry,
-                                    total_retries: self.retry,
-                                });
-                            } else {
-                                println!(
-                                    "   {} {} ... {}",
-                                    "warning:".bold().yellow(),
-                                    label,
-                                    format!("{e}").yellow(),
-                                );
-                                failed += 1;
-                            }
-                        }
+                    items.push(CheckItem {
+                        source,
+                        label,
+                        sw_name: sw.name.clone(),
+                        sw_id: sw.id.clone(),
+                        ch_name: ch.name.clone(),
+                        sk: sk.clone(),
+                        params,
+                    });
+                }
+            }
+        }
+
+        // Run all checks concurrently, limited by a semaphore so we don't
+        // overwhelm network resources or hit GitHub rate limits.
+        let semaphore = Arc::new(Semaphore::new(10));
+        let mut join_set = tokio::task::JoinSet::new();
+        for item in items {
+            let rt = runtime.clone();
+            let sem = semaphore.clone();
+            join_set.spawn(async move {
+                let _permit = sem.acquire().await.expect("semaphore closed");
+                let result = item.source.check(&rt).await;
+                (result, item)
+            });
+        }
+
+        while let Some(joined) = join_set.join_next().await {
+            let (result, item) = joined.map_err(|e| {
+                RuntimeError::IO(std::io::Error::other(format!("check task panicked: {e}")))
+            })?;
+
+            match result {
+                Ok(version) => {
+                    success += 1;
+                    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+                    let sw = Software {
+                        id: item.sw_id,
+                        name: item.sw_name,
+                        channels: vec![],
+                        source_configs: Default::default(),
+                    };
+                    let ch = Channel {
+                        name: item.ch_name,
+                        sources: Default::default(),
+                    };
+                    db.update_info(&sw, &ch, &item.sk, &version, &now)?;
+                    if !self.quiet {
+                        println!(
+                            "   {} {} ... {}",
+                            "Checking".green().bold(),
+                            item.label,
+                            version.magenta(),
+                        );
+                    }
+                }
+                Err(e) => {
+                    if self.retry > 0 {
+                        println!(
+                            "   {} {} ... {}",
+                            "warning:".bold().yellow(),
+                            item.label,
+                            format!("{e} (will retry)").yellow(),
+                        );
+                        retry_queue.push_back(RetryItem {
+                            label: item.label,
+                            sw_name: item.sw_name,
+                            sw_id: item.sw_id,
+                            ch_name: item.ch_name,
+                            sk: item.sk,
+                            params: item.params,
+                            retries_left: self.retry,
+                            total_retries: self.retry,
+                        });
+                    } else {
+                        println!(
+                            "   {} {} ... {}",
+                            "warning:".bold().yellow(),
+                            item.label,
+                            format!("{e}").yellow(),
+                        );
+                        failed += 1;
                     }
                 }
             }
         }
 
-        // Process retry queue (FIFO)
+        // Process retry queue (FIFO) — sequential, retries are rare.
         while let Some(mut item) = retry_queue.pop_front() {
-            match item.source.check(runtime).await {
+            let source = {
+                let mut cfg = SourceConfig::new();
+                cfg.insert(item.sk.clone(), item.params.clone());
+                dispatch_source(&item.sk, &cfg)?
+            };
+            match source.check(runtime).await {
                 Ok(version) => {
                     success += 1;
                     let sw = Software {

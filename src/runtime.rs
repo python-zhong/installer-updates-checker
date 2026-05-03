@@ -7,6 +7,7 @@ use crate::database::SoftwareInfoDB;
 use crate::repo::Repository;
 
 /// Provides access to runtime paths, config loading, and database access.
+#[derive(Clone)]
 pub struct Runtime {
     data_dir: Option<PathBuf>,
 }
