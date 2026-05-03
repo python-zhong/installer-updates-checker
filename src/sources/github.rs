@@ -183,6 +183,96 @@ impl Source for GitHubRelease {
     }
 }
 
+/// Source that checks the git tags of a GitHub repository for version info.
+/// Useful when a project tags their repo but doesn't use GitHub Releases.
+pub struct GitHubTag {
+    repo: String,
+    version_regex: Regex,
+    _base_url: String,
+    api_key: Option<String>,
+}
+
+#[async_trait]
+impl Source for GitHubTag {
+    fn new(config: &TOMLTable) -> Result<Self, RuntimeError> {
+        let get_str = |key: &str| -> Result<String, RuntimeError> {
+            config
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(String::from)
+                .ok_or_else(|| {
+                    RuntimeError::SourceError(
+                        SourceKind::GitHubTag,
+                        format!("missing required field: {key}"),
+                    )
+                })
+        };
+
+        let repo = get_str("repo")?;
+
+        let version_regex_str = get_str("version-regex")?;
+        let version_regex = Regex::new(&version_regex_str).map_err(|e| {
+            RuntimeError::SourceError(SourceKind::GitHubTag, format!("invalid version-regex: {e}"))
+        })?;
+
+        let _base_url = config
+            .get("base-url")
+            .and_then(|v| v.as_str())
+            .unwrap_or("https://api.github.com")
+            .to_string();
+
+        let api_key = config
+            .get("api-key")
+            .and_then(|v| v.as_str())
+            .map(String::from);
+
+        Ok(Self {
+            repo,
+            version_regex,
+            _base_url,
+            api_key,
+        })
+    }
+
+    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+        let kind = SourceKind::GitHubTag;
+        let headers = build_headers(&kind, &self.api_key)?;
+
+        // GitHub tags API returns tags sorted by creation time (most recent first).
+        let url = format!("{}/repos/{}/tags?per_page=100", self._base_url, self.repo);
+        let json = github_get(&kind, &url, headers).await?;
+
+        let tags = json.as_array().ok_or_else(|| {
+            RuntimeError::SourceError(
+                kind.clone(),
+                "GitHub API response is not an array".to_string(),
+            )
+        })?;
+
+        for tag in tags {
+            let name = tag["name"].as_str().ok_or_else(|| {
+                RuntimeError::SourceError(
+                    kind.clone(),
+                    "GitHub API tag missing 'name' field".to_string(),
+                )
+            })?;
+            if let Some(version) = self
+                .version_regex
+                .captures(name)
+                .and_then(|caps| caps.name("version"))
+                .map(|m| m.as_str().to_string())
+            {
+                return Ok(version);
+            }
+        }
+
+        Err(RuntimeError::SourceError(
+            kind,
+            "version-regex did not match any tag".to_string(),
+        ))
+    }
+}
+
 /// Source that checks the latest commit SHA of a GitHub repository branch.
 /// The SHA is truncated to `sha-length` characters (default 12, range 6–40).
 pub struct GitHubRepoArchive {

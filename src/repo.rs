@@ -8,6 +8,7 @@ use crate::common::{RuntimeError, Void};
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SourceKind {
     GitHubRelease,
+    GitHubTag,
     GitHubRepoArchive,
     WinGet,
     WebPageTag,
@@ -22,6 +23,7 @@ impl FromStr for SourceKind {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "github-release" => Ok(Self::GitHubRelease),
+            "github-tag" => Ok(Self::GitHubTag),
             "github-repo" => Ok(Self::GitHubRepoArchive),
             "winget" => Ok(Self::WinGet),
             "webpage-tag" => Ok(Self::WebPageTag),
@@ -37,6 +39,7 @@ impl std::fmt::Display for SourceKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::GitHubRelease => write!(f, "github-release"),
+            Self::GitHubTag => write!(f, "github-tag"),
             Self::GitHubRepoArchive => write!(f, "github-repo"),
             Self::WinGet => write!(f, "winget"),
             Self::WebPageTag => write!(f, "webpage-tag"),

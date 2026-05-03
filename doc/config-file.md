@@ -108,6 +108,28 @@ repo = "astral-sh/uv"
 branch = "main"
 ```
 
+### `github-tag`
+
+Fetches git tags from a GitHub repository and extracts the version from the tag name. Useful when a project tags their repo but does not use GitHub Releases.
+
+| Parameter | Required | Default | Description |
+|-----------|----------|---------|-------------|
+| `repo` | Yes | — | GitHub repository, format `owner/repo` |
+| `version-regex` | Yes | — | Regex to extract version from the tag name |
+| `base-url` | No | `https://api.github.com` | GitHub API base URL (for self-hosted instances) |
+| `api-key` | No | — | GitHub API token (increases rate limit) |
+
+```toml
+[[softwares.sources]]
+source = "github-tag"
+
+[softwares.sources.params]
+repo = "my-org/my-repo"
+version-regex = 'v(?P<version>[0-9.]+)'
+```
+
+> **Note:** Tags are fetched from the GitHub API sorted by creation time (most recent first). The first tag matching `version-regex` is returned.
+
 ### `webpage-tag`
 
 Scrapes the text content of an element matched by a CSS selector from a web page, then extracts the version via regex.

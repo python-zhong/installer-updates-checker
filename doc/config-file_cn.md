@@ -108,6 +108,28 @@ repo = "astral-sh/uv"
 branch = "main"
 ```
 
+### `github-tag`
+
+从 GitHub 仓库的 git tag 中获取版本信息。适用于项目打了 tag 但未使用 GitHub Releases 的情况。
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `repo` | 是 | — | GitHub 仓库名，格式 `owner/repo` |
+| `version-regex` | 是 | — | 从 tag 名提取版本的正则表达式 |
+| `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub） |
+| `api-key` | 否 | — | GitHub API 密钥（提高速率限制） |
+
+```toml
+[[softwares.sources]]
+source = "github-tag"
+
+[softwares.sources.params]
+repo = "my-org/my-repo"
+version-regex = 'v(?P<version>[0-9.]+)'
+```
+
+> **说明：** Tags 从 GitHub API 按创建时间排序（最新的在前）。返回第一个匹配 `version-regex` 的 tag。
+
 ### `webpage-tag`
 
 抓取网页中 CSS 选择器匹配元素的文本内容，再用正则提取版本。

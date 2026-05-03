@@ -30,6 +30,7 @@ pub fn dispatch_source(
     let params = config.get(kind).unwrap_or(&default_params);
     match kind {
         SourceKind::GitHubRelease => Ok(Box::new(github::GitHubRelease::new(params)?)),
+        SourceKind::GitHubTag => Ok(Box::new(github::GitHubTag::new(params)?)),
         SourceKind::GitHubRepoArchive => Ok(Box::new(github::GitHubRepoArchive::new(params)?)),
         SourceKind::WebPageTag => Ok(Box::new(web_page::WebPageTag::new(params)?)),
         SourceKind::WebPageText => Ok(Box::new(web_page::WebPageText::new(params)?)),

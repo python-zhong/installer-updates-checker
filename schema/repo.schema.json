@@ -16,6 +16,7 @@
             "type": "string",
             "enum": [
               "github-release",
+              "github-tag",
               "github-repo",
               "webpage-tag",
               "webpage-text",
@@ -191,6 +192,7 @@
       "description": "Validates params against one of the known built-in source type schemas. Falls back to accepting any string-keyed object for custom sources.",
       "anyOf": [
         { "$ref": "#/$defs/params/github-release" },
+        { "$ref": "#/$defs/params/github-tag" },
         { "$ref": "#/$defs/params/github-repo" },
         { "$ref": "#/$defs/params/webpage-tag" },
         { "$ref": "#/$defs/params/webpage-text" },
@@ -238,6 +240,35 @@
           }
         },
         "required": ["repo", "type", "version-regex"],
+        "additionalProperties": false
+      },
+
+      "github-tag": {
+        "title": "github-tag",
+        "description": "Fetches git tags from a GitHub repository and extracts the version from the tag name. Useful when a project tags their repo but does not use GitHub Releases.",
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "GitHub repository in owner/repo format.",
+            "examples": ["ip7z/7zip"]
+          },
+          "version-regex": {
+            "type": "string",
+            "description": "Regular expression with a (?P<version>...) named capture group.",
+            "examples": ["(?P<version>.+)"]
+          },
+          "base-url": {
+            "type": "string",
+            "description": "GitHub API base URL for self-hosted GitHub instances.",
+            "default": "https://api.github.com"
+          },
+          "api-key": {
+            "type": "string",
+            "description": "GitHub personal access token for higher API rate limits."
+          }
+        },
+        "required": ["repo", "version-regex"],
         "additionalProperties": false
       },
 
