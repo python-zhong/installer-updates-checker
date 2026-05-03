@@ -7,7 +7,7 @@ use crate::actions::Action;
 use crate::cli::ShowFormat;
 use crate::common::RuntimeError;
 use crate::database::SoftwareInfoDB;
-use crate::repo::{Channel, Software, SourceConfig, SourceKind, resolve_sources};
+use crate::repo::{Channel, Software, SourceKind};
 use crate::runtime::Runtime;
 
 /// The "show" subcommand: displays detailed info for a single software by id.
@@ -67,20 +67,11 @@ impl Show {
         current_db: &SoftwareInfoDB,
         local_db: &SoftwareInfoDB,
         sw: &Software,
-        costom_sources: &[crate::repo::CostomSource],
-        default_config: &SourceConfig,
     ) -> Result<Vec<SourceEntry>, RuntimeError> {
         let mut entries = Vec::new();
         for ch in &sw.channels {
-            let resolved = resolve_sources(
-                &ch.sources,
-                &sw.source_configs,
-                costom_sources,
-                default_config,
-            )?;
-
             let mut seen = HashSet::new();
-            for sk in resolved.keys() {
+            for sk in ch.sources.keys().chain(sw.source_configs.keys()) {
                 if !seen.insert(sk) {
                     continue;
                 }
@@ -206,13 +197,7 @@ impl Action for Show {
         let local_db = runtime.load_database("local.db")?;
         local_db.create_tables()?;
 
-        let entries = Self::collect_entries(
-            &current_db,
-            &local_db,
-            sw,
-            &config.costom_sources,
-            &config.default_config,
-        )?;
+        let entries = Self::collect_entries(&current_db, &local_db, sw)?;
 
         match self.format {
             ShowFormat::Text => self.output_text(sw, &entries),

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -300,21 +300,7 @@ impl Action for Check {
             }
         }
 
-        let mut valid: HashSet<(String, String, String)> = HashSet::new();
-        for sw in &config.softwares {
-            for ch in &sw.channels {
-                let resolved = resolve_sources(
-                    &ch.sources,
-                    &sw.source_configs,
-                    &config.costom_sources,
-                    &config.default_config,
-                )?;
-                for sk in resolved.keys() {
-                    valid.insert((sw.id.clone(), ch.name.clone(), sk.to_string()));
-                }
-            }
-        }
-        db.remove_unused(&valid)?;
+        db.remove_unused(&config.softwares)?;
 
         if !self.quiet {
             let summary = if failed == 0 {

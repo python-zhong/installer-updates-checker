@@ -4,7 +4,6 @@ use async_trait::async_trait;
 
 use crate::actions::Action;
 use crate::common::RuntimeError;
-use crate::repo::resolve_sources;
 use crate::runtime::Runtime;
 
 /// The "refresh" subcommand: copies entries from `current.db` into `local.db`.
@@ -33,34 +32,18 @@ impl Action for Refresh {
         let current_db = runtime.load_database("current.db")?;
         current_db.create_tables()?;
 
-        // Build valid (id, channel, source) set from resolved source kinds.
-        let mut valid: HashSet<(String, String, String)> = HashSet::new();
-        for sw in &config.softwares {
-            for ch in &sw.channels {
-                let resolved = resolve_sources(
-                    &ch.sources,
-                    &sw.source_configs,
-                    &config.costom_sources,
-                    &config.default_config,
-                )?;
-                for sk in resolved.keys() {
-                    valid.insert((sw.id.clone(), ch.name.clone(), sk.to_string()));
-                }
-            }
-        }
-        local_db.remove_unused(&valid)?;
-        current_db.remove_unused(&valid)?;
+        // Remove entries that no longer exist in config
+        local_db.remove_unused(&config.softwares)?;
+        current_db.remove_unused(&config.softwares)?;
 
-        // Move entries from current.db to local.db using resolved source kinds.
+        // Move entries from current.db to local.db
         for sw in &config.softwares {
             for ch in &sw.channels {
-                let resolved = resolve_sources(
-                    &ch.sources,
-                    &sw.source_configs,
-                    &config.costom_sources,
-                    &config.default_config,
-                )?;
-                for sk in resolved.keys() {
+                let mut seen = HashSet::new();
+                for sk in ch.sources.keys().chain(sw.source_configs.keys()) {
+                    if !seen.insert(sk) {
+                        continue;
+                    }
                     if let Some(info) = current_db.fetch_info(sw, ch, sk)? {
                         local_db.update_info(sw, ch, sk, &info.version_info, &info.last_check)?;
                     }
