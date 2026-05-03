@@ -159,46 +159,56 @@ pub fn resolve_sources(
     repo_config: &SourceConfig,
 ) -> Result<SourceConfig, RuntimeError> {
     let mut resolved = SourceConfig::new();
+    // Accumulate Costom params across levels so template substitution
+    // sees ALL variables at once (e.g. arch from software + edition from channel).
+    let mut costom_acc: HashMap<String, TOMLTable> = HashMap::new();
 
-    // Repo-level defaults (baseline for concrete source types)
-    for (kind, params) in repo_config {
-        if !matches!(kind, SourceKind::Costom(_)) {
-            resolved
-                .entry(kind.clone())
-                .or_default()
-                .extend(params.iter().map(|(k, v)| (k.clone(), v.clone())));
+    let apply_defaults = |entry: &mut TOMLTable, concrete_kind: &SourceKind| {
+        if let Some(repo_params) = repo_config.get(concrete_kind) {
+            entry.extend(repo_params.iter().map(|(k, v)| (k.clone(), v.clone())));
         }
-    }
+    };
 
-    let extend_source = |resolved: &mut SourceConfig,
-                         kind: &SourceKind,
-                         params: &TOMLTable|
+    // Non-Costom sources are merged immediately.  Costom sources are
+    // accumulated across levels and resolved once at the end.
+    let extend_or_accum = |resolved: &mut SourceConfig,
+                           acc: &mut HashMap<String, TOMLTable>,
+                           kind: &SourceKind,
+                           params: &TOMLTable|
      -> Result<(), RuntimeError> {
         match kind {
             SourceKind::Costom(name) => {
-                let costom = costom_sources
-                    .iter()
-                    .find(|s| s.name == *name)
-                    .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
-                let mut visited = Vec::new();
-                let (rk, rp) = resolve_costom_source(costom, costom_sources, params, &mut visited)?;
-                resolved.entry(rk).or_default().extend(rp);
-            }
-            other => {
-                resolved
-                    .entry(other.clone())
+                acc.entry(name.clone())
                     .or_default()
                     .extend(params.iter().map(|(k, v)| (k.clone(), v.clone())));
+            }
+            other => {
+                let entry = resolved.entry(other.clone()).or_default();
+                apply_defaults(entry, other);
+                entry.extend(params.iter().map(|(k, v)| (k.clone(), v.clone())));
             }
         }
         Ok(())
     };
 
     for (kind, params) in software_source_config {
-        extend_source(&mut resolved, kind, params)?;
+        extend_or_accum(&mut resolved, &mut costom_acc, kind, params)?;
     }
     for (kind, params) in channel_sources {
-        extend_source(&mut resolved, kind, params)?;
+        extend_or_accum(&mut resolved, &mut costom_acc, kind, params)?;
+    }
+
+    // Resolve each custom source once with all accumulated params available.
+    for (name, accumulated) in &costom_acc {
+        let costom = costom_sources
+            .iter()
+            .find(|s| s.name == *name)
+            .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
+        let mut visited = Vec::new();
+        let (rk, rp) = resolve_costom_source(costom, costom_sources, accumulated, &mut visited)?;
+        let entry = resolved.entry(rk.clone()).or_default();
+        apply_defaults(entry, &rk);
+        entry.extend(rp);
     }
 
     Ok(resolved)
