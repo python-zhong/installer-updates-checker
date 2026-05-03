@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use rusqlite::Connection;
@@ -40,19 +41,11 @@ impl SoftwareInfoDB {
         Ok(())
     }
 
-    /// Remove database rows for software/channel/source combinations that no longer exist in config.
-    pub fn remove_unused(&self, softwares: &[Software]) -> Result<(), RuntimeError> {
-        use std::collections::HashSet;
-
-        let mut valid: HashSet<(String, String, String)> = HashSet::new();
-        for sw in softwares {
-            for ch in &sw.channels {
-                for sk in ch.sources.keys().chain(sw.source_configs.keys()) {
-                    valid.insert((sw.id.clone(), ch.name.clone(), sk.to_string()));
-                }
-            }
-        }
-
+    /// Remove database rows for software/channel/source combinations that are no longer valid.
+    pub fn remove_unused(
+        &self,
+        valid: &HashSet<(String, String, String)>,
+    ) -> Result<(), RuntimeError> {
         let existing: Vec<(String, String, String)> = {
             let mut stmt = self
                 .conn
