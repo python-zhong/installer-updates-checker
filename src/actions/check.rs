@@ -326,9 +326,7 @@ impl Action for Check {
         }
 
         if failed > 0 {
-            Err(RuntimeError::IO(std::io::Error::other(format!(
-                "{failed} source(s) failed"
-            ))))
+            Err(RuntimeError::CheckFailed(failed))
         } else {
             Ok(())
         }

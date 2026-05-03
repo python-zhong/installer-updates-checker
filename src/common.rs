@@ -24,6 +24,8 @@ pub enum RuntimeError {
     SourceError(SourceKind, String),
     #[error("network error ({0}): {1}")]
     TransientError(SourceKind, String),
+    #[error("{0} check(s) failed")]
+    CheckFailed(u32),
 }
 
 /// An uninhabitable type, used as the error type for infallible conversions.
