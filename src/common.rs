@@ -8,7 +8,7 @@ pub enum RuntimeError {
     IO(#[from] std::io::Error),
     #[error("repo directory error: {0}")]
     RepoDirError(String),
-    #[error("failed to parse config: {0}")]
+    #[error("config parsing error: {0}")]
     TOMLParse(#[from] toml::de::Error),
     #[error("incorrect config: unknown source: {0}")]
     UnknownSource(String),
@@ -18,9 +18,9 @@ pub enum RuntimeError {
     RecursiveBase(String),
     #[error("incorrect config: source already exists: {0}")]
     SourceExists(String),
-    #[error("error operating database: {0}")]
+    #[error("database error: {0}")]
     DatabaseError(#[from] rusqlite::Error),
-    #[error("error when checking source {0}: {1}")]
+    #[error("source error ({0}): {1}")]
     SourceError(SourceKind, String),
 }
 

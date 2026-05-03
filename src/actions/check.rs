@@ -203,8 +203,8 @@ impl Action for Check {
                 Err(e) => {
                     if self.retry > 0 {
                         println!(
-                            "   {} {} ... {}",
-                            "warning:".bold().yellow(),
+                            "     {} {} ... {}",
+                            "Failed".bold().red(),
                             item.label,
                             format!("{e} (will retry)").yellow(),
                         );
@@ -220,8 +220,8 @@ impl Action for Check {
                         });
                     } else {
                         println!(
-                            "   {} {} ... {}",
-                            "warning:".bold().yellow(),
+                            "     {} {} ... {}",
+                            "Failed".bold().red(),
                             item.label,
                             format!("{e}").yellow(),
                         );
@@ -268,16 +268,16 @@ impl Action for Check {
 
                     if item.retries_left > 0 {
                         println!(
-                            "{}: failed when checking {}: {e} {}",
-                            "warning".bold().yellow(),
+                            "     {} {} ... {e} {}",
+                            "Failed".bold().red(),
                             item.label.bold().cyan(),
                             format!("(retry {}/{})", attempt, item.total_retries).bright_black(),
                         );
                         retry_queue.push_back(item);
                     } else {
                         println!(
-                            "{}: {} {e} {}",
-                            "warning".bold().yellow(),
+                            "     {} {} ... {e} {}",
+                            "Failed".bold().red(),
                             item.label.bold().cyan(),
                             format!("(all {} retries exhausted)", item.total_retries)
                                 .bright_black(),
