@@ -89,6 +89,27 @@ name = "stable"
 | `--exclude-ids <IDS>` | Comma-separated list of software ids to skip |
 | `--retry <N>` | Retry failed checks up to N times |
 
+## Tools
+
+### selector-extractor
+
+A GUI tool for visually extracting CSS selectors from static HTML pages. It fetches raw HTML
+(via Node.js, no JS execution) and renders it as a syntax-highlighted source view where you
+can click any element to generate its CSS selector — compatible with the `scraper` Rust crate.
+
+```bash
+cd tools/selector-extractor
+npm install
+npm start
+```
+
+Features:
+- Fetch URL or open local HTML file (no JavaScript execution — raw server-side HTML only)
+- Click elements in syntax-highlighted source view to generate `scraper`-compatible CSS selectors
+- Search by tag name, attribute, or text content with keyboard navigation
+- Adjustable sidebar width, language toggle (EN/中文)
+- Ideal for writing `webpage-tag` source selectors in `repo.toml`
+
 ## How It Works
 
 1. `check` queries all configured sources and writes results to `current.db`

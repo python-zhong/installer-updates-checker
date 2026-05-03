@@ -1,0 +1,34 @@
+{
+  "app.title": "Selector Extractor",
+
+  "toolbar.url.placeholder": "输入 URL（不含 JS 渲染）…",
+  "toolbar.fetch": "获取",
+  "toolbar.file": "打开本地文件",
+  "toolbar.status.ready": "就绪",
+  "toolbar.lang": "EN",
+
+  "info.selected": "选中元素",
+  "info.selector": "CSS 选择器",
+  "info.selector.placeholder": "点击源码视图中的标签…",
+  "info.copy": "复制",
+  "info.copied": "已复制!",
+  "info.tag": "标签名",
+  "info.text": "inner text（scraper 将看到的）",
+  "info.html": "element HTML（设 entire-tag=true 时）",
+  "info.depth": "路径长度",
+  "info.hints": "用法",
+  "info.hint1": "点击源码视图中的 <code>&lt;tag&gt;</code> 来选择元素",
+  "info.hint2": "选择器与 Rust <code>scraper</code> crate 兼容",
+  "info.hint3": "青色 = 标签名，紫色 = 属性名，绿色 = 属性值",
+  "info.hint4": "建议优先用 <code>#id</code> 或 <code>.class</code>，避免长 <code>:nth-child</code> 链",
+  "info.hint5": "用 <kbd>Ctrl+Z</kbd> 回退到父级选择器",
+  "info.hint6": "显示的是原始 HTML 源码，不含 JS 渲染",
+
+  "status.loaded": "已加载 — 点击标签来选择",
+  "status.selected": "选中 <{tag}>",
+  "status.fetching": "正在获取 {url} …",
+  "status.error": "错误: {error}",
+  "status.opened": "已打开 {path}",
+
+  "selector.comment.full": "/* full: {sel} */"
+}

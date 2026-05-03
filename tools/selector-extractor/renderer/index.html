@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Selector Extractor</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="toolbar">
+    <div class="toolbar-row">
+      <input type="text" id="url-input" data-i18n="toolbar.url.placeholder" placeholder="" spellcheck="false">
+      <button id="fetch-btn" data-i18n="toolbar.fetch"></button>
+      <button id="file-btn" data-i18n="toolbar.file"></button>
+      <button id="lang-btn" data-i18n="toolbar.lang"></button>
+    </div>
+    <div class="toolbar-row toolbar-search-row">
+      <span class="search-wrap">
+        <input type="text" id="search-input" data-i18n="toolbar.search.placeholder" placeholder="" spellcheck="false">
+        <span id="search-count"></span>
+      </span>
+      <span id="status" data-i18n="toolbar.status.ready"></span>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="preview-panel">
+      <div id="preview-content"></div>
+    </div>
+    <div id="splitter"></div>
+    <div id="info-panel">
+      <h3 data-i18n="info.selected"></h3>
+      <div class="info-group">
+        <label data-i18n="info.selector"></label>
+        <textarea id="selector-output" readonly rows="2" data-i18n="info.selector.placeholder" placeholder=""></textarea>
+        <button id="copy-btn" data-i18n="info.copy" disabled></button>
+      </div>
+      <div class="info-group">
+        <label data-i18n="info.tag"></label>
+        <input id="tag-output" readonly>
+      </div>
+      <div class="info-group">
+        <label data-i18n="info.text"></label>
+        <textarea id="text-output" readonly rows="3"></textarea>
+      </div>
+      <div class="info-group">
+        <label data-i18n="info.html"></label>
+        <textarea id="html-output" readonly rows="4"></textarea>
+      </div>
+      <div class="info-group">
+        <label data-i18n="info.depth"></label>
+        <input id="depth-output" readonly>
+      </div>
+      <div class="info-group hints">
+        <h4 data-i18n="info.hints"></h4>
+        <ul>
+          <li data-i18n="info.hint1"></li>
+          <li data-i18n="info.hint2"></li>
+          <li data-i18n="info.hint3"></li>
+          <li data-i18n="info.hint4"></li>
+          <li data-i18n="info.hint5"></li>
+          <li data-i18n="info.hint6"></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

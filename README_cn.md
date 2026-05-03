@@ -88,6 +88,26 @@ name = "stable"
 | `--exclude-ids <IDS>` | 逗号分隔的软件 id 黑名单 |
 | `--retry <N>` | 失败时最多重试 N 次 |
 
+## 工具
+
+### selector-extractor
+
+一个可视化 CSS 选择器提取工具。用 Electron 构建，可从静态 HTML 页面中通过点击元素来生成
+CSS 选择器，兼容 Rust `scraper` crate。
+
+```bash
+cd tools/selector-extractor
+npm install
+npm start
+```
+
+功能：
+- 输入 URL 或打开本地 HTML 文件（通过 Node.js 获取，不执行任何 JS — 只拿服务端原始 HTML）
+- 语法高亮的源码视图中点击任意元素，自动生成 CSS 选择器
+- 按标签名、属性或文本内容搜索，支持键盘导航（Enter / Shift+Enter）
+- 侧栏宽度可拖拽调整，中英文切换
+- 用于编写 `repo.toml` 中 `webpage-tag` 数据源的选择器
+
 ## 工作原理
 
 1. `check` 查询所有配置的数据源，将结果写入 `current.db`

@@ -1,0 +1,34 @@
+{
+  "app.title": "Selector Extractor",
+
+  "toolbar.url.placeholder": "Enter URL (no JS rendering)…",
+  "toolbar.fetch": "Fetch",
+  "toolbar.file": "Open Local File",
+  "toolbar.status.ready": "Ready",
+  "toolbar.lang": "中文",
+
+  "info.selected": "Selected Element",
+  "info.selector": "CSS Selector",
+  "info.selector.placeholder": "Click an element in source view…",
+  "info.copy": "Copy",
+  "info.copied": "Copied!",
+  "info.tag": "Tag",
+  "info.text": "inner text (what scraper sees)",
+  "info.html": "element HTML (for entire-tag=true)",
+  "info.depth": "Path Depth",
+  "info.hints": "Usage",
+  "info.hint1": "Click a <code>&lt;tag&gt;</code> in the source view to select it",
+  "info.hint2": "Selectors are compatible with Rust <code>scraper</code> crate",
+  "info.hint3": "Cyan = tag name, purple = attribute name, green = attribute value",
+  "info.hint4": "Prefer <code>#id</code> or <code>.class</code> over long <code>:nth-child</code> chains",
+  "info.hint5": "Use <kbd>Ctrl+Z</kbd> to go back to parent element",
+  "info.hint6": "Displays raw HTML source, no JS rendering",
+
+  "status.loaded": "Loaded — click a tag to select",
+  "status.selected": "Selected <{tag}>",
+  "status.fetching": "Fetching {url} …",
+  "status.error": "Error: {error}",
+  "status.opened": "Opened {path}",
+
+  "selector.comment.full": "/* full: {sel} */"
+}
