@@ -263,3 +263,23 @@ fn resolve_costom_source(
 
     Ok((base_kind, final_params))
 }
+
+/// Resolve a possibly-custom `SourceKind` to its concrete base type.
+/// For built-in kinds, returns the kind itself.
+pub fn resolve_kind(
+    kind: &SourceKind,
+    costom_sources: &[CostomSource],
+) -> Result<SourceKind, RuntimeError> {
+    match kind {
+        SourceKind::Costom(name) => {
+            let costom = costom_sources
+                .iter()
+                .find(|s| s.name == *name)
+                .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
+            let mut visited = Vec::new();
+            resolve_costom_source(costom, costom_sources, &TOMLTable::new(), &mut visited)
+                .map(|(k, _)| k)
+        }
+        other => Ok(other.clone()),
+    }
+}

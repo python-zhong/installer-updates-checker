@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -140,10 +140,18 @@ impl Action for Check {
                     &config.default_config,
                 )?;
 
-                for sk in resolved.keys() {
-                    let label = format!("{} - {} ({})", sw.name.bold(), ch.name.green(), sk);
-                    let params = resolved.get(sk).cloned().unwrap_or_default();
-                    let source = match dispatch_source(sk, &resolved) {
+                let mut seen = HashSet::new();
+                for original_sk in ch.sources.keys().chain(sw.source_configs.keys()) {
+                    if !seen.insert(original_sk) {
+                        continue;
+                    }
+
+                    let resolved_sk =
+                        crate::repo::resolve_kind(original_sk, &config.costom_sources)?;
+                    let params = resolved.get(&resolved_sk).cloned().unwrap_or_default();
+                    let label =
+                        format!("{} - {} ({})", sw.name.bold(), ch.name.green(), original_sk);
+                    let source = match dispatch_source(&resolved_sk, &resolved) {
                         Ok(s) => s,
                         Err(e) => {
                             println!(
@@ -162,7 +170,7 @@ impl Action for Check {
                         sw_name: sw.name.clone(),
                         sw_id: sw.id.clone(),
                         ch_name: ch.name.clone(),
-                        sk: sk.clone(),
+                        sk: original_sk.clone(),
                         params,
                     });
                 }
@@ -246,9 +254,10 @@ impl Action for Check {
         // Process retry queue (FIFO) — sequential, retries are rare.
         while let Some(mut item) = retry_queue.pop_front() {
             let source = {
+                let resolved_sk = crate::repo::resolve_kind(&item.sk, &config.costom_sources)?;
                 let mut cfg = SourceConfig::new();
-                cfg.insert(item.sk.clone(), item.params.clone());
-                dispatch_source(&item.sk, &cfg)?
+                cfg.insert(resolved_sk.clone(), item.params.clone());
+                dispatch_source(&resolved_sk, &cfg)?
             };
             match source.check(runtime).await {
                 Ok(version) => {
