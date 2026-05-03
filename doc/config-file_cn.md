@@ -185,7 +185,7 @@ PATH = "/usr/local/bin"
 
 ### `winget`
 
-从 Windows 包管理器（WinGet）缓存中查询版本。
+从 Windows 包管理器（WinGet）Source V2 缓存中查询版本。
 
 | 参数 | 必需 | 默认值 | 说明 |
 |------|------|--------|------|

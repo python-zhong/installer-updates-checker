@@ -185,7 +185,7 @@ PATH = "/usr/local/bin"
 
 ### `winget`
 
-Queries the Windows Package Manager (WinGet) cache for package versions.
+Queries the Windows Package Manager (WinGet) Source V2 cache for package versions.
 
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
