@@ -296,6 +296,11 @@
             "description": "Regex with (?P<version>...) to extract version from the element's text.",
             "examples": ["v(?P<version>[0-9.]+)"]
           },
+          "entire-tag": {
+            "type": "boolean",
+            "description": "If true, regex searches the entire element HTML (including attributes) instead of just inner text.",
+            "default": false
+          },
           "headers": {
             "type": "object",
             "additionalProperties": { "type": "string" },

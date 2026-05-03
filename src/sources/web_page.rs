@@ -50,6 +50,7 @@ pub struct WebPageTag {
     selector: Selector,
     version_regex: Regex,
     custom_headers: Option<Vec<(String, String)>>,
+    entire_tag: bool,
 }
 
 #[async_trait]
@@ -88,12 +89,18 @@ impl Source for WebPageTag {
 
         let custom_headers = parse_headers(config);
 
+        let entire_tag = config
+            .get("entire-tag")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
         Ok(Self {
             url,
             selector_str,
             selector,
             version_regex,
             custom_headers,
+            entire_tag,
         })
     }
 
@@ -127,17 +134,28 @@ impl Source for WebPageTag {
             )
         })?;
 
-        let inner_text: String = element.text().collect();
+        let source_text = if self.entire_tag {
+            element.html()
+        } else {
+            element.text().collect()
+        };
 
         let version = self
             .version_regex
-            .captures(&inner_text)
+            .captures(&source_text)
             .and_then(|caps| caps.name("version"))
             .map(|m| m.as_str().to_string())
             .ok_or_else(|| {
                 RuntimeError::SourceError(
                     kind,
-                    format!("version-regex did not match inner text '{inner_text}'"),
+                    format!(
+                        "version-regex did not match {}",
+                        if self.entire_tag {
+                            "element html"
+                        } else {
+                            "inner text"
+                        }
+                    ),
                 )
             })?;
 

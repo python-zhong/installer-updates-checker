@@ -118,6 +118,7 @@ branch = "main"
 | `selector` | 是 | — | CSS 选择器 |
 | `version-regex` | 是 | — | 从元素纯文本中提取版本的正则 |
 | `headers` | 否 | — | 自定义 HTTP 请求头 |
+| `entire-tag` | 否 | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本 |
 
 ```toml
 [[softwares.sources]]

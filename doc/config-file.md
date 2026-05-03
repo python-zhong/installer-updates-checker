@@ -118,6 +118,7 @@ Scrapes the text content of an element matched by a CSS selector from a web page
 | `selector` | Yes | — | CSS selector |
 | `version-regex` | Yes | — | Regex to extract version from the element's text |
 | `headers` | No | — | Custom HTTP request headers |
+| `entire-tag` | No | `false` | If `true`, regex searches the entire element HTML (including attributes) instead of just inner text |
 
 ```toml
 [[softwares.sources]]
