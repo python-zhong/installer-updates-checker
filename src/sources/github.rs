@@ -62,6 +62,7 @@ pub struct GitHubRelease {
     version_regex: Regex,
     _base_url: String,
     api_key: Option<String>,
+    include_prerelease: bool,
 }
 
 #[async_trait]
@@ -113,45 +114,72 @@ impl Source for GitHubRelease {
             .and_then(|v| v.as_str())
             .map(String::from);
 
+        let include_prerelease = config
+            .get("include-prerelease")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
         Ok(Self {
             repo,
             release_type,
             version_regex,
             _base_url,
             api_key,
+            include_prerelease,
         })
     }
 
     async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
         let kind = SourceKind::GitHubRelease;
-        let url = format!("{}/repos/{}/releases/latest", self._base_url, self.repo);
         let headers = build_headers(&kind, &self.api_key)?;
-        let json = github_get(&kind, &url, headers).await?;
 
-        let raw = match self.release_type {
-            ReleaseType::Tag => json["tag_name"].as_str(),
-            ReleaseType::Title => json["name"].as_str(),
+        // Extract version from a release JSON object using version_regex.
+        let extract = |json: &serde_json::Value| -> Option<String> {
+            let raw = match self.release_type {
+                ReleaseType::Tag => json["tag_name"].as_str()?,
+                ReleaseType::Title => json["name"].as_str()?,
+            };
+            self.version_regex
+                .captures(raw)
+                .and_then(|caps| caps.name("version"))
+                .map(|m| m.as_str().to_string())
+        };
+
+        // Fast path: try the latest release first.
+        let latest_url = format!("{}/repos/{}/releases/latest", self._base_url, self.repo);
+        if let Ok(json) = github_get(&kind, &latest_url, headers.clone()).await
+            && let Some(version) = extract(&json)
+        {
+            return Ok(version);
         }
-        .ok_or_else(|| {
+
+        // Fallback: list all releases and pick the newest one matching the regex.
+        let all_url = format!(
+            "{}/repos/{}/releases?per_page=100",
+            self._base_url, self.repo
+        );
+        let json = github_get(&kind, &all_url, headers).await?;
+
+        let releases = json.as_array().ok_or_else(|| {
             RuntimeError::SourceError(
                 kind.clone(),
-                "GitHub API response missing expected field".to_string(),
+                "GitHub API response is not an array".to_string(),
             )
         })?;
 
-        let version = self
-            .version_regex
-            .captures(raw)
-            .and_then(|caps| caps.name("version"))
-            .map(|m| m.as_str().to_string())
-            .ok_or_else(|| {
-                RuntimeError::SourceError(
-                    kind.clone(),
-                    format!("version-regex did not match release string '{raw}'"),
-                )
-            })?;
+        for release in releases {
+            if !self.include_prerelease && release["prerelease"].as_bool().unwrap_or(false) {
+                continue;
+            }
+            if let Some(version) = extract(release) {
+                return Ok(version);
+            }
+        }
 
-        Ok(version)
+        Err(RuntimeError::SourceError(
+            kind.clone(),
+            "version-regex did not match any release".to_string(),
+        ))
     }
 }
 

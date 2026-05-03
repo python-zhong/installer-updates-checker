@@ -48,6 +48,7 @@ name = "stable"             # 频道名
 | `version-regex` | 是 | — | 从 tag/title 中提取版本的正则表达式 |
 | `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub） |
 | `api-key` | 否 | — | GitHub API 密钥（提高速率限制） |
+| `include-prerelease` | 否 | `false` | 为 `true` 时，回退模式也会匹配预发布版；详见下方说明 |
 
 ```toml
 [[softwares.sources]]
@@ -58,6 +59,10 @@ repo = "ip7z/7zip"
 type = "tag"
 version-regex = '(?P<version>.+)'
 ```
+
+> **说明：**
+> - 如果 `version-regex` 无法匹配最新 release，会自动回退到遍历所有 releases，返回最新一个能匹配的版本。
+> - 回退时默认跳过预发布版。设置 `include-prerelease = true` 以同时考虑预发布版。
 
 ### `github-repo`
 

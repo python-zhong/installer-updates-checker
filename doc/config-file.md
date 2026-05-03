@@ -48,6 +48,7 @@ Fetches version info from the latest GitHub Release.
 | `version-regex` | Yes | — | Regex to extract version from tag/title |
 | `base-url` | No | `https://api.github.com` | GitHub API base URL (for self-hosted instances) |
 | `api-key` | No | — | GitHub API token (increases rate limit) |
+| `include-prerelease` | No | `false` | When `true`, also match pre-releases in the fallback; see notes below |
 
 ```toml
 [[softwares.sources]]
@@ -58,6 +59,10 @@ repo = "ip7z/7zip"
 type = "tag"
 version-regex = '(?P<version>.+)'
 ```
+
+> **Notes:**
+> - If `version-regex` does not match the latest release, the source automatically falls back to listing all releases and returns the newest matching one.
+> - By default, pre-releases are skipped in the fallback. Set `include-prerelease = true` to also consider pre-releases.
 
 ### `github-repo`
 
