@@ -110,6 +110,7 @@ pub struct CostomSource {
 pub struct Repository {
     pub softwares: Vec<Software>,
     pub costom_sources: Vec<CostomSource>,
+    pub default_config: SourceConfig,
 }
 
 /// Apply strfmt-style string templates using the given variable map, recursing into arrays and tables.
@@ -145,13 +146,26 @@ fn toml_table_to_str_map(table: &TOMLTable) -> HashMap<String, String> {
         .collect()
 }
 
-/// Merge software-level and channel-level source configurations, resolving custom sources.
+/// Merge repo-level, software-level and channel-level source configurations,
+/// resolving custom sources. Priority (highest to lowest):
+/// channel-level > software-level > custom-source-level > repo-level > default-value
 pub fn resolve_sources(
     channel_sources: &SourceConfig,
     software_source_config: &SourceConfig,
     costom_sources: &[CostomSource],
+    repo_config: &SourceConfig,
 ) -> Result<SourceConfig, RuntimeError> {
     let mut resolved = SourceConfig::new();
+
+    // Repo-level defaults (baseline for concrete source types)
+    for (kind, params) in repo_config {
+        if !matches!(kind, SourceKind::Costom(_)) {
+            resolved
+                .entry(kind.clone())
+                .or_default()
+                .extend(params.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+    }
 
     let extend_source = |resolved: &mut SourceConfig,
                          kind: &SourceKind,

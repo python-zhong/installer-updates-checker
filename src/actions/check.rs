@@ -88,8 +88,12 @@ impl Action for Check {
                 continue;
             }
             for ch in &sw.channels {
-                let resolved =
-                    resolve_sources(&ch.sources, &sw.source_configs, &config.costom_sources)?;
+                let resolved = resolve_sources(
+                    &ch.sources,
+                    &sw.source_configs,
+                    &config.costom_sources,
+                    &config.default_config,
+                )?;
                 for (sk, params) in &resolved {
                     if let SourceKind::WinGet = sk {
                         let url = params
@@ -115,8 +119,12 @@ impl Action for Check {
             }
 
             for ch in &sw.channels {
-                let resolved =
-                    resolve_sources(&ch.sources, &sw.source_configs, &config.costom_sources)?;
+                let resolved = resolve_sources(
+                    &ch.sources,
+                    &sw.source_configs,
+                    &config.costom_sources,
+                    &config.default_config,
+                )?;
 
                 for sk in resolved.keys() {
                     let label = format!("{} - {} ({})", sw.name.bold(), ch.name.green(), sk);

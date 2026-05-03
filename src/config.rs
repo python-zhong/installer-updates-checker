@@ -10,6 +10,8 @@ struct RawConfig {
     sources: Vec<RawSourceDefinition>,
     #[serde(default)]
     softwares: Vec<RawSoftware>,
+    #[serde(default)]
+    config: Vec<RawSource>,
 }
 
 #[derive(Deserialize)]
@@ -88,6 +90,7 @@ pub fn parse_config(content: &str) -> Result<Repository, RuntimeError> {
     Ok(Repository {
         softwares: parse_softwares(raw.softwares),
         costom_sources: parse_costom_sources(raw.sources)?,
+        default_config: parse_raw_sources(raw.config)?,
     })
 }
 
@@ -129,6 +132,21 @@ fn parse_costom_sources(
         });
     }
     Ok(sources)
+}
+
+fn parse_raw_sources(mut raw: Vec<RawSource>) -> Result<SourceConfig, RuntimeError> {
+    let mut config = SourceConfig::new();
+    for i in raw.drain(..) {
+        let kind: SourceKind = i.name.parse().unwrap();
+        if matches!(kind, SourceKind::Costom(_)) {
+            return Err(RuntimeError::SourceError(
+                kind,
+                "custom sources are not supported in [[config]], only built-in source types (e.g. github-release, webpage-tag).".to_string(),
+            ));
+        }
+        config.entry(kind).or_default().extend(i.params);
+    }
+    Ok(config)
 }
 
 fn parse_softwares(mut raw: Vec<RawSoftware>) -> Vec<Software> {

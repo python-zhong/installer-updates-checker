@@ -5,6 +5,7 @@
 ## 顶层结构
 
 ```toml
+[[config]]       # 仓库级默认参数（可选）
 [[sources]]      # 自定义来源定义（可选）
 [[softwares]]    # 软件定义（至少一个）
 ```
@@ -30,6 +31,28 @@ name = "stable"             # 频道名
 来源的最终配置由 **software 级别** 和 **channel 级别** 合并而成。channel 级别的参数会覆盖 software 级别的同名参数。若使用了自定义来源（`[sources]`），`resolve_sources` 会递归解析并合并。
 
 > **提示：** 当 channel 级别的来源与 software 级别完全相同时，可以省略 `[[softwares.channels.sources]]` 部分——channel 会自动继承 software 级别的来源。仅当需要为特定 channel 覆盖或新增来源类型时，才需添加 `[[softwares.channels.sources]]`。
+
+---
+
+## 仓库级默认参数 `[[config]]`
+
+为所有软件的内置来源类型设置默认参数。优先级低于软件级别和 channel 级别的参数，高于各来源类型内置的默认值。不支持自定义来源（`[[sources]]`）。
+
+```toml
+[[config]]
+source = "github-release"
+[config.params]
+include-prerelease = true
+api-key = "github_pat_..."
+```
+
+参数优先级（从高到低）：
+
+1. **Channel 级别** — channel 中的来源参数优先级最高
+2. **Software 级别** — 软件定义中的来源参数
+3. **自定义来源级别** — `[[sources]]` 模板中定义的参数
+4. **仓库级别** — `[[config]]` 默认参数
+5. **内置默认值** — 各来源类型硬编码的默认值
 
 ---
 
@@ -271,9 +294,9 @@ project = "my-app"
 
 ## 配置合并规则
 
-1. `resolve_sources()` 按顺序合并 **software 级别** 和 **channel 级别** 的来源配置
-2. 同一来源类型在 channel 级别的参数会覆盖 software 级别的同名参数
-3. 若 channel 未定义任何来源，则仅使用 software 级别的来源（无需覆盖）
+1. `resolve_sources()` 按顺序合并 **repo 级别**、**software 级别** 和 **channel 级别** 的来源配置
+2. channel 参数覆盖 software 参数，software 参数覆盖 repo 参数
+3. 若 channel 未定义任何来源，则仅使用 software 级别和 repo 级别的来源（无需覆盖）
 4. 自定义来源（`Costom`）通过 `[[sources]]` 定义的模板递归解析为具体类型
 5. 最终的 `SourceConfig` 只包含具体来源类型（`GitHubRelease`、`WinGet` 等，不含 `Costom`）
 

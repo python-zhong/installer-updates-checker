@@ -5,6 +5,7 @@ The configuration file is named `repo.toml` in the instance directory, which def
 ## Top-level Structure
 
 ```toml
+[[config]]       # Repo-level default parameters for source types (optional)
 [[sources]]      # Custom source definitions (optional)
 [[softwares]]    # Software definitions (at least one required)
 ```
@@ -30,6 +31,28 @@ name = "stable"             # Channel name
 The final source configuration is merged from the **software level** and **channel level**. Channel-level parameters override software-level ones with the same key. When using custom sources (`[[sources]]`), `resolve_sources` recursively resolves and merges them.
 
 > **Tip:** When channel-level sources are identical to software-level ones, you can omit the `[[softwares.channels.sources]]` section entirely — the channel inherits the software-level sources automatically. Only add `[[softwares.channels.sources]]` when you need to override or add source types for a specific channel.
+
+---
+
+## Repo-level Defaults `[[config]]`
+
+Sets default parameters for built-in source types that apply to all softwares. These have lower priority than per-software or per-channel source settings, and higher priority than the source's built-in defaults. Custom sources (`[[sources]]`) are not supported here.
+
+```toml
+[[config]]
+source = "github-release"
+[config.params]
+include-prerelease = true
+api-key = "github_pat_..."
+```
+
+The parameter priority order (highest to lowest) is:
+
+1. **Channel-level** — source params in a channel override everything else
+2. **Software-level** — source params in a software definition
+3. **Custom-source-level** — params defined in a `[[sources]]` template
+4. **Repo-level** — `[[config]]` defaults
+5. **Built-in default** — the hardcoded default in each source type
 
 ---
 
@@ -271,9 +294,9 @@ project = "my-app"
 
 ## Configuration Merge Rules
 
-1. `resolve_sources()` merges source configurations from the **software level** and **channel level**, in that order
-2. Channel-level parameters override software-level parameters with the same key, for the same source type
-3. If a channel has no sources defined, only software-level sources are used (no override needed)
+1. `resolve_sources()` merges source configurations from the **repo level**, **software level** and **channel level**, in that order
+2. Channel-level parameters override software-level parameters, which override repo-level parameters, for the same source type
+3. If a channel has no sources defined, only software-level and repo-level sources are used (no override needed)
 4. Custom sources (`Costom`) are recursively resolved into concrete types via the `[[sources]]` template definitions
 5. The final `SourceConfig` contains only concrete source types (`GitHubRelease`, `WinGet`, etc. — no `Costom` entries remain)
 
