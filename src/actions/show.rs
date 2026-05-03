@@ -179,7 +179,10 @@ impl Action for Show {
     async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
         let config = runtime.load_config().await?;
 
-        let sw = config.softwares.iter().find(|s| s.id == self.id);
+        let sw = config
+            .softwares
+            .iter()
+            .find(|s| s.id.eq_ignore_ascii_case(&self.id));
 
         let Some(sw) = sw else {
             if self.format == ShowFormat::JSON {
