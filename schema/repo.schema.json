@@ -1,0 +1,418 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "repo.toml",
+  "description": "Configuration file for installer-updates-checker.",
+  "type": "object",
+  "properties": {
+    "config": {
+      "title": "[[config]]",
+      "description": "Repo-level default parameters for built-in source types. Applied to all softwares as baseline. Priority: channel-level > software-level > custom-source-level > repo-level > built-in-default.\n\nOnly built-in source types are allowed here. Custom sources ([[sources]]) are not supported.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "description": "Built-in source type name.",
+            "type": "string",
+            "enum": [
+              "github-release",
+              "github-repo",
+              "webpage-tag",
+              "webpage-text",
+              "fixed-link",
+              "external-command",
+              "winget"
+            ]
+          },
+          "params": {
+            "description": "Default parameters. See specific source type documentation below.",
+            "type": "object",
+            "allOf": [
+              { "$ref": "#/$defs/params-any-builtin" }
+            ]
+          }
+        },
+        "required": ["source"],
+        "additionalProperties": false
+      }
+    },
+
+    "sources": {
+      "title": "[[sources]]",
+      "description": "Custom source template definitions. Define reusable parameter templates based on built-in source types (or other custom sources), then reference them by name in [[softwares]].",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "Unique name for this custom source. Referenced as the source value in software configs.",
+            "type": "string"
+          },
+          "base": {
+            "description": "Base source type: a built-in type (github-release, winget, etc.) or another custom source name.",
+            "type": "string"
+          },
+          "args": {
+            "description": "Parameters that must be supplied when using this custom source in a software definition.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "Parameter name.",
+                  "type": "string"
+                },
+                "required": {
+                  "description": "Whether this parameter is required.",
+                  "type": "boolean"
+                }
+              },
+              "required": ["name", "required"],
+              "additionalProperties": false
+            }
+          },
+          "params": {
+            "description": "Parameter template. Use {arg_name} to reference values supplied by the caller. Supports conditional parameter injection via [[sources.params.if]].",
+            "type": "object",
+            "properties": {
+              "if": {
+                "description": "Conditional parameters: inject extra params when a specific argument exists or does not exist.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "condition": {
+                      "description": "Condition to evaluate.",
+                      "type": "string",
+                      "enum": ["arg-exists", "arg-not-exist"]
+                    },
+                    "arg": {
+                      "description": "Argument name to check for existence.",
+                      "type": "string"
+                    },
+                    "params": {
+                      "description": "Parameters to inject when the condition is met.",
+                      "type": "object",
+                      "additionalProperties": { "type": "string" }
+                    }
+                  },
+                  "required": ["condition", "arg", "params"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": { "type": "string" }
+          }
+        },
+        "required": ["name", "base"],
+        "additionalProperties": false
+      }
+    },
+
+    "softwares": {
+      "title": "[[softwares]]",
+      "description": "Software entries to check for updates. At least one entry is required per repository.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "Unique identifier. Used for database lookups and CLI filtering (case-insensitive).",
+            "type": "string",
+            "examples": ["7zip.7zip"]
+          },
+          "name": {
+            "description": "Human-readable display name.",
+            "type": "string",
+            "examples": ["7-Zip"]
+          },
+          "sources": {
+            "description": "Software-level source configurations. Inherited by channels; can be overridden per channel.",
+            "type": "array",
+            "items": { "$ref": "#/$defs/source-ref" }
+          },
+          "channels": {
+            "description": "Named channels for this software (e.g. stable, beta, nightly). Each channel tracks its own version.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "description": "Channel name.",
+                  "type": "string",
+                  "examples": ["stable", "beta", "nightly"]
+                },
+                "sources": {
+                  "description": "Channel-level source configurations. If omitted, the channel inherits software-level sources.",
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/source-ref" }
+                }
+              },
+              "required": ["name"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["id", "name", "channels"],
+        "additionalProperties": false
+      }
+    }
+  },
+
+  "anyOf": [
+    { "required": ["softwares"] }
+  ],
+
+  "$defs": {
+    "source-ref": {
+      "title": "Source reference",
+      "description": "References a source type (built-in or custom) with its parameters.",
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "Source type name: a built-in type (github-release, winget, etc.) or a custom source name defined in [[sources]].",
+          "type": "string",
+          "examples": ["github-release", "my-custom-source"]
+        },
+        "params": {
+          "description": "Source-specific parameters. The expected keys depend on the source type. See the source-type documentation below for details.\n\nCommon param across multiple source types:\n- headers (object<string, string>): Custom HTTP request headers (for webpage-tag, webpage-text, fixed-link).",
+          "type": "object",
+          "allOf": [
+            { "$ref": "#/$defs/params-any-builtin" }
+          ]
+        }
+      },
+      "required": ["source"],
+      "additionalProperties": false
+    },
+
+    "params-any-builtin": {
+      "description": "Validates params against one of the known built-in source type schemas. Falls back to accepting any string-keyed object for custom sources.",
+      "anyOf": [
+        { "$ref": "#/$defs/params/github-release" },
+        { "$ref": "#/$defs/params/github-repo" },
+        { "$ref": "#/$defs/params/webpage-tag" },
+        { "$ref": "#/$defs/params/webpage-text" },
+        { "$ref": "#/$defs/params/fixed-link" },
+        { "$ref": "#/$defs/params/external-command" },
+        { "$ref": "#/$defs/params/winget" },
+        { "type": "object", "description": "Parameters for a custom source (defined in [[sources]])." }
+      ]
+    },
+
+    "params": {
+      "github-release": {
+        "title": "github-release",
+        "description": "Fetches the latest release from a GitHub repository and extracts the version from the tag name or release title.\n\nIf version-regex does not match the latest release, falls back to listing all releases and returns the newest match. Pre-releases are skipped during fallback unless include-prerelease is true.",
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "GitHub repository in owner/repo format.",
+            "examples": ["ip7z/7zip"]
+          },
+          "type": {
+            "type": "string",
+            "enum": ["tag", "title"],
+            "description": "Extract version from the release tag_name (tag) or release title (title)."
+          },
+          "version-regex": {
+            "type": "string",
+            "description": "Regular expression with a (?P<version>...) named capture group.",
+            "examples": ["(?P<version>.+)"]
+          },
+          "base-url": {
+            "type": "string",
+            "description": "GitHub API base URL for self-hosted GitHub instances.",
+            "default": "https://api.github.com"
+          },
+          "api-key": {
+            "type": "string",
+            "description": "GitHub personal access token for higher API rate limits."
+          },
+          "include-prerelease": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, also consider pre-releases during the fallback listing."
+          }
+        },
+        "required": ["repo", "type", "version-regex"],
+        "additionalProperties": false
+      },
+
+      "github-repo": {
+        "title": "github-repo",
+        "description": "Retrieves the latest commit SHA from a GitHub repository branch. Useful for tracking development builds.",
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "GitHub repository in owner/repo format.",
+            "examples": ["astral-sh/uv"]
+          },
+          "branch": {
+            "type": "string",
+            "description": "Target branch name. Defaults to the repository's default branch."
+          },
+          "sha-length": {
+            "type": "integer",
+            "minimum": 6,
+            "maximum": 40,
+            "default": 12,
+            "description": "Length of the abbreviated commit SHA."
+          },
+          "base-url": {
+            "type": "string",
+            "description": "GitHub API base URL for self-hosted instances.",
+            "default": "https://api.github.com"
+          },
+          "api-key": {
+            "type": "string",
+            "description": "GitHub personal access token."
+          }
+        },
+        "required": ["repo"],
+        "additionalProperties": false
+      },
+
+      "webpage-tag": {
+        "title": "webpage-tag",
+        "description": "Scrapes the text content of an element matched by a CSS selector from a web page, then extracts the version via regex.",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Target web page URL.",
+            "examples": ["https://example.com/download"]
+          },
+          "selector": {
+            "type": "string",
+            "description": "CSS selector to locate the element containing the version.",
+            "examples": [".version-tag", "#version"]
+          },
+          "version-regex": {
+            "type": "string",
+            "description": "Regex with (?P<version>...) to extract version from the element's text.",
+            "examples": ["v(?P<version>[0-9.]+)"]
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Custom HTTP request headers.",
+            "examples": [{"Referer": "https://example.com"}]
+          }
+        },
+        "required": ["url", "selector", "version-regex"],
+        "additionalProperties": false
+      },
+
+      "webpage-text": {
+        "title": "webpage-text",
+        "description": "Fetches the full text of a web page and searches for the version pattern.",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Target web page URL.",
+            "examples": ["https://example.com/version.txt"]
+          },
+          "version-regex": {
+            "type": "string",
+            "description": "Regex with (?P<version>...) to extract version from the page content.",
+            "examples": ["(?P<version>[0-9.]+)"]
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Custom HTTP request headers."
+          }
+        },
+        "required": ["url", "version-regex"],
+        "additionalProperties": false
+      },
+
+      "fixed-link": {
+        "title": "fixed-link",
+        "description": "Sends a HEAD request to a fixed URL. Determines the version from:\n- version-in-url: extract from final URL after redirects\n- version-in-filename: extract from filename (URL path or Content-Disposition header)\n- otherwise: use Last-Modified or Date response header (formatted as YYYY-MM-DD HH:MM:SS)",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Target file URL.",
+            "examples": ["https://example.com/app-v1.2.3.zip"]
+          },
+          "version-in-filename": {
+            "type": "string",
+            "description": "Regex with (?P<version>...) to extract version from filename. Mutually exclusive with version-in-url.",
+            "examples": ["v(?P<version>[0-9.]+)"]
+          },
+          "version-in-url": {
+            "type": "string",
+            "description": "Regex with (?P<version>...) to extract version from final URL. Mutually exclusive with version-in-filename.",
+            "examples": ["/(?P<version>[0-9.]+)/"]
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Custom HTTP request headers (applied at client-builder level)."
+          }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+
+      "external-command": {
+        "title": "external-command",
+        "description": "Executes an external command and extracts the version from its standard output.",
+        "type": "object",
+        "properties": {
+          "version-regex": {
+            "type": "string",
+            "description": "Regex with (?P<version>...) to extract version from stdout.",
+            "examples": ["(?P<version>[0-9.]+)"]
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Environment variables to set for the command."
+          },
+          "cwd": {
+            "type": "string",
+            "description": "Working directory. Defaults to scripts/.",
+            "default": "scripts/"
+          }
+        },
+        "required": ["version-regex"],
+        "patternProperties": {
+          "^arg\\d+$": {
+            "type": "string",
+            "description": "Command arguments indexed by number. arg0 is the executable; arg1, arg2, ... are arguments.",
+            "examples": ["python3", "check_version.py"]
+          }
+        },
+        "additionalProperties": false
+      },
+
+      "winget": {
+        "title": "winget",
+        "description": "Queries the Windows Package Manager (WinGet) cache for the latest version. Uses WinGet Source V2 index (source2.msix).",
+        "type": "object",
+        "properties": {
+          "winget-id": {
+            "type": "string",
+            "description": "WinGet package identifier.",
+            "examples": ["7zip.7zip", "Microsoft.PowerShell"]
+          },
+          "source-url": {
+            "type": "string",
+            "description": "Custom WinGet cache source URL.",
+            "default": "https://cdn.winget.microsoft.com/cache"
+          }
+        },
+        "required": ["winget-id"],
+        "additionalProperties": false
+      }
+    }
+  }
+}
