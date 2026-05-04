@@ -173,17 +173,18 @@ impl Source for WebPageTag {
             request = request.headers(map);
         }
 
-        let html_str = request
-            .send()
-            .await
-            .map_err(|e| {
-                RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
-            })?
-            .text()
-            .await
-            .map_err(|e| {
-                RuntimeError::TransientError(kind.clone(), format!("failed to read response: {e}"))
-            })?;
+        let response = request.send().await.map_err(|e| {
+            RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
+        })?;
+        if !response.status().is_success() {
+            return Err(RuntimeError::TransientError(
+                kind.clone(),
+                format!("server returned {} for `{}`", response.status(), self.url),
+            ));
+        }
+        let html_str = response.text().await.map_err(|e| {
+            RuntimeError::TransientError(kind.clone(), format!("failed to read response: {e}"))
+        })?;
 
         let document = Html::parse_document(&html_str);
 
@@ -289,17 +290,18 @@ impl Source for WebPageText {
             request = request.headers(map);
         }
 
-        let body = request
-            .send()
-            .await
-            .map_err(|e| {
-                RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
-            })?
-            .text()
-            .await
-            .map_err(|e| {
-                RuntimeError::TransientError(kind.clone(), format!("failed to read response: {e}"))
-            })?;
+        let response = request.send().await.map_err(|e| {
+            RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
+        })?;
+        if !response.status().is_success() {
+            return Err(RuntimeError::TransientError(
+                kind.clone(),
+                format!("server returned {} for `{}`", response.status(), self.url),
+            ));
+        }
+        let body = response.text().await.map_err(|e| {
+            RuntimeError::TransientError(kind.clone(), format!("failed to read response: {e}"))
+        })?;
 
         let version = self
             .version_regex
