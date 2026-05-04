@@ -74,6 +74,24 @@ function buildMenu(lang) {
         { label: isZh ? "开发者工具" : "Toggle Developer Tools", role: "toggleDevTools" },
       ],
     },
+    {
+      label: isZh ? "帮助" : "Help",
+      submenu: [
+        {
+          label: isZh ? "关于 Selector Extractor" : "About Selector Extractor",
+          click: () => {
+            dialog.showMessageBox(mainWindow, {
+              type: "info",
+              title: isZh ? "关于" : "About",
+              message: "Selector Extractor",
+              detail: isZh
+                ? "版本 1.0.0\n\n可视化 CSS 选择器提取工具\n兼容 Rust scraper crate"
+                : "Version 1.0.0\n\nVisual CSS selector extraction tool\nCompatible with Rust scraper crate",
+            });
+          },
+        },
+      ],
+    },
   ];
 
   const menu = Menu.buildFromTemplate(menuTemplate);
