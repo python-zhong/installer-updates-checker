@@ -141,7 +141,7 @@ version-regex = 'v(?P<version>[0-9.]+)'
 | `version-regex` | 是 | — | 从元素纯文本中提取版本的正则 |
 | `headers` | 否 | — | 自定义 HTTP 请求头（见下方说明） |
 | `entire-tag` | 否 | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本 |
-| `no-default-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent（某些源如 SourceForge 需要） |
+| `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent（某些源如 SourceForge 需要） |
 
 ```toml
 [[softwares.sources]]
@@ -165,7 +165,7 @@ Referer = "https://example.com"
 | `url` | 是 | — | 目标网页 URL |
 | `version-regex` | 是 | — | 从页面全文匹配版本的正则 |
 | `headers` | 否 | — | 自定义 HTTP 请求头（见下方说明） |
-| `no-default-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
+| `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
 
 ```toml
 [[softwares.sources]]
@@ -192,7 +192,7 @@ version-regex = '(?P<version>.+)'
 | `version-in-url` | 否 | — | 从最终 URL 提取版本的正则；与 `version-in-filename` 互斥 |
 | `version-in-filename` | 否 | — | 从文件名提取版本的正则；与 `version-in-url` 互斥 |
 | `headers` | 否 | — | 自定义 HTTP 请求头（见下方说明） |
-| `no-default-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
+| `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
 
 ```toml
 [[softwares.sources]]
@@ -271,13 +271,13 @@ Referer = "https://example.com"
 Cookie = "session=abc123"
 ```
 
-### `no-default-ua`
+### `no-browser-ua`
 
-`webpage-tag`、`webpage-text` 和 `fixed-link` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-default-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
+`webpage-tag`、`webpage-text` 和 `fixed-link` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-browser-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
 
 ```toml
 [softwares.sources.params]
-no-default-ua = true
+no-browser-ua = true
 ```
 
 ---
