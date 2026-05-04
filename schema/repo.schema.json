@@ -22,7 +22,8 @@
               "webpage-text",
               "fixed-link",
               "external-command",
-              "winget"
+              "winget",
+              "sourceforge-release"
             ]
           },
           "params": {
@@ -199,6 +200,7 @@
         { "$ref": "#/$defs/params/fixed-link" },
         { "$ref": "#/$defs/params/external-command" },
         { "$ref": "#/$defs/params/winget" },
+        { "$ref": "#/$defs/params/sourceforge-release" },
         { "type": "object", "description": "Parameters for a custom source (defined in [[sources]])." }
       ]
     },
@@ -332,6 +334,11 @@
             "description": "If true, regex searches the entire element HTML (including attributes) instead of just inner text.",
             "default": false
           },
+          "no-browser-ua": {
+            "type": "boolean",
+            "default": false,
+            "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
+          },
           "headers": {
             "type": "object",
             "additionalProperties": { "type": "string" },
@@ -357,6 +364,11 @@
             "type": "string",
             "description": "Regex with (?P<version>...) to extract version from the page content.",
             "examples": ["(?P<version>[0-9.]+)"]
+          },
+          "no-browser-ua": {
+            "type": "boolean",
+            "default": false,
+            "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
           },
           "headers": {
             "type": "object",
@@ -387,6 +399,11 @@
             "type": "string",
             "description": "Regex with (?P<version>...) to extract version from final URL. Mutually exclusive with version-in-filename.",
             "examples": ["/(?P<version>[0-9.]+)/"]
+          },
+          "no-browser-ua": {
+            "type": "boolean",
+            "default": false,
+            "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
           },
           "headers": {
             "type": "object",
@@ -447,6 +464,31 @@
           }
         },
         "required": ["winget-id"],
+        "additionalProperties": false
+      },
+
+      "sourceforge-release": {
+        "title": "sourceforge-release",
+        "description": "Fetches the best release for a SourceForge project using the best_release.json API and extracts the version from the filename.",
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "SourceForge project name.",
+            "examples": ["sevenzip", "winscp"]
+          },
+          "version-regex": {
+            "type": "string",
+            "description": "Regex with (?P<version>...) to extract version from the release filename.",
+            "examples": ["(?P<version>[0-9.]+)"]
+          },
+          "platform": {
+            "type": "string",
+            "description": "Optional platform filter (e.g. 'windows'). Falls back to the project default release if the platform is not found.",
+            "examples": ["windows"]
+          }
+        },
+        "required": ["project", "version-regex"],
         "additionalProperties": false
       }
     }
