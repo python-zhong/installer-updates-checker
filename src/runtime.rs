@@ -65,9 +65,6 @@ impl Runtime {
                 config_file.display()
             )));
         }
-        if !config_file.exists() {
-            fs::write(&config_file, "")?;
-        }
 
         // Database directory
         let db_dir = self.database_dir();

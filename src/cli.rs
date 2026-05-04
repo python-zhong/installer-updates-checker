@@ -78,6 +78,9 @@ pub enum Command {
 
     /// refresh `local.db` from `current.db`
     Refresh {},
+
+    /// initialize a repo.toml at the instance directory
+    Init {},
 }
 
 /// Controls color output in the terminal.

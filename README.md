@@ -68,28 +68,7 @@ name = "stable"
 
 ## Commands
 
-| Command | Description |
-|---------|-------------|
-| `check`   | Query all sources, store results in `current.db` |
-| `list`    | List configured softwares (table or JSON) |
-| `show`    | Show detailed info for a software by id |
-| `refresh` | Copy `current.db` entries into `local.db` |
-
-### Global Flags
-
-| Flag | Description |
-|------|-------------|
-| `--color <MODE>` | Color mode: `auto`, `always`, `never` (default: `auto`) |
-| `--data-dir <PATH>` | Override data directory |
-
-### Check Options
-
-| Flag | Description |
-|------|-------------|
-| `-q`, `--quiet` | Suppress per-source output |
-| `--include-ids <IDS>` | Comma-separated list of software ids to check |
-| `--exclude-ids <IDS>` | Comma-separated list of software ids to skip |
-| `--retry <N>` | Retry failed checks up to N times |
+See [doc/commands.md](doc/commands.md) for the full commands reference (`init`, `check`, `list`, `show`, `refresh`).
 
 ## Tools
 
@@ -158,10 +137,4 @@ Features:
 
 ## How It Works
 
-1. `check` queries all configured sources and writes results to `current.db`
-2. `refresh` copies entries from `current.db` to `local.db` (acknowledging them as the new baseline)
-3. `list` shows which softwares have updates available by comparing `current.db` against `local.db`
-4. `show` displays detailed per-source info for a single software
-
-Configurations can define multiple **channels** per software (e.g. `stable`, `beta`) and merge
-source definitions across software-level and channel-level for flexibility.
+See [doc/commands.md](doc/commands.md#how-it-works) for the workflow overview.

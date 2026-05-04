@@ -26,6 +26,15 @@ async fn main() {
         eprintln!("{}: {}", "error".red().bold(), e);
         std::process::exit(1);
     }
+    // All commands except `init` require an existing repo.toml
+    if !matches!(command, Command::Init {}) && !runtime.repo_file_path().exists() {
+        eprintln!(
+            "{}: repo.toml not found in '{}'. Run `instckr init` to create one.",
+            "error".red().bold(),
+            runtime.data_dir().display()
+        );
+        std::process::exit(1);
+    }
     let action: Box<dyn Action> = match command {
         Command::Check {
             quiet,
@@ -45,6 +54,7 @@ async fn main() {
         } => Box::new(actions::list::List::new(format, include_id, include_name)),
         Command::Refresh {} => Box::new(actions::refresh::Refresh::new()),
         Command::Show { id, format } => Box::new(actions::show::Show::new(id, format)),
+        Command::Init {} => Box::new(actions::init::Init::new()),
     };
     if let Err(e) = action.invoke(&runtime).await {
         eprintln!("{}: {}", "error".red().bold(), e);

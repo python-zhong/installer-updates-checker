@@ -67,28 +67,7 @@ name = "stable"
 
 ## 命令
 
-| 命令 | 说明 |
-|------|------|
-| `check`   | 查询所有数据源，结果写入 `current.db` |
-| `list`    | 列出已配置的软件（表格或 JSON 格式） |
-| `show`    | 按 id 显示单个软件的详细信息 |
-| `refresh` | 将 `current.db` 条目复制到 `local.db` |
-
-### 全局参数
-
-| 参数 | 说明 |
-|------|------|
-| `--color <MODE>` | 颜色模式：`auto`、`always`、`never`（默认：`auto`） |
-| `--data-dir <PATH>` | 指定数据目录 |
-
-### Check 选项
-
-| 参数 | 说明 |
-|------|------|
-| `-q`, `--quiet` | 隐藏每个源的检查输出 |
-| `--include-ids <IDS>` | 逗号分隔的软件 id 白名单 |
-| `--exclude-ids <IDS>` | 逗号分隔的软件 id 黑名单 |
-| `--retry <N>` | 失败时最多重试 N 次 |
+完整命令参考（`init`、`check`、`list`、`show`、`refresh`）请参见 [doc/commands_cn.md](doc/commands_cn.md)。
 
 ## 工具
 
@@ -157,10 +136,4 @@ npm start
 
 ## 工作原理
 
-1. `check` 查询所有配置的数据源，将结果写入 `current.db`
-2. `refresh` 将 `current.db` 的条目复制到 `local.db`（确认当前版本为已采纳的新基线）
-3. `list` 比较 `current.db` 与 `local.db`，显示哪些软件有可用的更新
-4. `show` 显示单个软件每个数据源的详细信息
-
-每个软件可定义多个 **channel**（如 `stable`、`beta`），数据源配置在 software 级别和
-channel 级别合并，灵活覆盖。
+工作流程概述请参见 [doc/commands_cn.md](doc/commands_cn.md#工作原理)。
