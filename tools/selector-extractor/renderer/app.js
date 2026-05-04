@@ -219,6 +219,9 @@ const htmlOut = document.getElementById("html-output");
 const depthOut = document.getElementById("depth-output");
 const copyBtn = document.getElementById("copy-btn");
 const statusEl = document.getElementById("status");
+const searchPrevBtn = document.getElementById("search-prev-btn");
+const searchNextBtn = document.getElementById("search-next-btn");
+const searchCloseBtn = document.getElementById("search-close-btn");
 
 // ─── Render Source View ─────────────────────────────────────────────────────
 function renderSourceView(rawHTML) {
@@ -323,6 +326,13 @@ document.addEventListener("keydown", (e) => {
       selectedNode = null;
       clearInfo();
     }
+    return;
+  }
+
+  if ((e.ctrlKey || e.metaKey) && e.key === "f") {
+    e.preventDefault();
+    searchInput.focus();
+    searchInput.select();
   }
 });
 
@@ -438,6 +448,9 @@ renderSourceView = function (rawHTML) {
 };
 
 // ─── Search ─────────────────────────────────────────────────────────────────
+// Full include case-insensitive live search across tag names, attributes,
+// and text content. Clears previous highlights on each search.
+
 const searchInput = document.getElementById("search-input");
 const searchCount = document.getElementById("search-count");
 
@@ -451,28 +464,28 @@ function clearSearch() {
   searchFocusIdx = -1;
   document.querySelectorAll(".src-el.search-match, .src-el.search-focus")
     .forEach((el) => el.classList.remove("search-match", "search-focus"));
+  document.querySelectorAll(".search-hit")
+    .forEach((el) => el.classList.remove("search-hit"));
 }
 
-function domNodeMatchesQuery(node, query) {
+function highlightSearchHits(srcEl, query) {
   const q = query.toLowerCase();
-  // Tag name
-  if (node.tagName.toLowerCase().includes(q)) return true;
-  // Attributes (name + value)
-  for (const attr of node.getAttributeNames()) {
-    if (attr.toLowerCase().includes(q)) return true;
-    const val = node.getAttribute(attr);
-    if (val && val.toLowerCase().includes(q)) return true;
+  const targets = srcEl.querySelectorAll(
+    ":scope > .stn, :scope > .sa, :scope > .sv, :scope > .st"
+  );
+  for (const span of targets) {
+    if (span.textContent.toLowerCase().includes(q)) {
+      span.classList.add("search-hit");
+    }
   }
-  // Text content (first 300 chars to avoid huge strings)
-  const text = (node.textContent || "").trim().toLowerCase().slice(0, 300);
-  if (text.includes(q)) return true;
-  return false;
 }
 
 function runSearch(query) {
-  // Clear previous
+  // Clear previous highlights completely
   document.querySelectorAll(".src-el.search-match, .src-el.search-focus")
     .forEach((el) => el.classList.remove("search-match", "search-focus"));
+  document.querySelectorAll(".search-hit")
+    .forEach((el) => el.classList.remove("search-hit"));
 
   if (!query.trim() || !liveDoc) {
     searchCount.textContent = "";
@@ -487,11 +500,15 @@ function runSearch(query) {
   searchFocusIdx = -1;
 
   for (const srcEl of srcEls) {
-    const srcId = srcEl.getAttribute("data-src-id");
-    const node = liveDoc.querySelector(`[data-src-id="${srcId}"]`);
-    if (node && domNodeMatchesQuery(node, q)) {
+    // Only search direct token spans — skip nested child elements
+    const tokens = srcEl.querySelectorAll(
+      ":scope > .stn, :scope > .sa, :scope > .sv, :scope > .st"
+    );
+    const directText = Array.from(tokens).map((s) => s.textContent).join("");
+    if (directText.toLowerCase().includes(q)) {
       searchMatches.push(srcEl);
       srcEl.classList.add("search-match");
+      highlightSearchHits(srcEl, q);
     }
   }
 
@@ -534,6 +551,13 @@ searchInput.addEventListener("keydown", (e) => {
   }
 });
 
+searchPrevBtn.addEventListener("click", () => focusSearchMatch(-1));
+searchNextBtn.addEventListener("click", () => focusSearchMatch(1));
+searchCloseBtn.addEventListener("click", () => {
+  clearSearch();
+  searchInput.blur();
+});
+
 // ─── Splitter — adjustable info panel width ───────────────────────────────
 const splitter = document.getElementById("splitter");
 const infoPanel = document.getElementById("info-panel");
@@ -570,4 +594,11 @@ document.addEventListener("mouseup", () => {
   document.body.style.userSelect = "";
   const w = infoPanel.getBoundingClientRect().width;
   localStorage.setItem(STORAGE_WIDTH_KEY, Math.round(w));
+});
+
+// ─── Menu Event Listeners ────────────────────────────────────────────────
+window.api.onMenuOpenFile(() => document.getElementById("file-btn").click());
+window.api.onMenuFind(() => {
+  searchInput.focus();
+  searchInput.select();
 });

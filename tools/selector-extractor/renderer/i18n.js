@@ -17,7 +17,7 @@ const LANGUAGES = {
       "toolbar.advanced": "高级",
       "toolbar.headers.label": "自定义请求头:",
       "toolbar.headers.placeholder": "Name: Value, 每行一个，如 User-Agent: MyAgent/1.0",
-      "toolbar.noBrowserUA.label": "不发送默认 User-Agent（no-browser-ua）",
+      "toolbar.noBrowserUA.label": "不发送浏览器 User-Agent（no-browser-ua）",
 
       "info.selected": "选中元素",
       "info.selector": "CSS 选择器",
@@ -60,7 +60,7 @@ const LANGUAGES = {
       "toolbar.advanced": "Advanced",
       "toolbar.headers.label": "Custom Headers:",
       "toolbar.headers.placeholder": "One per line, e.g. User-Agent: MyAgent/1.0",
-      "toolbar.noBrowserUA.label": "Skip default User-Agent (no-browser-ua)",
+      "toolbar.noBrowserUA.label": "Omit browser User-Agent (no-browser-ua)",
 
       "info.selected": "Selected Element",
       "info.selector": "CSS Selector",

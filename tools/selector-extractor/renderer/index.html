@@ -14,10 +14,15 @@
       <button id="lang-btn" data-i18n="toolbar.lang"></button>
     </div>
     <div class="toolbar-row toolbar-search-row">
-      <span class="search-wrap">
+      <div class="search-wrap">
         <input type="text" id="search-input" data-i18n="toolbar.search.placeholder" placeholder="" spellcheck="false">
         <span id="search-count"></span>
-      </span>
+        <div class="search-nav">
+          <button id="search-prev-btn" class="search-nav-btn" tabindex="-1" title="&#x25B2; Previous match">&#x25B2;</button>
+          <button id="search-next-btn" class="search-nav-btn" tabindex="-1" title="&#x25BC; Next match">&#x25BC;</button>
+          <button id="search-close-btn" class="search-close-btn" tabindex="-1" title="&#x00D7; Close (Esc)">&#x00D7;</button>
+        </div>
+      </div>
       <span id="status" data-i18n="toolbar.status.ready"></span>
     </div>
     <details id="advanced-settings">

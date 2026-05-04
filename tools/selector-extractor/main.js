@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, Menu } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const zlib = require("zlib");
@@ -17,6 +17,41 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
+
+  const menuTemplate = [
+    {
+      label: "File",
+      submenu: [
+        {
+          label: "Open File...",
+          accelerator: "CmdOrCtrl+O",
+          click: () => mainWindow.webContents.send("menu-open-file"),
+        },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
+    {
+      label: "Edit",
+      submenu: [
+        {
+          label: "Find...",
+          accelerator: "CmdOrCtrl+F",
+          click: () => mainWindow.webContents.send("menu-find"),
+        },
+      ],
+    },
+    {
+      label: "View",
+      submenu: [
+        { role: "reload" },
+        { role: "toggleDevTools" },
+      ],
+    },
+  ];
+
+  const menu = Menu.buildFromTemplate(menuTemplate);
+  Menu.setApplicationMenu(menu);
 }
 
 // Fetch raw HTML via Node.js (no JS execution).

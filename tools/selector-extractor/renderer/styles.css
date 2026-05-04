@@ -70,14 +70,16 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 
 .search-wrap {
-  position: relative;
-  flex: 0 1 320px;
+  display: flex;
+  align-items: center;
+  flex: 0 1 400px;
+  gap: 4px;
 }
 
 #search-input {
-  width: 100%;
-  padding: 4px 10px;
-  padding-right: 60px;
+  flex: 1;
+  min-width: 100px;
+  padding: 4px 8px;
   background: #313244;
   border: 1px solid #45475a;
   border-radius: 4px;
@@ -89,13 +91,39 @@ button:disabled { opacity: 0.4; cursor: default; }
 #search-input:placeholder-shown + #search-count { display: none; }
 
 #search-count {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
   font-size: 11px;
   color: #6c7086;
-  pointer-events: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.search-nav {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0;
+}
+
+.search-nav-btn, .search-close-btn {
+  padding: 0;
+  margin: 0;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  text-align: center;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  color: #6c7086;
+  cursor: pointer;
+  font-size: 11px;
+}
+.search-nav-btn:hover, .search-close-btn:hover {
+  background: #45475a;
+  color: #cdd6f4;
+}
+.search-nav-btn:active, .search-close-btn:active {
+  background: #585b70;
 }
 
 /* ─── Main Layout ─────────────────────────────────────────────────────────── */
@@ -162,10 +190,6 @@ button:disabled { opacity: 0.4; cursor: default; }
   background: rgba(243, 139, 168, 0.18);
   outline: 1px solid #f38ba8;
 }
-.src-el.search-match {
-  background: rgba(250, 219, 104, 0.12);
-  outline: 1px solid rgba(250, 219, 104, 0.35);
-}
 .src-el.search-match.selected {
   background: rgba(243, 139, 168, 0.18);
   outline: 1px solid #f38ba8;
@@ -174,6 +198,12 @@ button:disabled { opacity: 0.4; cursor: default; }
   background: rgba(250, 219, 104, 0.28) !important;
   outline: 2px solid #fad964 !important;
   outline-offset: -1px;
+}
+
+.search-hit {
+  background: rgba(250, 219, 104, 0.35);
+  border-radius: 2px;
+  outline: 1px solid rgba(250, 219, 104, 0.5);
 }
 
 /* ─── Info Panel ─────────────────────────────────────────────────────────── */
