@@ -174,6 +174,8 @@ impl Source for FixedLink {
             reqwest::Client::builder().redirect(reqwest::redirect::Policy::limited(10));
         if !self.no_browser_ua {
             client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
+        } else {
+            client_builder = client_builder.user_agent(crate::sources::APP_UA);
         }
 
         if let Some(ref hdrs) = self.custom_headers {

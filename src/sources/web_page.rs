@@ -163,6 +163,8 @@ impl Source for WebPageTag {
         let mut client_builder = reqwest::Client::builder();
         if !self.no_browser_ua {
             client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
+        } else {
+            client_builder = client_builder.user_agent(crate::sources::APP_UA);
         }
         let client = client_builder.build().unwrap();
         let mut request = client.get(&self.url);
@@ -277,6 +279,8 @@ impl Source for WebPageText {
         let mut client_builder = reqwest::Client::builder();
         if !self.no_browser_ua {
             client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
+        } else {
+            client_builder = client_builder.user_agent(crate::sources::APP_UA);
         }
         let client = client_builder.build().unwrap();
         let mut request = client.get(&self.url);
