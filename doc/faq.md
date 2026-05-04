@@ -65,7 +65,7 @@ by ` > `) failed. For example:
 ```
 selector 'div > .version > span' did not match:
   part 1  'div'  — matched (3)
-  part 2  '.version'  — no match ✗
+  part 2  '.version'  — no match
 ```
 
 This tells you exactly where the chain broke. Use the

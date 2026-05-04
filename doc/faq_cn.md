@@ -60,7 +60,7 @@ User-Agent = "curl/8.19.0"
 ```
 selector 'div > .version > span' did not match:
   part 1  'div'  — matched (3)
-  part 2  '.version'  — no match ✗
+  part 2  '.version'  — no match
 ```
 
 这能精确告诉你链条在哪里断开的。也可以用

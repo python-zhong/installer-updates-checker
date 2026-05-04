@@ -39,7 +39,7 @@ fn diagnose_selector(document: &Html, selector_str: &str) -> String {
             i + 1,
             part,
             if count == 0 {
-                "no match ✗".to_string()
+                "no match".to_string()
             } else {
                 format!("matched ({})", count)
             }
