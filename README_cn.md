@@ -90,6 +90,49 @@ name = "stable"
 
 ## 工具
 
+### fetch_json.py
+
+一个 Python 3 脚本，用于从 URL 获取 JSON 并使用点分隔路径提取值。专为用作 `repo.toml`
+中的 `external-command` 数据源而设计。
+
+```bash
+python3 tools/scripts/fetch_json.py <url> <json-path>
+```
+
+路径支持字典键和数字数组索引：
+
+```bash
+# 从 GitHub release API 响应中提取 tag_name
+python3 tools/scripts/fetch_json.py \
+  https://api.github.com/repos/owner/repo/releases/latest \
+  tag_name
+
+# 数组索引后再取键
+python3 tools/scripts/fetch_json.py \
+  https://api.github.com/repos/owner/repo/releases \
+  0.tag_name
+
+# 提取深层嵌套字段
+python3 tools/scripts/fetch_json.py \
+  https://example.com/api/version.json \
+  data.results.0.version
+```
+
+本仓库在 `tools/scripts/` 下提供了现成的脚本。将脚本复制（或符号链接）
+到你的数据目录的 `scripts/` 文件夹下，然后在 `repo.toml` 中配置：
+
+```toml
+[[softwares.sources]]
+source = "external-command"
+
+[softwares.sources.params]
+arg0 = "python3"
+arg1 = "fetch_json.py"
+arg2 = "https://api.github.com/repos/wofr06/lessmsi/releases/latest"
+arg3 = "tag_name"
+version-regex = 'v(?P<version>.+)'
+```
+
 ### selector-extractor
 
 一个可视化 CSS 选择器提取工具。用 Electron 构建，可从静态 HTML 页面中通过点击元素来生成

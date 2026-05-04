@@ -91,6 +91,50 @@ name = "stable"
 
 ## Tools
 
+### fetch_json.py
+
+A Python 3 script that fetches JSON from a URL and extracts a value using a dot-separated
+path.  Designed for use as an `external-command` data source in `repo.toml`.
+
+```bash
+python3 tools/scripts/fetch_json.py <url> <json-path>
+```
+
+The path supports dictionary keys and numeric array indices:
+
+```bash
+# Extract tag_name from a GitHub release API response
+python3 tools/scripts/fetch_json.py \
+  https://api.github.com/repos/owner/repo/releases/latest \
+  tag_name
+
+# Index into an array, then a key
+python3 tools/scripts/fetch_json.py \
+  https://api.github.com/repos/owner/repo/releases \
+  0.tag_name
+
+# Extract deeply nested field
+python3 tools/scripts/fetch_json.py \
+  https://example.com/api/version.json \
+  data.results.0.version
+```
+
+The repository ships ready-to-use scripts under `tools/scripts/`.  Copy one
+(or symlink it) into your data directory's `scripts/` folder, then wire it up
+in `repo.toml`:
+
+```toml
+[[softwares.sources]]
+source = "external-command"
+
+[softwares.sources.params]
+arg0 = "python3"
+arg1 = "fetch_json.py"
+arg2 = "https://api.github.com/repos/wofr06/lessmsi/releases/latest"
+arg3 = "tag_name"
+version-regex = 'v(?P<version>.+)'
+```
+
 ### selector-extractor
 
 A GUI tool for visually extracting CSS selectors from static HTML pages. It fetches raw HTML
