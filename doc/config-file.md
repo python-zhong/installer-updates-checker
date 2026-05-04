@@ -70,7 +70,7 @@ Fetches version info from the latest GitHub Release.
 | `type` | Yes | — | `"tag"` (uses tag_name) or `"title"` (uses release title) |
 | `version-regex` | Yes | — | Regex to extract version from tag/title |
 | `base-url` | No | `https://api.github.com` | GitHub API base URL (for self-hosted instances) |
-| `api-key` | No | — | GitHub API token (increases rate limit) |
+| `api-key` | No | — | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var |
 | `include-prerelease` | No | `false` | When `true`, also match pre-releases in the fallback; see notes below |
 
 ```toml
@@ -97,7 +97,7 @@ Retrieves the latest commit SHA from a GitHub repository (useful for tracking de
 | `branch` | No | Default branch | Target branch name |
 | `sha-length` | No | `12` | Length of short SHA (range 6–40); e.g. `7` for a 7-char SHA |
 | `base-url` | No | `https://api.github.com` | GitHub API base URL |
-| `api-key` | No | — | GitHub API token |
+| `api-key` | No | — | GitHub API token; falls back to `GH_TOKEN` env var |
 
 ```toml
 [[softwares.sources]]
@@ -117,7 +117,7 @@ Fetches git tags from a GitHub repository and extracts the version from the tag 
 | `repo` | Yes | — | GitHub repository, format `owner/repo` |
 | `version-regex` | Yes | — | Regex to extract version from the tag name |
 | `base-url` | No | `https://api.github.com` | GitHub API base URL (for self-hosted instances) |
-| `api-key` | No | — | GitHub API token (increases rate limit) |
+| `api-key` | No | — | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var |
 
 ```toml
 [[softwares.sources]]

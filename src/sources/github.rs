@@ -7,6 +7,15 @@ use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
 use crate::sources::Source;
 
+/// Resolve the API key: check config first, fall back to the GH_TOKEN environment variable.
+fn resolve_api_key(config: &TOMLTable) -> Option<String> {
+    config
+        .get("api-key")
+        .and_then(|v| v.as_str())
+        .map(String::from)
+        .or_else(|| std::env::var("GH_TOKEN").ok())
+}
+
 /// Build HTTP headers for a GitHub API request, optionally including an Authorization header.
 fn build_headers(kind: &SourceKind, api_key: &Option<String>) -> Result<HeaderMap, RuntimeError> {
     let mut headers = HeaderMap::new();
@@ -113,10 +122,7 @@ impl Source for GitHubRelease {
             .unwrap_or("https://api.github.com")
             .to_string();
 
-        let api_key = config
-            .get("api-key")
-            .and_then(|v| v.as_str())
-            .map(String::from);
+        let api_key = resolve_api_key(config);
 
         let include_prerelease = config
             .get("include-prerelease")
@@ -237,10 +243,7 @@ impl Source for GitHubTag {
             .unwrap_or("https://api.github.com")
             .to_string();
 
-        let api_key = config
-            .get("api-key")
-            .and_then(|v| v.as_str())
-            .map(String::from);
+        let api_key = resolve_api_key(config);
 
         Ok(Self {
             repo,
@@ -330,10 +333,7 @@ impl Source for GitHubRepoArchive {
             .unwrap_or("https://api.github.com")
             .to_string();
 
-        let api_key = config
-            .get("api-key")
-            .and_then(|v| v.as_str())
-            .map(String::from);
+        let api_key = resolve_api_key(config);
 
         let sha_length = config
             .get("sha-length")

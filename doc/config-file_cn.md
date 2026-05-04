@@ -70,7 +70,7 @@ api-key = "github_pat_..."
 | `type` | 是 | — | `"tag"`（取 tag_name）或 `"title"`（取 release title） |
 | `version-regex` | 是 | — | 从 tag/title 中提取版本的正则表达式 |
 | `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub） |
-| `api-key` | 否 | — | GitHub API 密钥（提高速率限制） |
+| `api-key` | 否 | — | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量 |
 | `include-prerelease` | 否 | `false` | 为 `true` 时，回退模式也会匹配预发布版；详见下方说明 |
 
 ```toml
@@ -97,7 +97,7 @@ version-regex = '(?P<version>.+)'
 | `branch` | 否 | 默认分支 | 目标分支名 |
 | `sha-length` | 否 | `12` | 短 SHA 长度（范围 6–40）；例如 `7` 表示 7 位 SHA |
 | `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL |
-| `api-key` | 否 | — | GitHub API 密钥 |
+| `api-key` | 否 | — | GitHub API 密钥；未设置时回退到 `GH_TOKEN` 环境变量 |
 
 ```toml
 [[softwares.sources]]
@@ -117,7 +117,7 @@ branch = "main"
 | `repo` | 是 | — | GitHub 仓库名，格式 `owner/repo` |
 | `version-regex` | 是 | — | 从 tag 名提取版本的正则表达式 |
 | `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub） |
-| `api-key` | 否 | — | GitHub API 密钥（提高速率限制） |
+| `api-key` | 否 | — | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量 |
 
 ```toml
 [[softwares.sources]]
