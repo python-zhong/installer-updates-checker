@@ -46,6 +46,7 @@ pub struct FixedLink {
     version_in_filename: Option<Regex>,
     version_in_url: Option<Regex>,
     custom_headers: Option<Vec<(String, String)>>,
+    no_default_ua: bool,
 }
 
 fn extract_filename_from_url(url: &url::Url) -> String {
@@ -152,20 +153,28 @@ impl Source for FixedLink {
 
         let custom_headers = parse_headers(config);
 
+        let no_default_ua = config
+            .get("no-default-ua")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
         Ok(Self {
             url,
             version_in_filename,
             version_in_url,
             custom_headers,
+            no_default_ua,
         })
     }
 
     async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
         let kind = SourceKind::FixedLink;
 
-        let mut client_builder = reqwest::Client::builder()
-            .user_agent(crate::sources::BROWSER_UA)
-            .redirect(reqwest::redirect::Policy::limited(10));
+        let mut client_builder =
+            reqwest::Client::builder().redirect(reqwest::redirect::Policy::limited(10));
+        if !self.no_default_ua {
+            client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
+        }
 
         if let Some(ref hdrs) = self.custom_headers {
             let map = build_header_map(hdrs, &kind)?;

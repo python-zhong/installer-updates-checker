@@ -139,8 +139,9 @@ Scrapes the text content of an element matched by a CSS selector from a web page
 | `url` | Yes | — | Target web page URL |
 | `selector` | Yes | — | CSS selector |
 | `version-regex` | Yes | — | Regex to extract version from the element's text |
-| `headers` | No | — | Custom HTTP request headers |
+| `headers` | No | — | Custom HTTP request headers (see note below) |
 | `entire-tag` | No | `false` | If `true`, regex searches the entire element HTML (including attributes) instead of just inner text |
+| `no-default-ua` | No | `false` | If `true`, do not send the default browser User-Agent (needed for some hosts like SourceForge) |
 
 ```toml
 [[softwares.sources]]
@@ -163,7 +164,8 @@ Fetches the full text content of a web page and searches for a version pattern u
 |-----------|----------|---------|-------------|
 | `url` | Yes | — | Target web page URL |
 | `version-regex` | Yes | — | Regex to extract version from the entire page |
-| `headers` | No | — | Custom HTTP request headers |
+| `headers` | No | — | Custom HTTP request headers (see note below) |
+| `no-default-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
 
 ```toml
 [[softwares.sources]]
@@ -189,7 +191,8 @@ Sends a HEAD request to a fixed URL and determines the version by one of the fol
 | `url` | Yes | — | Target file URL |
 | `version-in-url` | No | — | Regex to extract version from the final URL; mutually exclusive with `version-in-filename` |
 | `version-in-filename` | No | — | Regex to extract version from the filename; mutually exclusive with `version-in-url` |
-| `headers` | No | — | Custom HTTP request headers (note: applied at the client-builder level due to the redirect policy) |
+| `headers` | No | — | Custom HTTP request headers (see note below) |
+| `no-default-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
 
 ```toml
 [[softwares.sources]]
@@ -252,6 +255,30 @@ winget-id = "7zip.7zip"
 ```
 
 The WinGet cache is automatically refreshed during the `check` command's pre-scan phase (each unique `source-url` is refreshed only once).
+
+---
+
+## Common Parameters
+
+### Custom Request Headers `headers`
+
+`webpage-tag`, `webpage-text` and `fixed-link` support custom HTTP request headers via the `headers` parameter. Specify it as an inline table or sub-table in TOML:
+
+```toml
+[softwares.sources.params.headers]
+User-Agent = "MyCustomAgent/1.0"
+Referer = "https://example.com"
+Cookie = "session=abc123"
+```
+
+### `no-default-ua`
+
+`webpage-tag`, `webpage-text` and `fixed-link` send a Chrome 120 browser User-Agent by default. Some hosts (e.g. SourceForge) respond with a Cloudflare challenge page when they see a browser UA, instead of the expected content. Set `no-default-ua = true` to use reqwest's default User-Agent instead, which bypasses the check:
+
+```toml
+[softwares.sources.params]
+no-default-ua = true
+```
 
 ---
 

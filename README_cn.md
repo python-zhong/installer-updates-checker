@@ -96,8 +96,10 @@ name = "stable"
 中的 `external-command` 数据源而设计。
 
 ```bash
-python3 tools/scripts/fetch_json.py <url> <json-path>
+python3 tools/scripts/fetch_json.py [options] <url> <json-path>
 ```
+
+支持 `--method`、`--data`、`-H/--headers`、`--no-default-ua` 等选项。详情见 `tools/scripts/README.md`。
 
 路径支持字典键和数字数组索引：
 

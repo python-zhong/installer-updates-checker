@@ -97,6 +97,7 @@ pub struct WebPageTag {
     version_regex: Regex,
     custom_headers: Option<Vec<(String, String)>>,
     entire_tag: bool,
+    no_default_ua: bool,
 }
 
 #[async_trait]
@@ -140,6 +141,11 @@ impl Source for WebPageTag {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
 
+        let no_default_ua = config
+            .get("no-default-ua")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
         Ok(Self {
             url,
             selector_str,
@@ -147,16 +153,18 @@ impl Source for WebPageTag {
             version_regex,
             custom_headers,
             entire_tag,
+            no_default_ua,
         })
     }
 
     async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
         let kind = SourceKind::WebPageTag;
 
-        let client = reqwest::Client::builder()
-            .user_agent(crate::sources::BROWSER_UA)
-            .build()
-            .unwrap();
+        let mut client_builder = reqwest::Client::builder();
+        if !self.no_default_ua {
+            client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
+        }
+        let client = client_builder.build().unwrap();
         let mut request = client.get(&self.url);
         if let Some(ref hdrs) = self.custom_headers {
             let map = build_header_map(hdrs, &kind)?;
@@ -219,6 +227,7 @@ pub struct WebPageText {
     url: String,
     version_regex: Regex,
     custom_headers: Option<Vec<(String, String)>>,
+    no_default_ua: bool,
 }
 
 #[async_trait]
@@ -249,20 +258,27 @@ impl Source for WebPageText {
 
         let custom_headers = parse_headers(config);
 
+        let no_default_ua = config
+            .get("no-default-ua")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
         Ok(Self {
             url,
             version_regex,
             custom_headers,
+            no_default_ua,
         })
     }
 
     async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
         let kind = SourceKind::WebPageText;
 
-        let client = reqwest::Client::builder()
-            .user_agent(crate::sources::BROWSER_UA)
-            .build()
-            .unwrap();
+        let mut client_builder = reqwest::Client::builder();
+        if !self.no_default_ua {
+            client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
+        }
+        let client = client_builder.build().unwrap();
         let mut request = client.get(&self.url);
         if let Some(ref hdrs) = self.custom_headers {
             let map = build_header_map(hdrs, &kind)?;
