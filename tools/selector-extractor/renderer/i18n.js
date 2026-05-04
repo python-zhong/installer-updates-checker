@@ -12,7 +12,6 @@ const LANGUAGES = {
       "toolbar.fetch": "获取",
       "toolbar.file": "打开本地文件",
       "toolbar.status.ready": "就绪",
-      "toolbar.lang": "EN",
       "toolbar.search.placeholder": "搜索标签 / 属性 / 文本…",
       "toolbar.advanced": "高级",
       "toolbar.headers.label": "自定义请求头:",
@@ -55,7 +54,6 @@ const LANGUAGES = {
       "toolbar.fetch": "Fetch",
       "toolbar.file": "Open Local File",
       "toolbar.status.ready": "Ready",
-      "toolbar.lang": "中文",
       "toolbar.search.placeholder": "Search tag / attr / text…",
       "toolbar.advanced": "Advanced",
       "toolbar.headers.label": "Custom Headers:",
@@ -99,13 +97,16 @@ let currentLang = localStorage.getItem(STORAGE_KEY) || "zh";
 if (!LANGUAGES[currentLang]) currentLang = FALLBACK_LANG;
 
 function setLanguage(lang) {
-  if (!LANGUAGES[lang]) return;
+  if (!LANGUAGES[lang]) lang = FALLBACK_LANG;
   currentLang = lang;
   localStorage.setItem(STORAGE_KEY, lang);
   document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   applyI18n();
-  // Dispatch event for JS code to update dynamic strings
   document.dispatchEvent(new CustomEvent("langchange", { detail: lang }));
+  // Sync native menu language
+  if (window.api && window.api.setLanguage) {
+    window.api.setLanguage(lang);
+  }
 }
 
 function getLanguage() {
@@ -142,4 +143,8 @@ function applyI18n() {
 document.documentElement.lang = currentLang === "zh" ? "zh-CN" : "en";
 document.addEventListener("DOMContentLoaded", () => {
   applyI18n();
+  // Sync initial menu language with UI
+  if (window.api && window.api.setLanguage) {
+    window.api.setLanguage(currentLang);
+  }
 });

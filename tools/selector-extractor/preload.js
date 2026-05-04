@@ -7,4 +7,6 @@ contextBridge.exposeInMainWorld("api", {
   onMenuFind: (cb) => ipcRenderer.on("menu-find", () => cb()),
   onMenuFindNext: (cb) => ipcRenderer.on("menu-find-next", () => cb()),
   onMenuFindPrev: (cb) => ipcRenderer.on("menu-find-prev", () => cb()),
+  onSetLang: (cb) => ipcRenderer.on("set-lang", (_e, lang) => cb(lang)),
+  setLanguage: (lang) => ipcRenderer.send("set-language", lang),
 });

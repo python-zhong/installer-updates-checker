@@ -424,13 +424,10 @@ document.getElementById("file-btn").addEventListener("click", async () => {
   statusEl.textContent = t("status.opened", { path: result.path });
 });
 
-// ─── Language Switch ─────────────────────────────────────────────────────
+// ─── Language — via native menu ──────────────────────────────────────────
 let hasContent = false;
 
-document.getElementById("lang-btn").addEventListener("click", () => {
-  const next = getLanguage() === "zh" ? "en" : "zh";
-  setLanguage(next);
-});
+window.api.onSetLang((lang) => setLanguage(lang));
 
 // When language changes, refresh the source view to re-translate comments,
 // and restore the appropriate status message.

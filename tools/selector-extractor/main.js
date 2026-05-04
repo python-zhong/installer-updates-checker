@@ -17,35 +17,61 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
+}
 
+function buildMenu(lang) {
+  const isZh = lang === "zh";
   const menuTemplate = [
     {
-      label: "File",
+      label: isZh ? "文件" : "File",
       submenu: [
         {
-          label: "Open File...",
+          label: isZh ? "打开文件..." : "Open File...",
           accelerator: "CmdOrCtrl+O",
           click: () => mainWindow.webContents.send("menu-open-file"),
         },
         { type: "separator" },
-        { role: "quit" },
+        {
+          label: isZh ? "设置" : "Settings",
+          submenu: [
+            {
+              label: isZh ? "语言" : "Language",
+              submenu: [
+                {
+                  label: "中文",
+                  type: "radio",
+                  checked: isZh,
+                  click: () => mainWindow.webContents.send("set-lang", "zh"),
+                },
+                {
+                  label: "English",
+                  type: "radio",
+                  checked: !isZh,
+                  click: () => mainWindow.webContents.send("set-lang", "en"),
+                },
+              ],
+            },
+          ],
+        },
+        { type: "separator" },
+        { label: isZh ? "退出" : "Exit", role: "quit" },
       ],
     },
     {
-      label: "Edit",
+      label: isZh ? "编辑" : "Edit",
       submenu: [
         {
-          label: "Find...",
+          label: isZh ? "查找..." : "Find...",
           accelerator: "CmdOrCtrl+F",
           click: () => mainWindow.webContents.send("menu-find"),
         },
       ],
     },
     {
-      label: "View",
+      label: isZh ? "视图" : "View",
       submenu: [
-        { role: "reload" },
-        { role: "toggleDevTools" },
+        { label: isZh ? "重新加载" : "Reload", role: "reload" },
+        { label: isZh ? "开发者工具" : "Toggle Developer Tools", role: "toggleDevTools" },
       ],
     },
   ];
@@ -53,6 +79,10 @@ function createWindow() {
   const menu = Menu.buildFromTemplate(menuTemplate);
   Menu.setApplicationMenu(menu);
 }
+
+ipcMain.on("set-language", (_event, lang) => {
+  buildMenu(lang !== "zh" ? "en" : "zh");
+});
 
 // Fetch raw HTML via Node.js (no JS execution).
 const DEFAULT_HEADERS = {
