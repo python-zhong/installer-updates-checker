@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const zlib = require("zlib");
 
 let mainWindow;
 
@@ -23,6 +24,7 @@ const DEFAULT_HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Encoding": "gzip, deflate, br",
 };
 
 async function fetchRawHTML(url, headers) {
@@ -37,9 +39,22 @@ async function fetchRawHTML(url, headers) {
         resolve(fetchRawHTML(new URL(res.headers.location, url).href, headers));
         return;
       }
+      const ce = res.headers["content-encoding"];
+      let decompress;
+      if (ce === "gzip") {
+        decompress = zlib.createGunzip();
+      } else if (ce === "deflate") {
+        decompress = zlib.createInflate();
+      } else if (ce === "br") {
+        decompress = zlib.createBrotliDecompress();
+      }
+
+      let stream = res;
+      if (decompress) stream = res.pipe(decompress);
+
       let data = "";
-      res.on("data", (chunk) => (data += chunk));
-      res.on("end", () => {
+      stream.on("data", (chunk) => (data += chunk));
+      stream.on("end", () => {
         if (res.statusCode < 200 || res.statusCode >= 300) {
           const err = new Error(`HTTP ${res.statusCode}`);
           err.body = data;
@@ -49,6 +64,7 @@ async function fetchRawHTML(url, headers) {
           resolve(data);
         }
       });
+      if (decompress) stream.on("error", reject);
     });
     req.on("error", reject);
     req.on("timeout", () => {
