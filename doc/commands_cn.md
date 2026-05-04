@@ -40,8 +40,8 @@ instckr check --retry 3
 | 参数 | 说明 |
 |------|------|
 | `-q`, `--quiet` | 隐藏每个源的检查输出 |
-| `--include-ids <IDS>` | 逗号分隔的软件 id 白名单 |
-| `--exclude-ids <IDS>` | 逗号分隔的软件 id 黑名单（优先级高于 `--include-ids`） |
+| `--include-ids <IDS>` | 逗号分隔的完整软件 ID 白名单（精确匹配，不区分大小写） |
+| `--exclude-ids <IDS>` | 逗号分隔的完整软件 ID 黑名单，优先级高于 `--include-ids`（精确匹配，不区分大小写） |
 | `--retry <N>` | 失败时最多重试 N 次 |
 
 ## `list` — 列出已配置的软件
@@ -58,10 +58,10 @@ instckr list --include-name "7-Zip"
 | 参数 | 说明 |
 |------|------|
 | `--format <FORMAT>` | 输出格式：`table`（默认）或 `json` |
-| `--include-id <ID>` | 按软件 id 过滤 |
-| `--include-name <NAME>` | 按软件名称过滤 |
+| `--include-id <ID>` | 按软件 id 过滤（子串匹配，不区分大小写） |
+| `--include-name <NAME>` | 按软件名称过滤（子串匹配，不区分大小写） |
 
-> `--include-id` 和 `--include-name` 互斥。
+> `--include-id` 和 `--include-name` 互斥。两者均为子串匹配，例如 `--include-id "7zip"` 可匹配 `7zip.7zip`。
 
 ## `show` — 查看软件详情
 

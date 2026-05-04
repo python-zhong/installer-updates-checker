@@ -185,8 +185,9 @@ impl Action for Show {
             .find(|s| s.id.eq_ignore_ascii_case(&self.id));
 
         let Some(sw) = sw else {
-            if self.format == ShowFormat::JSON {
-                println!("{{}}");
+            match self.format {
+                ShowFormat::JSON => println!("{{}}"),
+                ShowFormat::Text => println!("software with id '{}' not found", self.id),
             }
             return Ok(());
         };

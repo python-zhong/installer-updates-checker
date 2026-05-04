@@ -40,8 +40,8 @@ instckr check --retry 3
 | Flag | Description |
 |------|-------------|
 | `-q`, `--quiet` | Suppress per-source output |
-| `--include-ids <IDS>` | Comma-separated list of software ids to check |
-| `--exclude-ids <IDS>` | Comma-separated list of software ids to skip (overrides `--include-ids`) |
+| `--include-ids <IDS>` | Comma-separated list of full software IDs to check (exact match, case-insensitive) |
+| `--exclude-ids <IDS>` | Comma-separated list of full software IDs to skip — overrides `--include-ids` (exact match, case-insensitive) |
 | `--retry <N>` | Retry failed checks up to N times |
 
 ## `list` — List Configured Software
@@ -58,10 +58,10 @@ instckr list --include-name "7-Zip"
 | Flag | Description |
 |------|-------------|
 | `--format <FORMAT>` | Output format: `table` (default) or `json` |
-| `--include-id <ID>` | Filter by software id |
-| `--include-name <NAME>` | Filter by software name |
+| `--include-id <ID>` | Filter by software id (substring match, case-insensitive) |
+| `--include-name <NAME>` | Filter by software name (substring match, case-insensitive) |
 
-> `--include-id` and `--include-name` are mutually exclusive.
+> `--include-id` and `--include-name` are mutually exclusive. Both use substring matching — e.g. `--include-id "7zip"` matches `7zip.7zip`.
 
 ## `show` — Show Software Details
 
