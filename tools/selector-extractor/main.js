@@ -27,9 +27,11 @@ const DEFAULT_HEADERS = {
   "Accept-Encoding": "gzip, deflate, br",
 };
 
-async function fetchRawHTML(url, headers) {
+async function fetchRawHTML(url, headers, noDefaultUA) {
   const https = url.startsWith("https") ? require("https") : require("http");
-  const merged = { ...DEFAULT_HEADERS };
+  const merged = noDefaultUA
+    ? { "User-Agent": "selector-extractor/0.0.1", Accept: DEFAULT_HEADERS.Accept, "Accept-Encoding": DEFAULT_HEADERS["Accept-Encoding"] }
+    : { ...DEFAULT_HEADERS };
   if (headers) Object.assign(merged, headers);
   const options = { timeout: 15000, headers: merged };
   return new Promise((resolve, reject) => {
@@ -74,9 +76,9 @@ async function fetchRawHTML(url, headers) {
   });
 }
 
-ipcMain.handle("fetch-url", async (_event, url, headers) => {
+ipcMain.handle("fetch-url", async (_event, url, headers, noDefaultUA) => {
   try {
-    const html = await fetchRawHTML(url, headers);
+    const html = await fetchRawHTML(url, headers, noDefaultUA);
     return { ok: true, html };
   } catch (e) {
     return { ok: false, error: e.message, statusCode: e.statusCode, body: e.body };

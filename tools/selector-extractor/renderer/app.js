@@ -379,8 +379,9 @@ document.getElementById("fetch-btn").addEventListener("click", async () => {
     }
     if (Object.keys(headers).length === 0) headers = undefined;
   }
+  const noDefaultUA = document.getElementById("no-default-ua-checkbox").checked;
   statusEl.textContent = t("status.fetching", { url });
-  const result = await window.api.fetchURL(url, headers);
+  const result = await window.api.fetchURL(url, headers, noDefaultUA);
   if (!result.ok) {
     statusEl.textContent = t("status.error", { error: result.error });
     if (result.body) {
