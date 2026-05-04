@@ -10,8 +10,18 @@
 从 URL 获取 JSON，并使用点分隔路径提取值。
 
 ```bash
-python3 fetch_json.py <url> <json-path>
+python3 fetch_json.py [options] <url> <json-path>
 ```
+
+选项：
+
+| 标志 | 说明 |
+|------|------|
+| `--method <method>` | HTTP 方法（默认 GET，有 `--data` 时自动 POST） |
+| `--data <data>` | 请求体（隐含 POST，不能与 `--method GET` 共用） |
+| `-H, --headers <hdr>` | 自定义请求头，格式 `"Name: Value"`（可重复） |
+
+默认请求头：`Accept: application/json`、`User-Agent: Chrome 120 on Windows`。
 
 路径语法支持字典键和数字数组索引：
 
@@ -35,10 +45,27 @@ arg3 = "tag_name"
 version-regex = '(?:v)?(?P<version>.+)'
 ```
 
+对于需要认证或 POST 的 API：
+
+```toml
+[softwares.sources.params]
+arg0 = "python3"
+arg1 = "fetch_json.py"
+arg2 = "--method"
+arg3 = "POST"
+arg4 = "-H"
+arg5 = "Authorization: Bearer YOUR_TOKEN"
+arg6 = "--data"
+arg7 = '{"query":"status"}'
+arg8 = "https://api.example.com/endpoint"
+arg9 = "result.version"
+version-regex = '(?P<version>.+)'
+```
+
 脚本将提取的值输出到 stdout，`version-regex` 从中提取版本字符串。
 如果路径不存在或请求失败，脚本以非零退出码退出并在 stderr 输出错误信息，
 `external-command` 会将其视为检查失败。
 
-退出码：`0` 成功，`1` 网络错误，`2` JSON 解析错误，`3` 路径不存在。
+退出码：`0` 成功，`1` 参数错误，`2` JSON 解析错误，`3` 路径不存在，`4` 网络或 HTTP 错误。
 
 无第三方依赖——仅使用 Python 3 标准库。

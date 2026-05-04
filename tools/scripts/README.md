@@ -11,8 +11,18 @@ default working directory for external commands.
 Fetches JSON from a URL and extracts a value using a dot-separated path.
 
 ```bash
-python3 fetch_json.py <url> <json-path>
+python3 fetch_json.py [options] <url> <json-path>
 ```
+
+Options:
+
+| Flag | Description |
+|------|-------------|
+| `--method <method>` | HTTP method (default: GET, or POST when `--data` is given) |
+| `--data <data>` | Request body (implies POST; incompatible with `--method GET`) |
+| `-H, --headers <hdr>` | Custom header, format `"Name: Value"` (may be repeated) |
+
+Default headers: `Accept: application/json`, `User-Agent: Chrome 120 on Windows`.
 
 Path syntax supports dictionary keys and numeric array indices:
 
@@ -36,10 +46,28 @@ arg3 = "tag_name"
 version-regex = '(?:v)?(?P<version>.+)'
 ```
 
+For API endpoints that require authentication or POST:
+
+```toml
+[softwares.sources.params]
+arg0 = "python3"
+arg1 = "fetch_json.py"
+arg2 = "--method"
+arg3 = "POST"
+arg4 = "-H"
+arg5 = "Authorization: Bearer YOUR_TOKEN"
+arg6 = "--data"
+arg7 = '{"query":"status"}'
+arg8 = "https://api.example.com/endpoint"
+arg9 = "result.version"
+version-regex = '(?P<version>.+)'
+```
+
 The script prints the extracted value to stdout, and `version-regex` picks out the version
 string.  If the path is not found or the URL fails, the script exits with a non-zero code
 and prints an error to stderr, which `external-command` propagates as a check failure.
 
-Exit codes: `0` success, `1` network error, `2` JSON parse error, `3` path not found.
+Exit codes: `0` success, `1` invalid arguments, `2` JSON parse error, `3` path not found,
+`4` network or HTTP error.
 
 No third-party dependencies — uses only Python 3 standard library.
