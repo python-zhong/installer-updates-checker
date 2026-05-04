@@ -260,6 +260,9 @@ fn resolve_costom_source(
 
     let mut final_params = base_params;
     final_params.extend(formatted_params);
+    // Pass through usage-site params with higher priority than the
+    // custom-source template (channel > software > custom-source).
+    final_params.extend(resolved.iter().map(|(k, v)| (k.clone(), v.clone())));
 
     Ok((base_kind, final_params))
 }
