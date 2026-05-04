@@ -6,6 +6,9 @@
   "toolbar.file": "Open Local File",
   "toolbar.status.ready": "Ready",
   "toolbar.lang": "中文",
+  "toolbar.advanced": "Advanced",
+  "toolbar.headers.label": "Custom Headers:",
+  "toolbar.headers.placeholder": "One per line, e.g. User-Agent: MyAgent/1.0",
 
   "info.selected": "Selected Element",
   "info.selector": "CSS Selector",

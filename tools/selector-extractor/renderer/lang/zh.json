@@ -6,6 +6,9 @@
   "toolbar.file": "打开本地文件",
   "toolbar.status.ready": "就绪",
   "toolbar.lang": "EN",
+  "toolbar.advanced": "高级",
+  "toolbar.headers.label": "自定义请求头:",
+  "toolbar.headers.placeholder": "Name: Value, 每行一个，如 User-Agent: MyAgent/1.0",
 
   "info.selected": "选中元素",
   "info.selector": "CSS 选择器",

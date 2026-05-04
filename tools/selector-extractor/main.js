@@ -19,22 +19,36 @@ function createWindow() {
 }
 
 // Fetch raw HTML via Node.js (no JS execution).
-async function fetchRawHTML(url) {
+const DEFAULT_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+};
+
+async function fetchRawHTML(url, headers) {
   const https = url.startsWith("https") ? require("https") : require("http");
+  const merged = { ...DEFAULT_HEADERS };
+  if (headers) Object.assign(merged, headers);
+  const options = { timeout: 15000, headers: merged };
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { timeout: 15000 }, (res) => {
+    const req = https.get(url, options, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         req.destroy();
-        resolve(fetchRawHTML(new URL(res.headers.location, url).href));
-        return;
-      }
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        reject(new Error(`HTTP ${res.statusCode}`));
+        resolve(fetchRawHTML(new URL(res.headers.location, url).href, headers));
         return;
       }
       let data = "";
       res.on("data", (chunk) => (data += chunk));
-      res.on("end", () => resolve(data));
+      res.on("end", () => {
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          const err = new Error(`HTTP ${res.statusCode}`);
+          err.body = data;
+          err.statusCode = res.statusCode;
+          reject(err);
+        } else {
+          resolve(data);
+        }
+      });
     });
     req.on("error", reject);
     req.on("timeout", () => {
@@ -44,12 +58,12 @@ async function fetchRawHTML(url) {
   });
 }
 
-ipcMain.handle("fetch-url", async (_event, url) => {
+ipcMain.handle("fetch-url", async (_event, url, headers) => {
   try {
-    const html = await fetchRawHTML(url);
+    const html = await fetchRawHTML(url, headers);
     return { ok: true, html };
   } catch (e) {
-    return { ok: false, error: e.message };
+    return { ok: false, error: e.message, statusCode: e.statusCode, body: e.body };
   }
 });
 

@@ -364,10 +364,35 @@ document.getElementById("fetch-btn").addEventListener("click", async () => {
   const url = document.getElementById("url-input").value.trim();
   if (!url) return;
 
+  // Parse custom headers from the advanced textarea (one per line, "Name: Value").
+  let headers;
+  const raw = document.getElementById("headers-input").value.trim();
+  if (raw) {
+    headers = {};
+    for (const line of raw.split("\n")) {
+      const idx = line.indexOf(":");
+      if (idx > 0) {
+        const k = line.slice(0, idx).trim();
+        const v = line.slice(idx + 1).trim();
+        if (k) headers[k] = v;
+      }
+    }
+    if (Object.keys(headers).length === 0) headers = undefined;
+  }
   statusEl.textContent = t("status.fetching", { url });
-  const result = await window.api.fetchURL(url);
+  const result = await window.api.fetchURL(url, headers);
   if (!result.ok) {
     statusEl.textContent = t("status.error", { error: result.error });
+    if (result.body) {
+      // Render the error page body but keep the error status.
+      hasContent = true;
+      clearSearch();
+      liveDoc = sanitizeHTML(result.body);
+      selectedNode = null;
+      selectHistory = [];
+      clearInfo();
+      previewContent.innerHTML = buildSourceHTML(liveDoc);
+    }
     return;
   }
 

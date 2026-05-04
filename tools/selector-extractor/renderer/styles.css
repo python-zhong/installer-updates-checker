@@ -260,3 +260,44 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 
 #depth-output { width: 60px; }
+
+/* ─── Advanced Settings ─────────────────────────────────────────────────── */
+
+#advanced-settings {
+  margin-top: 6px;
+  font-size: 12px;
+}
+#advanced-settings summary {
+  cursor: pointer;
+  color: #6c7086;
+  user-select: none;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+#advanced-settings summary:hover { color: #a6adc8; }
+#advanced-settings[open] { margin-bottom: 2px; }
+
+.advanced-row {
+  margin-top: 6px;
+}
+.advanced-row label {
+  display: block;
+  font-size: 11px;
+  color: #6c7086;
+  margin-bottom: 3px;
+}
+#headers-input {
+  width: 100%;
+  padding: 5px 8px;
+  background: #313244;
+  border: 1px solid #45475a;
+  border-radius: 4px;
+  color: #cdd6f4;
+  font-size: 12px;
+  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  resize: vertical;
+  outline: none;
+  line-height: 1.5;
+}
+#headers-input:focus { border-color: #89b4fa; }

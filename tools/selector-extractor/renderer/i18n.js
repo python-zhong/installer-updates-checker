@@ -14,6 +14,9 @@ const LANGUAGES = {
       "toolbar.status.ready": "就绪",
       "toolbar.lang": "EN",
       "toolbar.search.placeholder": "搜索标签 / 属性 / 文本…",
+      "toolbar.advanced": "高级",
+      "toolbar.headers.label": "自定义请求头:",
+      "toolbar.headers.placeholder": "Name: Value, 每行一个，如 User-Agent: MyAgent/1.0",
 
       "info.selected": "选中元素",
       "info.selector": "CSS 选择器",
@@ -53,6 +56,9 @@ const LANGUAGES = {
       "toolbar.status.ready": "Ready",
       "toolbar.lang": "中文",
       "toolbar.search.placeholder": "Search tag / attr / text…",
+      "toolbar.advanced": "Advanced",
+      "toolbar.headers.label": "Custom Headers:",
+      "toolbar.headers.placeholder": "One per line, e.g. User-Agent: MyAgent/1.0",
 
       "info.selected": "Selected Element",
       "info.selector": "CSS Selector",
@@ -121,7 +127,7 @@ function t(key, params) {
 function applyI18n() {
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
-    if (el.tagName === "INPUT" && el.hasAttribute("placeholder")) {
+    if ((el.tagName === "INPUT" || el.tagName === "TEXTAREA") && el.hasAttribute("placeholder")) {
       el.placeholder = t(key);
     } else {
       el.innerHTML = t(key);
