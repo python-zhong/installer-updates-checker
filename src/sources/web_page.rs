@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use regex::Regex;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::header::{ACCEPT, HeaderMap, HeaderName, HeaderValue};
 use scraper::{Html, Selector};
 
 use crate::common::RuntimeError;
@@ -166,6 +166,16 @@ impl Source for WebPageTag {
         } else {
             client_builder = client_builder.user_agent(crate::sources::APP_UA);
         }
+        client_builder = client_builder.default_headers({
+            let mut h = HeaderMap::new();
+            h.insert(
+                ACCEPT,
+                HeaderValue::from_static(
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                ),
+            );
+            h
+        });
         let client = client_builder.build().unwrap();
         let mut request = client.get(&self.url);
         if let Some(ref hdrs) = self.custom_headers {
@@ -283,6 +293,16 @@ impl Source for WebPageText {
         } else {
             client_builder = client_builder.user_agent(crate::sources::APP_UA);
         }
+        client_builder = client_builder.default_headers({
+            let mut h = HeaderMap::new();
+            h.insert(
+                ACCEPT,
+                HeaderValue::from_static(
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                ),
+            );
+            h
+        });
         let client = client_builder.build().unwrap();
         let mut request = client.get(&self.url);
         if let Some(ref hdrs) = self.custom_headers {

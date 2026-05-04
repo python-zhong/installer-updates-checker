@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use regex::Regex;
-use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
+use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
 
 use crate::common::RuntimeError;
 use crate::repo::{SourceKind, TOMLTable};
@@ -11,6 +11,10 @@ use crate::sources::Source;
 fn build_headers(kind: &SourceKind, api_key: &Option<String>) -> Result<HeaderMap, RuntimeError> {
     let mut headers = HeaderMap::new();
     headers.insert(USER_AGENT, HeaderValue::from_static("instckr/0.0.1"));
+    headers.insert(
+        ACCEPT,
+        HeaderValue::from_static("application/vnd.github+json"),
+    );
     if let Some(key) = api_key {
         let auth_value = format!("Bearer {key}");
         headers.insert(

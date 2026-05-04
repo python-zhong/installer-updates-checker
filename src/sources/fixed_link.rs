@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use chrono::DateTime;
 use regex::Regex;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::header::{ACCEPT, HeaderMap, HeaderName, HeaderValue};
 
 use crate::common::RuntimeError;
 use crate::repo::{SourceKind, TOMLTable};
@@ -177,6 +177,11 @@ impl Source for FixedLink {
         } else {
             client_builder = client_builder.user_agent(crate::sources::APP_UA);
         }
+        client_builder = client_builder.default_headers({
+            let mut h = HeaderMap::new();
+            h.insert(ACCEPT, HeaderValue::from_static("*/*"));
+            h
+        });
 
         if let Some(ref hdrs) = self.custom_headers {
             let map = build_header_map(hdrs, &kind)?;
