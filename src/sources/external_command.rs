@@ -129,7 +129,10 @@ impl Source for ExternalCommand {
             .ok_or_else(|| {
                 RuntimeError::SourceError(
                     kind,
-                    format!("version-regex did not match stdout of '{}'", self.args[0]),
+                    format!(
+                        "version-regex did not match stdout of '{}': '{}'",
+                        self.args[0], stdout
+                    ),
                 )
             })?;
 

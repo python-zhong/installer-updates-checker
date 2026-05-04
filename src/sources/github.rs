@@ -168,18 +168,28 @@ impl Source for GitHubRelease {
             )
         })?;
 
+        let mut tried: Vec<String> = Vec::new();
         for release in releases {
             if !self.include_prerelease && release["prerelease"].as_bool().unwrap_or(false) {
                 continue;
+            }
+            let raw = match self.release_type {
+                ReleaseType::Tag => release["tag_name"].as_str(),
+                ReleaseType::Title => release["name"].as_str(),
+            };
+            if let Some(raw) = raw {
+                tried.push(raw.to_string());
             }
             if let Some(version) = extract(release) {
                 return Ok(version);
             }
         }
 
+        let tried_display = format!("[{}]", tried.join(", "));
+
         Err(RuntimeError::SourceError(
             kind.clone(),
-            "version-regex did not match any release".to_string(),
+            format!("version-regex did not match any release, tried: {tried_display}"),
         ))
     }
 }
@@ -252,6 +262,7 @@ impl Source for GitHubTag {
             )
         })?;
 
+        let mut tried: Vec<String> = Vec::new();
         for tag in tags {
             let name = tag["name"].as_str().ok_or_else(|| {
                 RuntimeError::SourceError(
@@ -259,6 +270,7 @@ impl Source for GitHubTag {
                     "GitHub API tag missing 'name' field".to_string(),
                 )
             })?;
+            tried.push(name.to_string());
             if let Some(version) = self
                 .version_regex
                 .captures(name)
@@ -269,9 +281,11 @@ impl Source for GitHubTag {
             }
         }
 
+        let tried_display = format!("[{}]", tried.join(", "));
+
         Err(RuntimeError::SourceError(
             kind,
-            "version-regex did not match any tag".to_string(),
+            format!("version-regex did not match any tag, tried: {tried_display}"),
         ))
     }
 }

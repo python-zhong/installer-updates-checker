@@ -199,12 +199,13 @@ impl Source for WebPageTag {
                 RuntimeError::SourceError(
                     kind,
                     format!(
-                        "version-regex did not match {}",
+                        "version-regex did not match {}: '{}'",
                         if self.entire_tag {
                             "element html"
                         } else {
                             "inner text"
-                        }
+                        },
+                        source_text
                     ),
                 )
             })?;
