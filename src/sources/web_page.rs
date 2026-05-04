@@ -198,38 +198,40 @@ impl Source for WebPageTag {
 
         let document = Html::parse_document(&html_str);
 
-        let element = document.select(&self.selector).next().ok_or_else(|| {
-            RuntimeError::SourceError(
-                kind.clone(),
+        let candidates: Vec<_> = document.select(&self.selector).collect();
+        if candidates.is_empty() {
+            return Err(RuntimeError::SourceError(
+                kind,
                 diagnose_selector(&document, &self.selector_str),
+            ));
+        }
+
+        let mut version = None;
+        for element in &candidates {
+            let source_text = if self.entire_tag {
+                element.html()
+            } else {
+                element.text().collect()
+            };
+            if let Some(v) = self
+                .version_regex
+                .captures(&source_text)
+                .and_then(|caps| caps.name("version"))
+            {
+                version = Some(v.as_str().to_string());
+                break;
+            }
+        }
+
+        let version = version.ok_or_else(|| {
+            RuntimeError::SourceError(
+                kind,
+                format!(
+                    "version-regex did not match any of the {} matched elements",
+                    candidates.len()
+                ),
             )
         })?;
-
-        let source_text = if self.entire_tag {
-            element.html()
-        } else {
-            element.text().collect()
-        };
-
-        let version = self
-            .version_regex
-            .captures(&source_text)
-            .and_then(|caps| caps.name("version"))
-            .map(|m| m.as_str().to_string())
-            .ok_or_else(|| {
-                RuntimeError::SourceError(
-                    kind,
-                    format!(
-                        "version-regex did not match {}: '{}'",
-                        if self.entire_tag {
-                            "element html"
-                        } else {
-                            "inner text"
-                        },
-                        source_text
-                    ),
-                )
-            })?;
 
         Ok(version)
     }
