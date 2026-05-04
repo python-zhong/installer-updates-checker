@@ -237,6 +237,35 @@ version-regex = '(?P<version>[0-9.]+)'
 PATH = "/usr/local/bin"
 ```
 
+### `sourceforge-release`
+
+Fetches the latest release from a SourceForge project via the
+`best_release.json` API and extracts the version from the filename.
+
+| Parameter | Required | Default | Description |
+|-----------|----------|---------|-------------|
+| `project` | Yes | — | SourceForge project name |
+| `version-regex` | Yes | — | Regex to extract version from the release filename |
+| `platform` | No | auto | Platform filter: `"windows"`, `"mac"`, or `"linux"` |
+
+The `filename` field from the API response (e.g.,
+`/WinSCP/6.5.6/WinSCP-6.5.6-Setup.exe`) is matched against `version-regex`.
+If `platform` is specified, the corresponding platform entry is used;
+otherwise the default release is matched.
+
+By default the program sends a Windows browser User-Agent, so SourceForge
+will return the Windows release as the default. Use `platform` to override
+(`"mac"` or `"linux"`) to get the corresponding platform's release.
+
+```toml
+[[softwares.sources]]
+source = "sourceforge-release"
+
+[softwares.sources.params]
+project = "winscp"
+version-regex = '(?P<version>[0-9.]+)'
+```
+
 ### `winget`
 
 Queries the Windows Package Manager (WinGet) Source V2 cache for package versions.

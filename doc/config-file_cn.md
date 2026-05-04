@@ -237,6 +237,34 @@ version-regex = '(?P<version>[0-9.]+)'
 PATH = "/usr/local/bin"
 ```
 
+### `sourceforge-release`
+
+通过 SourceForge 的 `best_release.json` API 获取项目最新发布版本，
+从文件名中提取版本号。
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `project` | 是 | — | SourceForge 项目名 |
+| `version-regex` | 是 | — | 从发布文件名提取版本的正则表达式 |
+| `platform` | 否 | 自动 | 平台过滤：`"windows"`、`"mac"` 或 `"linux"` |
+
+API 返回的 `filename` 字段（如 `/WinSCP/6.5.6/WinSCP-6.5.6-Setup.exe`）
+会与 `version-regex` 匹配。如果指定了 `platform`，则使用对应平台的条目；
+否则使用默认发布文件。
+
+程序默认发送 Windows 浏览器 User-Agent，SourceForge 会将 Windows 版本
+作为默认发布。可通过 `platform` 指定其他平台（`"mac"` 或 `"linux"`）
+来获取对应平台的发布文件。
+
+```toml
+[[softwares.sources]]
+source = "sourceforge-release"
+
+[softwares.sources.params]
+project = "winscp"
+version-regex = '(?P<version>[0-9.]+)'
+```
+
 ### `winget`
 
 从 Windows 包管理器（WinGet）Source V2 缓存中查询版本。

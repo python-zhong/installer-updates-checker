@@ -36,6 +36,7 @@ cargo build --release
 
 在当前目录下创建 `repo.toml` 文件（或使用 `--data-dir` / `INSTUPD_DATA_DIR` 环境变量指定）。
 详细配置说明请参考 [doc/config-file_cn.md](doc/config-file_cn.md)。
+遇到问题可以查看 [doc/faq_cn.md](doc/faq_cn.md) 常见问题解答。
 
 ```toml
 [[softwares]]
@@ -61,6 +62,7 @@ name = "stable"
 | `webpage-text`   | 整个页面的正则匹配 |
 | `fixed-link`     | HEAD 请求（文件名或时间戳策略） |
 | `external-command` | 执行外部命令并解析 stdout |
+| `sourceforge-release` | SourceForge 最新发布版本（`best_release.json`） |
 | `winget`         | Windows 包管理器缓存 |
 
 ## 命令

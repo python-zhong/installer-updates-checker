@@ -7,6 +7,7 @@ pub const APP_UA: &str = "instckr/0.0.1";
 pub mod external_command;
 pub mod fixed_link;
 pub mod github;
+pub mod sourceforge;
 pub mod web_page;
 pub mod winget;
 
@@ -45,6 +46,9 @@ pub fn dispatch_source(
             Ok(Box::new(external_command::ExternalCommand::new(params)?))
         }
         SourceKind::WinGet => Ok(Box::new(winget::WinGet::new(params)?)),
+        SourceKind::SourceForgeRelease => {
+            Ok(Box::new(sourceforge::SourceForgeRelease::new(params)?))
+        }
         _ => Err(RuntimeError::SourceError(
             kind.clone(),
             format!("unsupported source type: {kind}"),

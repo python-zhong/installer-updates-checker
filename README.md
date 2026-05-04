@@ -37,6 +37,7 @@ The binary is `instckr` (under `target/release/`).
 
 Create a `repo.toml` file in the current directory (or use `--data-dir` /
 `INSTUPD_DATA_DIR`). See [doc/config-file.md](doc/config-file.md) for the full reference.
+If you run into issues, check [doc/faq.md](doc/faq.md).
 
 ```toml
 [[softwares]]
@@ -62,6 +63,7 @@ name = "stable"
 | `webpage-text`   | Full page text regex search |
 | `fixed-link`     | HEAD request (filename/date strategy) |
 | `external-command` | Execute an external command and parse stdout |
+| `sourceforge-release` | Latest release from SourceForge (`best_release.json`) |
 | `winget`         | Windows Package Manager cache |
 
 ## Commands
