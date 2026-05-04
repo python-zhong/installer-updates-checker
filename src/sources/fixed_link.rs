@@ -163,8 +163,9 @@ impl Source for FixedLink {
     async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
         let kind = SourceKind::FixedLink;
 
-        let mut client_builder =
-            reqwest::Client::builder().redirect(reqwest::redirect::Policy::limited(10));
+        let mut client_builder = reqwest::Client::builder()
+            .user_agent(crate::sources::BROWSER_UA)
+            .redirect(reqwest::redirect::Policy::limited(10));
 
         if let Some(ref hdrs) = self.custom_headers {
             let map = build_header_map(hdrs, &kind)?;

@@ -153,7 +153,11 @@ impl Source for WebPageTag {
     async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
         let kind = SourceKind::WebPageTag;
 
-        let mut request = reqwest::Client::new().get(&self.url);
+        let client = reqwest::Client::builder()
+            .user_agent(crate::sources::BROWSER_UA)
+            .build()
+            .unwrap();
+        let mut request = client.get(&self.url);
         if let Some(ref hdrs) = self.custom_headers {
             let map = build_header_map(hdrs, &kind)?;
             request = request.headers(map);
@@ -254,7 +258,11 @@ impl Source for WebPageText {
     async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
         let kind = SourceKind::WebPageText;
 
-        let mut request = reqwest::Client::new().get(&self.url);
+        let client = reqwest::Client::builder()
+            .user_agent(crate::sources::BROWSER_UA)
+            .build()
+            .unwrap();
+        let mut request = client.get(&self.url);
         if let Some(ref hdrs) = self.custom_headers {
             let map = build_header_map(hdrs, &kind)?;
             request = request.headers(map);
