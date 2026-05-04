@@ -8,6 +8,52 @@ use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
 use crate::sources::Source;
 
+/// When a compound selector (split by ` > `) fails to match, try to identify which
+/// sub-part caused the failure by testing cumulative prefixes against the document.
+fn diagnose_selector(document: &Html, selector_str: &str) -> String {
+    let parts: Vec<&str> = selector_str.split(" > ").collect();
+    if parts.len() <= 1 {
+        return format!("selector '{}' did not match any element", selector_str);
+    }
+
+    let mut acc = String::new();
+    let mut lines: Vec<String> = Vec::new();
+
+    for (i, part) in parts.iter().enumerate() {
+        if i > 0 {
+            acc.push_str(" > ");
+        }
+        acc.push_str(part);
+
+        let sel = match Selector::parse(&acc) {
+            Ok(s) => s,
+            Err(_) => {
+                lines.push(format!("  part {}  '{}'  — invalid syntax", i + 1, part));
+                break;
+            }
+        };
+
+        let count = document.select(&sel).count();
+        lines.push(format!(
+            "  part {}  '{}'  — {}",
+            i + 1,
+            part,
+            if count == 0 {
+                "no match ✗".to_string()
+            } else {
+                format!("matched ({})", count)
+            }
+        ));
+
+        if count == 0 {
+            break;
+        }
+    }
+
+    lines.insert(0, format!("selector '{}'  did not match:", selector_str));
+    lines.join("\n")
+}
+
 /// Parse the `headers` table from a source configuration into a vector of (name, value) pairs.
 fn parse_headers(config: &TOMLTable) -> Option<Vec<(String, String)>> {
     let table = config.get("headers")?.as_table()?;
@@ -130,7 +176,7 @@ impl Source for WebPageTag {
         let element = document.select(&self.selector).next().ok_or_else(|| {
             RuntimeError::SourceError(
                 kind.clone(),
-                format!("selector '{}' did not match any element", self.selector_str),
+                diagnose_selector(&document, &self.selector_str),
             )
         })?;
 
