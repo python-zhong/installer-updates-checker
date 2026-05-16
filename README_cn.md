@@ -62,6 +62,7 @@ name = "stable"
 | `webpage-text`   | 整个页面的正则匹配 |
 | `fixed-link`     | HEAD 请求（文件名或时间戳策略） |
 | `external-command` | 执行外部命令并解析 stdout |
+| `json` | 从 URL 获取 JSON 并提取值 |
 | `sourceforge-release` | SourceForge 最新发布版本（`best_release.json`） |
 | `winget`         | Windows 包管理器缓存 |
 
@@ -73,8 +74,11 @@ name = "stable"
 
 ### fetch_json.py
 
-一个 Python 3 脚本，用于从 URL 获取 JSON 并使用点分隔路径提取值。专为用作 `repo.toml`
-中的 `external-command` 数据源而设计。
+一个 Python 3 脚本，用于从 URL 获取 JSON 并使用点分隔路径提取值。作为编写 `external-command`
+数据源的示例脚本提供。
+
+> **提示：** 如需同样的功能，推荐使用内置的 [`json`](#支持的数据源类型) 来源类型——无需 Python 环境。
+> 详情见 [doc/config-file_cn.md](doc/config-file_cn.md#json)。
 
 ```bash
 python3 tools/scripts/fetch_json.py [options] <url> <json-path>

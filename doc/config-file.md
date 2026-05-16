@@ -216,6 +216,8 @@ version-in-url = '/(?P<version>[0-9.]+)/'
 
 Executes an external command and extracts the version from its stdout.
 
+> **Tip:** The `tools/scripts/` directory ships with example scripts (such as `fetch_json.py`) that demonstrate how to write your own external commands. If you only need to fetch a value from a JSON API, consider using the built-in [`json`](#json) source instead — it does not require an external script or a Python installation.
+
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
 | `arg<n>` | Yes | — | Command and its arguments, sorted by `<n>` (n >= 0) |
@@ -235,6 +237,47 @@ version-regex = '(?P<version>[0-9.]+)'
 
 [softwares.sources.params.env]
 PATH = "/usr/local/bin"
+```
+
+### `json`
+
+Fetches JSON from a URL and extracts a value using a dot-separated path. This is the built-in equivalent of the [`fetch_json.py`](../tools/scripts/README.md) example script.
+
+| Parameter | Required | Default | Description |
+|-----------|----------|---------|-------------|
+| `url` | Yes | — | Target URL returning JSON |
+| `json-path` | Yes | — | Dot-separated path to the desired value (e.g. `tag_name`, `releases.0.tag_name`) |
+| `version-regex` | Yes | — | Regex to extract version from the extracted value |
+| `method` | No | `GET` | HTTP method (`GET`, `POST`, etc.) |
+| `data` | No | — | Request body (implies POST when `method` is not explicitly set) |
+| `headers` | No | — | Custom HTTP request headers (see [common parameters](#custom-request-headers-headers)) |
+| `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
+
+```toml
+[[softwares.sources]]
+source = "json"
+
+[softwares.sources.params]
+url = "https://api.github.com/repos/owner/repo/releases/latest"
+json-path = "tag_name"
+version-regex = 'v(?P<version>[0-9.]+)'
+```
+
+For API endpoints that require authentication or POST:
+
+```toml
+[[softwares.sources]]
+source = "json"
+
+[softwares.sources.params]
+url = "https://api.example.com/endpoint"
+json-path = "result.version"
+method = "POST"
+data = '{"query":"status"}'
+version-regex = '(?P<version>.+)'
+
+[softwares.sources.params.headers]
+Authorization = "Bearer YOUR_TOKEN"
 ```
 
 ### `sourceforge-release`

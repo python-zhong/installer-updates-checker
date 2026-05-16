@@ -22,6 +22,7 @@
               "webpage-text",
               "fixed-link",
               "external-command",
+              "json",
               "winget",
               "sourceforge-release"
             ]
@@ -199,6 +200,7 @@
         { "$ref": "#/$defs/params/webpage-text" },
         { "$ref": "#/$defs/params/fixed-link" },
         { "$ref": "#/$defs/params/external-command" },
+        { "$ref": "#/$defs/params/json" },
         { "$ref": "#/$defs/params/winget" },
         { "$ref": "#/$defs/params/sourceforge-release" },
         { "type": "object", "description": "Parameters for a custom source (defined in [[sources]])." }
@@ -444,6 +446,52 @@
             "examples": ["python3", "check_version.py"]
           }
         },
+        "additionalProperties": false
+      },
+
+      "json": {
+        "title": "json",
+        "description": "Fetches JSON from a URL and extracts a value using a dot-separated path.",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Target URL returning JSON.",
+            "examples": ["https://api.github.com/repos/owner/repo/releases/latest"]
+          },
+          "json-path": {
+            "type": "string",
+            "description": "Dot-separated path to the desired value (e.g. tag_name, releases.0.tag_name).",
+            "examples": ["tag_name", "data.version"]
+          },
+          "version-regex": {
+            "type": "string",
+            "description": "Regex with (?P<version>...) to extract version from the extracted value.",
+            "examples": ["v(?P<version>[0-9.]+)"]
+          },
+          "method": {
+            "type": "string",
+            "description": "HTTP method (default: GET).",
+            "default": "GET",
+            "examples": ["POST"]
+          },
+          "data": {
+            "type": "string",
+            "description": "Request body. Implies POST when method is not explicitly set."
+          },
+          "no-browser-ua": {
+            "type": "boolean",
+            "default": false,
+            "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Custom HTTP request headers.",
+            "examples": [{"Authorization": "Bearer YOUR_TOKEN"}]
+          }
+        },
+        "required": ["url", "json-path", "version-regex"],
         "additionalProperties": false
       },
 

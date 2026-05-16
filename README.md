@@ -63,6 +63,7 @@ name = "stable"
 | `webpage-text`   | Full page text regex search |
 | `fixed-link`     | HEAD request (filename/date strategy) |
 | `external-command` | Execute an external command and parse stdout |
+| `json` | Fetch JSON from a URL and extract a value |
 | `sourceforge-release` | Latest release from SourceForge (`best_release.json`) |
 | `winget`         | Windows Package Manager cache |
 
@@ -75,7 +76,10 @@ See [doc/commands.md](doc/commands.md) for the full commands reference (`init`, 
 ### fetch_json.py
 
 A Python 3 script that fetches JSON from a URL and extracts a value using a dot-separated
-path.  Designed for use as an `external-command` data source in `repo.toml`.
+path.  Designed as a demo for writing `external-command` data sources in `repo.toml`.
+
+> **Tip:** For the same functionality as a built-in source (no Python required), use the
+> [`json`](#source-types) source type — see [doc/config-file.md](doc/config-file.md#json).
 
 ```bash
 python3 tools/scripts/fetch_json.py <url> <json-path>

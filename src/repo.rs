@@ -15,6 +15,7 @@ pub enum SourceKind {
     WebPageText,
     FixedLink,
     ExternalCommand,
+    Json,
     SourceForgeRelease,
     Costom(String),
 }
@@ -31,6 +32,7 @@ impl FromStr for SourceKind {
             "webpage-text" => Ok(Self::WebPageText),
             "fixed-link" => Ok(Self::FixedLink),
             "external-command" => Ok(Self::ExternalCommand),
+            "json" => Ok(Self::Json),
             "sourceforge-release" => Ok(Self::SourceForgeRelease),
             _ => Ok(Self::Costom(s.to_string())),
         }
@@ -48,6 +50,7 @@ impl std::fmt::Display for SourceKind {
             Self::WebPageText => write!(f, "webpage-text"),
             Self::FixedLink => write!(f, "fixed-link"),
             Self::ExternalCommand => write!(f, "external-command"),
+            Self::Json => write!(f, "json"),
             Self::SourceForgeRelease => write!(f, "sourceforge-release"),
             Self::Costom(s) => write!(f, "{s}"),
         }

@@ -4,6 +4,10 @@ Scripts in this directory are designed for use as `external-command` data source
 `repo.toml`.  Copy (or symlink) them to your data directory's `scripts/` folder — the
 default working directory for external commands.
 
+> **Demo:** `fetch_json.py` is an example script demonstrating how to write your own
+> `external-command` sources. For the same functionality as a built-in source, use the
+> [`json`](../../doc/config-file.md#json) source type instead.
+
 ## Available Scripts
 
 ### fetch_json.py
@@ -72,3 +76,79 @@ Exit codes: `0` success, `1` invalid arguments, `2` JSON parse error, `3` path n
 `4` network or HTTP error.
 
 No third-party dependencies — uses only Python 3 standard library.
+
+#### Config comparison: `external-command` vs built-in `json`
+
+The examples above work as `external-command` sources. The same results can be
+achieved with the built-in `json` source, without needing Python:
+
+<table>
+<tr><th>external-command (fetch_json.py)</th><th>built-in json</th></tr>
+<tr>
+<td>
+
+```toml
+source = "external-command"
+
+[params]
+arg0 = "python3"
+arg1 = "fetch_json.py"
+arg2 = "https://api.github.com/repos/owner/repo/releases/latest"
+arg3 = "tag_name"
+version-regex = '(?:v)?(?P<version>.+)'
+```
+
+</td>
+<td>
+
+```toml
+source = "json"
+
+[params]
+url = "https://api.github.com/repos/owner/repo/releases/latest"
+json-path = "tag_name"
+version-regex = 'v(?P<version>[0-9.]+)'
+```
+
+</td>
+</tr>
+<tr>
+<td>
+
+```toml
+source = "external-command"
+
+[params]
+arg0 = "python3"
+arg1 = "fetch_json.py"
+arg2 = "--method"
+arg3 = "POST"
+arg4 = "-H"
+arg5 = "Authorization: Bearer TOKEN"
+arg6 = "--data"
+arg7 = '{"query":"status"}'
+arg8 = "https://api.example.com/endpoint"
+arg9 = "result.version"
+version-regex = '(?P<version>.+)'
+```
+
+</td>
+<td>
+
+```toml
+source = "json"
+
+[params]
+url = "https://api.example.com/endpoint"
+json-path = "result.version"
+method = "POST"
+data = '{"query":"status"}'
+version-regex = '(?P<version>.+)'
+
+[params.headers]
+Authorization = "Bearer TOKEN"
+```
+
+</td>
+</tr>
+</table>

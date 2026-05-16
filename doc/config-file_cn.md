@@ -216,6 +216,8 @@ version-in-url = '/(?P<version>[0-9.]+)/'
 
 执行外部命令，从 stdout 中提取版本。
 
+> **提示：** `tools/scripts/` 目录附带了示例脚本（如 `fetch_json.py`），展示了如何编写自己的外部命令脚本。如果只需要从 JSON API 获取数据，推荐使用内置的 [`json`](#json) 来源——无需外部脚本和 Python 环境。
+
 | 参数 | 必需 | 默认值 | 说明 |
 |------|------|--------|------|
 | `arg<n>` | 是 | — | 命令及其参数，按 `<n>` 数字排序构建（n>=0） |
@@ -235,6 +237,47 @@ version-regex = '(?P<version>[0-9.]+)'
 
 [softwares.sources.params.env]
 PATH = "/usr/local/bin"
+```
+
+### `json`
+
+从 URL 获取 JSON，并使用点分隔路径提取值。这是示例脚本 [`fetch_json.py`](../tools/scripts/README_cn.md) 的内置等价实现。
+
+| 参数 | 必需 | 默认值 | 说明 |
+|------|------|--------|------|
+| `url` | 是 | — | 返回 JSON 的目标 URL |
+| `json-path` | 是 | — | 点分隔路径，指向目标值（如 `tag_name`、`releases.0.tag_name`） |
+| `version-regex` | 是 | — | 从提取值中匹配版本的正则表达式 |
+| `method` | 否 | `GET` | HTTP 方法（`GET`、`POST` 等） |
+| `data` | 否 | — | 请求体（未显式设置 `method` 时隐含 POST） |
+| `headers` | 否 | — | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)） |
+| `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
+
+```toml
+[[softwares.sources]]
+source = "json"
+
+[softwares.sources.params]
+url = "https://api.github.com/repos/owner/repo/releases/latest"
+json-path = "tag_name"
+version-regex = 'v(?P<version>[0-9.]+)'
+```
+
+需要认证或 POST 的 API 端点：
+
+```toml
+[[softwares.sources]]
+source = "json"
+
+[softwares.sources.params]
+url = "https://api.example.com/endpoint"
+json-path = "result.version"
+method = "POST"
+data = '{"query":"status"}'
+version-regex = '(?P<version>.+)'
+
+[softwares.sources.params.headers]
+Authorization = "Bearer YOUR_TOKEN"
 ```
 
 ### `sourceforge-release`
