@@ -84,6 +84,150 @@ Copies entries from `current.db` into `local.db`, acknowledging checked versions
 instckr refresh
 ```
 
+## `repo` — Manage Configuration File
+
+Provides a CLI interface for modifying `repo.toml` without editing it by hand. Changes are written using `toml_edit` which preserves comments and formatting of untouched entries.
+
+### `repo source-config` — Repo-level Defaults
+
+Manages the `[[config]]` section which defines default parameters applied to all sources of a given type.
+
+```bash
+# Add a default config for the json source type
+instckr repo source-config add json
+
+# Remove it
+instckr repo source-config remove json
+
+# Set a parameter
+instckr repo source-config set json method=POST
+
+# Unset a parameter
+instckr repo source-config unset json method
+```
+
+### `repo software` — Software Entries
+
+Manages the `[[softwares]]` section: add, modify, or remove software entries.
+
+```bash
+# Add a new software (creates a stable channel automatically)
+instckr repo software add some.id "Some App"
+
+# Modify id and/or display name
+instckr repo software modify some.id --new-id other.id --new-name "Other App"
+
+# Remove a software
+instckr repo software remove other.id
+instckr repo software remove other.id -y    # skip confirmation
+```
+
+#### `repo software source-config` — Software Sources
+
+Manage the `[[softwares.sources]]` array for a specific software.
+
+```bash
+# Add a source to a software
+instckr repo software source-config add some.id json
+
+# Set a parameter on that source
+instckr repo software source-config set some.id json url=https://example.com/api.json
+
+# Unset a parameter
+instckr repo software source-config unset some.id json url
+
+# Remove the entire source
+instckr repo software source-config remove some.id json
+```
+
+#### `repo software channel` — Software Channels
+
+Manage the `[[softwares.channels]]` array.
+
+```bash
+# Add a channel
+instckr repo software channel add some.id beta
+
+# Rename a channel
+instckr repo software channel modify some.id beta --new-name preview
+
+# Remove a channel
+instckr repo software channel remove some.id preview
+instckr repo software channel remove some.id preview -y
+```
+
+##### `repo software channel source` — Channel Sources
+
+Manage `[[softwares.channels.sources]]`. Same operations as software source-config, but scoped to a specific channel.
+
+```bash
+instckr repo software channel source add some.id stable json
+instckr repo software channel source set some.id stable json url=https://example.com/api.json
+instckr repo software channel source unset some.id stable json url
+instckr repo software channel source remove some.id stable json
+```
+
+### `repo costom-source` — Custom Source Templates
+
+Manages the `[[sources]]` section where reusable source templates are defined.
+
+```bash
+# Define a new custom source based on github-release
+instckr repo costom-source add my-rel --base github-release
+
+# Modify name or base type
+instckr repo costom-source modify my-rel --new-name my-rel2 --new-base json
+
+# Remove a custom source
+instckr repo costom-source remove my-rel
+instckr repo costom-source remove my-rel -y
+```
+
+#### `repo costom-source args` — Argument Definitions
+
+Manage the `[[sources.args]]` array that declares required and optional arguments for the template.
+
+```bash
+# Add a required argument
+instckr repo costom-source args add my-rel repo --required
+
+# Add an optional argument
+instckr repo costom-source args add my-rel token --required false
+
+# Remove an argument definition
+instckr repo costom-source args remove my-rel repo
+```
+
+#### `repo costom-source params` — Parameter Templates
+
+Manage the `[sources.params]` table and conditional parameters (`[[sources.params.if]]`).
+
+```bash
+# Set template parameters (uses {arg_name} substitution)
+instckr repo costom-source params set my-rel repo={repo} token={api-key}
+
+# Set conditional parameters (injected only when the arg exists)
+instckr repo costom-source params set my-rel no-browser-ua=true \
+  --condition token exists
+
+# Or only when the arg does not exist
+instckr repo costom-source params set my-rel use-default=true \
+  --condition token not-exist
+
+# Remove a plain parameter
+instckr repo costom-source params remove my-rel no-browser-ua
+
+# Remove a conditional parameter
+instckr repo costom-source params remove my-rel no-browser-ua \
+  --condition token exists
+```
+
+### How It Works
+
+1. All `repo` commands parse `repo.toml`, modify the in-memory document, and write it back
+2. Entries not touched by the operation keep their original comments and formatting (via `toml_edit`)
+3. The `-y` / `--yes` flag skips the confirmation prompt on destructive operations
+
 ## How It Works
 
 1. `check` queries all configured sources and writes results to `current.db`

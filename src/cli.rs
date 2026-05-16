@@ -81,6 +81,12 @@ pub enum Command {
 
     /// initialize a repo.toml at the instance directory
     Init {},
+
+    /// manage the repo.toml configuration file
+    Repo {
+        #[command(subcommand)]
+        command: crate::actions::repo::RepoCommand,
+    },
 }
 
 /// Controls color output in the terminal.

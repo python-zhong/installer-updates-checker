@@ -2,6 +2,7 @@ pub mod check;
 pub mod init;
 pub mod list;
 pub mod refresh;
+pub mod repo;
 pub mod show;
 
 use async_trait::async_trait;

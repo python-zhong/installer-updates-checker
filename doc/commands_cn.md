@@ -84,6 +84,150 @@ instckr show 7zip.7zip --format json
 instckr refresh
 ```
 
+## `repo` — 管理配置文件
+
+提供 CLI 接口来修改 `repo.toml`，无需手动编辑文件。修改使用 `toml_edit` 库，保留未触及条目的注释和格式。
+
+### `repo source-config` — 仓库级默认配置
+
+管理 `[[config]]` 部分，定义应用到所有同类型源的默认参数。
+
+```bash
+# 添加某个源类型的默认配置
+instckr repo source-config add json
+
+# 删除
+instckr repo source-config remove json
+
+# 设置参数
+instckr repo source-config set json method=POST
+
+# 取消设置参数
+instckr repo source-config unset json method
+```
+
+### `repo software` — 软件条目
+
+管理 `[[softwares]]` 部分：添加、修改或删除软件条目。
+
+```bash
+# 添加新软件（自动创建 stable 频道）
+instckr repo software add some.id "Some App"
+
+# 修改 id 和/或显示名称
+instckr repo software modify some.id --new-id other.id --new-name "Other App"
+
+# 删除软件
+instckr repo software remove other.id
+instckr repo software remove other.id -y    # 跳过确认
+```
+
+#### `repo software source-config` — 软件源配置
+
+管理特定软件的 `[[softwares.sources]]` 数组。
+
+```bash
+# 为软件添加源
+instckr repo software source-config add some.id json
+
+# 设置该源的参数
+instckr repo software source-config set some.id json url=https://example.com/api.json
+
+# 取消设置参数
+instckr repo software source-config unset some.id json url
+
+# 删除整个源
+instckr repo software source-config remove some.id json
+```
+
+#### `repo software channel` — 软件频道
+
+管理 `[[softwares.channels]]` 数组。
+
+```bash
+# 添加频道
+instckr repo software channel add some.id beta
+
+# 重命名频道
+instckr repo software channel modify some.id beta --new-name preview
+
+# 删除频道
+instckr repo software channel remove some.id preview
+instckr repo software channel remove some.id preview -y
+```
+
+##### `repo software channel source` — 频道源配置
+
+管理 `[[softwares.channels.sources]]`。操作与 software source-config 相同，但作用域限定到特定频道。
+
+```bash
+instckr repo software channel source add some.id stable json
+instckr repo software channel source set some.id stable json url=https://example.com/api.json
+instckr repo software channel source unset some.id stable json url
+instckr repo software channel source remove some.id stable json
+```
+
+### `repo costom-source` — 自定义源模板
+
+管理 `[[sources]]` 部分，定义可复用的源模板。
+
+```bash
+# 定义基于 github-release 的新自定义源
+instckr repo costom-source add my-rel --base github-release
+
+# 修改名称或基础类型
+instckr repo costom-source modify my-rel --new-name my-rel2 --new-base json
+
+# 删除自定义源
+instckr repo costom-source remove my-rel
+instckr repo costom-source remove my-rel -y
+```
+
+#### `repo costom-source args` — 参数定义
+
+管理 `[[sources.args]]` 数组，声明模板的必需和可选参数。
+
+```bash
+# 添加必需参数
+instckr repo costom-source args add my-rel repo --required
+
+# 添加可选参数
+instckr repo costom-source args add my-rel token --required false
+
+# 删除参数定义
+instckr repo costom-source args remove my-rel repo
+```
+
+#### `repo costom-source params` — 参数模板
+
+管理 `[sources.params]` 表和条件参数（`[[sources.params.if]]`）。
+
+```bash
+# 设置模板参数（使用 {arg_name} 替换）
+instckr repo costom-source params set my-rel repo={repo} token={api-key}
+
+# 设置条件参数（仅当参数存在时注入）
+instckr repo costom-source params set my-rel no-browser-ua=true \
+  --condition token exists
+
+# 或仅当参数不存在时注入
+instckr repo costom-source params set my-rel use-default=true \
+  --condition token not-exist
+
+# 删除普通参数
+instckr repo costom-source params remove my-rel no-browser-ua
+
+# 删除条件参数
+instckr repo costom-source params remove my-rel no-browser-ua \
+  --condition token exists
+```
+
+### 工作原理
+
+1. 所有 `repo` 命令解析 `repo.toml`，修改内存中的文档后写回文件
+2. 未被操作触及的条目保留原有注释和格式（通过 `toml_edit`）
+3. 破坏性操作中 `-y` / `--yes` 标志可跳过确认提示
+
 ## 工作原理
 
 1. `check` 查询所有配置的数据源，将结果写入 `current.db`

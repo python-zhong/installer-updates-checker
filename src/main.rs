@@ -55,6 +55,7 @@ async fn main() {
         Command::Refresh {} => Box::new(actions::refresh::Refresh::new()),
         Command::Show { id, format } => Box::new(actions::show::Show::new(id, format)),
         Command::Init {} => Box::new(actions::init::Init::new()),
+        Command::Repo { command } => Box::new(actions::repo::Repo::new(command)),
     };
     if let Err(e) = action.invoke(&runtime).await {
         eprintln!("{}: {}", "error".red().bold(), e);

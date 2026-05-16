@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use regex::Regex;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT};
+use reqwest::header::{ACCEPT, HeaderMap, HeaderName, HeaderValue};
 use serde_json::Value;
 
 use crate::common::RuntimeError;
@@ -61,10 +61,7 @@ fn resolve_json_path<'a>(
         match current {
             Value::Object(map) => {
                 current = map.get(segment).ok_or_else(|| {
-                    RuntimeError::SourceError(
-                        kind.clone(),
-                        format!("key not found: '{segment}'"),
-                    )
+                    RuntimeError::SourceError(kind.clone(), format!("key not found: '{segment}'"))
                 })?;
             }
             Value::Array(arr) => {
