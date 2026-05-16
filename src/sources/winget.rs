@@ -3,6 +3,7 @@ use std::io::Read;
 use std::path::PathBuf;
 
 use async_trait::async_trait;
+use regex::Regex;
 
 use crate::common::RuntimeError;
 use crate::repo::{SourceKind, TOMLTable};
@@ -12,10 +13,15 @@ use crate::sources::Source;
 /// Source that queries the WinGet package index (via a local cached copy) for the latest version.
 ///
 /// Uses WinGet Source V2 (`source2.msix`).
+///
+/// When `version-regex` is specified, the raw version from the WinGet cache is
+/// matched against the regex and the `version` capture group is returned.
+/// Otherwise the raw version string is returned as-is.
 pub struct WinGet {
     winget_id: String,
     source_url: String,
     cache_dir: String,
+    version_regex: Option<Regex>,
 }
 
 impl WinGet {
@@ -246,10 +252,24 @@ impl Source for WinGet {
             .unwrap_or("https://cdn.winget.microsoft.com/cache")
             .to_string();
 
+        let version_regex = config
+            .get("version-regex")
+            .and_then(|v| v.as_str())
+            .map(|s| {
+                Regex::new(s).map_err(|e| {
+                    RuntimeError::SourceError(
+                        SourceKind::WinGet,
+                        format!("invalid version-regex: {e}"),
+                    )
+                })
+            })
+            .transpose()?;
+
         Ok(Self {
             cache_dir: Self::hash_source_url(&source_url),
             winget_id,
             source_url,
+            version_regex,
         })
     }
 
@@ -261,7 +281,21 @@ impl Source for WinGet {
             ));
         }
 
-        self.query_latest_version(runtime)
+        let raw = self.query_latest_version(runtime)?;
+
+        if let Some(ref re) = self.version_regex {
+            re.captures(&raw)
+                .and_then(|caps| caps.name("version"))
+                .map(|m| m.as_str().to_string())
+                .ok_or_else(|| {
+                    RuntimeError::SourceError(
+                        SourceKind::WinGet,
+                        format!("version-regex did not match raw version '{raw}'"),
+                    )
+                })
+        } else {
+            Ok(raw)
+        }
     }
 }
 

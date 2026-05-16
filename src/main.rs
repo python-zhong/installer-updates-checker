@@ -7,6 +7,7 @@ pub mod display;
 pub mod repo;
 pub mod runtime;
 pub mod sources;
+pub mod version;
 use crate::actions::Action;
 use crate::cli::{Cli, Command};
 use crate::runtime::Runtime;
@@ -51,7 +52,13 @@ async fn main() {
             format,
             include_id,
             include_name,
-        } => Box::new(actions::list::List::new(format, include_id, include_name)),
+            only_outdated,
+        } => Box::new(actions::list::List::new(
+            format,
+            include_id,
+            include_name,
+            only_outdated,
+        )),
         Command::Refresh {} => Box::new(actions::refresh::Refresh::new()),
         Command::Show { id, format } => Box::new(actions::show::Show::new(id, format)),
         Command::Init {} => Box::new(actions::init::Init::new()),

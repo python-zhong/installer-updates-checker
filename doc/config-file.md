@@ -279,11 +279,21 @@ Queries the Windows Package Manager (WinGet) Source V2 cache for package version
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
 | `winget-id` | Yes | — | WinGet package ID |
+| `version-regex` | No | — | Optional regex to extract a clean version from the raw WinGet version string (e.g. to strip a `v` prefix or pre-release suffix). When omitted, the raw version from the package cache is used as-is. |
 | `source-url` | No | `https://cdn.winget.microsoft.com/cache` | Custom WinGet cache source URL |
 
 ```toml
 [softwares.sources.winget]
 winget-id = "7zip.7zip"
+```
+
+With version-regex and version-type:
+
+```toml
+[softwares.sources.winget]
+winget-id = "Some.Package"
+version-regex = 'v(?P<version>[0-9.]+)'
+version-type = "dotted"
 ```
 
 The WinGet cache is automatically refreshed during the `check` command's pre-scan phase (each unique `source-url` is refreshed only once).
@@ -311,6 +321,42 @@ Cookie = "session=abc123"
 [softwares.sources.webpage-tag]
 no-browser-ua = true
 ```
+
+### Version Type `version-type`
+
+Specifies the version type for a source, used by the `list` command to merge sources of the same type within a channel. The default depends on the source type (see table below).
+
+> **Note:** `version-type` is meaningful only for sources that extract a version string via `version-regex`, `version-in-filename`, or `version-in-url`. For `winget`, the source version is built-in so the field is optional without `version-regex`.
+
+| Value | Description |
+|-------|-------------|
+| `"text"` | Plain text. No merging — each source is shown individually. |
+| `"dotted"` | Dotted numeric version (e.g. `1.2.3`, `0.1.3.4-beta1+git2`). Sources are merged by semantic comparison. **Default for most source types.** |
+| `"date"` | Date only (e.g. `2024-01-15` or `2024.01.15`). Sources are merged chronologically. |
+| `"datetime"` | Date with time (e.g. `2024-01-15 10:30:00`). Sources are merged chronologically. |
+
+**Per-source defaults:**
+
+| Source type | Default `version-type` | Notes |
+|-------------|------------------------|-------|
+| `winget` | `dotted` | `version-regex` is optional. `version-type` can be set independently. |
+| `fixed-link` (with `version-in-*`) | `dotted` | User may override with any type. |
+| `fixed-link` (no `version-in-*`) | `datetime` | Falls back to `Last-Modified`/`Date` headers. `version-type` **cannot** be set by the user — config error. |
+| All others (github-release, json, etc.) | `dotted` | `version-regex` is required by the source. `version-type` is optional (defaults to `dotted`). |
+
+When multiple sources on the same channel share a non-`"text"` type, the `list` command merges them into a single row showing the latest version. Merge rules:
+- **`"dotted"`**: Compare numeric segments segment-by-segment (shorter arrays are zero-padded). Prefer more segments (e.g. `5.3.0` > `5.3`); when segment count is equal, prefer shorter text without leading zeros (e.g. `3.10.303.10` > `3.010.0303.0010`).
+- **`"date"`** / **`"datetime"`**: Pick the most recent date or datetime.
+- **`"text"`**: No merging — each source is displayed individually.
+
+```toml
+[softwares.sources.github-release]
+repo = "ip7z/7zip"
+version-regex = '(?P<version>.+)'
+version-type = "dotted"
+```
+
+`version-type` follows the normal parameter inheritance rules (channel overrides software) and can also be set in custom source templates.
 
 ---
 
@@ -395,3 +441,5 @@ v(?P<version>[0-9.]+)
 # Extracts from "App Version 1.2.3.456"
 App Version (?P<version>[0-9.]+)
 ```
+
+> **Important:** The `version` capture group should match only the raw version number. Any `v`/`V` prefix or other decoration must be excluded by positioning `v?` etc. *outside* the named group, as shown in the second example. The program's version comparison logic expects clean version strings and does not strip prefixes.```

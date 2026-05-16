@@ -10,6 +10,8 @@ pub enum RuntimeError {
     RepoDirError(String),
     #[error("config parsing error: {0}")]
     TOMLParse(#[from] toml::de::Error),
+    #[error("invalid version-type: {0}")]
+    InvalidVersionType(String),
     #[error("incorrect config: unknown source: {0}")]
     UnknownSource(String),
     #[error("incorrect config: unknown condition: {0}")]

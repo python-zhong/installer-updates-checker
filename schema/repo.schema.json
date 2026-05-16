@@ -207,6 +207,12 @@
       ]
     },
 
+    "version-type-def": {
+      "description": "Specifies how versions are compared and merged. 'text' disables comparison (each source shown individually); 'dotted' compares numeric segments; 'date'/'datetime' compare chronologically. Accepted formats: YYYY.MM.DD, YYYY-MM-DD, YYYY-MM-DD HH:MM:SS.",
+      "type": "string",
+      "enum": ["text", "dotted", "date", "datetime"]
+    },
+
     "params": {
       "github-release": {
         "title": "github-release",
@@ -228,6 +234,7 @@
             "description": "Regular expression with a (?P<version>...) named capture group.",
             "examples": ["(?P<version>.+)"]
           },
+          "version-type": { "$ref": "#/$defs/version-type-def" },
           "base-url": {
             "type": "string",
             "description": "GitHub API base URL for self-hosted GitHub instances.",
@@ -262,6 +269,7 @@
             "description": "Regular expression with a (?P<version>...) named capture group.",
             "examples": ["(?P<version>.+)"]
           },
+          "version-type": { "$ref": "#/$defs/version-type-def" },
           "base-url": {
             "type": "string",
             "description": "GitHub API base URL for self-hosted GitHub instances.",
@@ -331,6 +339,7 @@
             "description": "Regex with (?P<version>...) to extract version from the element's text.",
             "examples": ["v(?P<version>[0-9.]+)"]
           },
+          "version-type": { "$ref": "#/$defs/version-type-def" },
           "entire-tag": {
             "type": "boolean",
             "description": "If true, regex searches the entire element HTML (including attributes) instead of just inner text.",
@@ -367,6 +376,7 @@
             "description": "Regex with (?P<version>...) to extract version from the page content.",
             "examples": ["(?P<version>[0-9.]+)"]
           },
+          "version-type": { "$ref": "#/$defs/version-type-def" },
           "no-browser-ua": {
             "type": "boolean",
             "default": false,
@@ -407,6 +417,7 @@
             "default": false,
             "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
           },
+          "version-type": { "$ref": "#/$defs/version-type-def" },
           "headers": {
             "type": "object",
             "additionalProperties": { "type": "string" },
@@ -427,6 +438,7 @@
             "description": "Regex with (?P<version>...) to extract version from stdout.",
             "examples": ["(?P<version>[0-9.]+)"]
           },
+          "version-type": { "$ref": "#/$defs/version-type-def" },
           "env": {
             "type": "object",
             "additionalProperties": { "type": "string" },
@@ -469,6 +481,7 @@
             "description": "Regex with (?P<version>...) to extract version from the extracted value.",
             "examples": ["v(?P<version>[0-9.]+)"]
           },
+          "version-type": { "$ref": "#/$defs/version-type-def" },
           "method": {
             "type": "string",
             "description": "HTTP method (default: GET).",
@@ -505,6 +518,11 @@
             "description": "WinGet package identifier.",
             "examples": ["7zip.7zip", "Microsoft.PowerShell"]
           },
+          "version-regex": {
+            "type": "string",
+            "description": "Optional regex to extract a clean version from the raw WinGet version string."
+          },
+          "version-type": { "$ref": "#/$defs/version-type-def" },
           "source-url": {
             "type": "string",
             "description": "Custom WinGet cache source URL.",
@@ -530,6 +548,7 @@
             "description": "Regex with (?P<version>...) to extract version from the release filename.",
             "examples": ["(?P<version>[0-9.]+)"]
           },
+          "version-type": { "$ref": "#/$defs/version-type-def" },
           "platform": {
             "type": "string",
             "description": "Optional platform filter (e.g. 'windows'). Falls back to the project default release if the platform is not found.",

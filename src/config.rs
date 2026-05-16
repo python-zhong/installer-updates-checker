@@ -102,6 +102,21 @@ fn parse_costom_sources(
         } else {
             return Err(RuntimeError::SourceExists(costom_source.source_name));
         }
+        validate_version_type(
+            &SourceKind::Costom(costom_source.source_name.clone()),
+            &costom_source.params.params,
+            &format!("custom source '{}'", costom_source.source_name),
+        )?;
+        for cond in &costom_source.params.conditions {
+            validate_version_type(
+                &SourceKind::Costom(costom_source.source_name.clone()),
+                &cond.params,
+                &format!(
+                    "custom source '{}', conditional ({} {})",
+                    costom_source.source_name, cond.condition, cond.arg_name
+                ),
+            )?;
+        }
         let mut conditional_params = HashMap::new();
         for conditional_arg in costom_source.params.conditions {
             conditional_params.insert(
@@ -153,6 +168,29 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
                     ch.name, sw.id
                 )));
             }
+            for (kind_str, params) in &ch.sources {
+                let kind: SourceKind = kind_str.parse().unwrap();
+                if !matches!(kind, SourceKind::Costom(_)) {
+                    validate_version_type(
+                        &kind,
+                        params,
+                        &format!(
+                            "software '{}', channel '{}', source '{}'",
+                            sw.id, ch.name, kind_str
+                        ),
+                    )?;
+                }
+            }
+        }
+        for (kind_str, params) in &sw.sources {
+            let kind: SourceKind = kind_str.parse().unwrap();
+            if !matches!(kind, SourceKind::Costom(_)) {
+                validate_version_type(
+                    &kind,
+                    params,
+                    &format!("software '{}', source '{}'", sw.id, kind_str),
+                )?;
+            }
         }
         softwares.push(Software {
             id: sw.id,
@@ -177,4 +215,24 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
         });
     }
     Ok(softwares)
+}
+
+fn validate_version_type(
+    kind: &SourceKind,
+    params: &TOMLTable,
+    location: &str,
+) -> Result<(), RuntimeError> {
+    // Only FixedLink needs config-level validation: when version-in-* is absent,
+    // the source falls back to header timestamps and version-type is not user-settable.
+    if matches!(kind, SourceKind::FixedLink)
+        && params.contains_key("version-type")
+        && !params.contains_key("version-in-url")
+        && !params.contains_key("version-in-filename")
+    {
+        return Err(RuntimeError::InvalidVersionType(format!(
+            "version-type set in {} without version-in-url or version-in-filename",
+            location
+        )));
+    }
+    Ok(())
 }

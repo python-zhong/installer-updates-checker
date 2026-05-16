@@ -278,11 +278,21 @@ version-regex = '(?P<version>[0-9.]+)'
 | 参数 | 必需 | 默认值 | 说明 |
 |------|------|--------|------|
 | `winget-id` | 是 | — | WinGet 包 ID |
+| `version-regex` | 否 | — | 可选正则表达式，从原始 WinGet 版本串中提取干净版本（例如去除 `v` 前缀）。未设置时直接使用缓存中的原始版本。 |
 | `source-url` | 否 | `https://cdn.winget.microsoft.com/cache` | 自定义 WinGet 缓存源 URL |
 
 ```toml
 [softwares.sources.winget]
 winget-id = "7zip.7zip"
+```
+
+配合 version-regex 和 version-type：
+
+```toml
+[softwares.sources.winget]
+winget-id = "Some.Package"
+version-regex = 'v(?P<version>[0-9.]+)'
+version-type = "dotted"
 ```
 
 WinGet 缓存在 `check` 命令的预扫描阶段自动刷新（每个唯一 `source-url` 只刷新一次）。
@@ -310,6 +320,42 @@ Cookie = "session=abc123"
 [softwares.sources.webpage-tag]
 no-browser-ua = true
 ```
+
+### 版本类型 `version-type`
+
+指定来源的版本类型，用于 `list` 命令中对同一 channel 内同类型的来源进行合并显示。默认值取决于来源类型（见下表）。
+
+> **注意：** `version-type` 仅对使用 `version-regex`、`version-in-filename` 或 `version-in-url` 的来源有意义。对于 `winget`，来源版本是内置的，因此该字段可选（无需 `version-regex`）。
+
+| 值 | 说明 |
+|----|------|
+| `"text"` | 纯文本，不做比较和合并，每个来源独立显示一行 |
+| `"dotted"` | 点分数字版本（如 `1.2.3`、`0.1.3.4-beta1+git2`），按语义比较合并。**多数来源的默认值。** |
+| `"date"` | 仅日期（如 `2024-01-15` 或 `2024.01.15`），按时间比较合并 |
+| `"datetime"` | 日期时间（如 `2024-01-15 10:30:00`），按时间比较合并 |
+
+**各来源类型的默认值：**
+
+| 来源类型 | 默认 `version-type` | 说明 |
+|----------|-------------------|------|
+| `winget` | `dotted` | `version-regex` 可选。`version-type` 可独立设置。 |
+| `fixed-link`（有 `version-in-*`） | `dotted` | 用户可覆盖为任意类型。 |
+| `fixed-link`（无 `version-in-*`） | `datetime` | 回退到 `Last-Modified`/`Date` 头。用户**不能**设置 `version-type`——配置错误。 |
+| 其他（github-release、json 等） | `dotted` | `version-regex` 是该类来源的必填字段。`version-type` 可选（默认 `dotted`）。 |
+
+同一 channel 内多个来源若设置了相同的非 `"text"` 类型，`list` 命令会合并显示为最新版本。合并规则：
+- **`"dotted"`**：数字段逐位比较，短数组末尾补零。段数更多的版本优先（如 `5.3.0` > `5.3`）；段数相同时无前导零的更优（如 `3.10.303.10` > `3.010.0303.0010`）
+- **`"date"`** / **`"datetime"`**：按日期先后取最新
+- **`"text"`**：不合并，保留原始逐个来源显示
+
+```toml
+[softwares.sources.github-release]
+repo = "ip7z/7zip"
+version-regex = '(?P<version>.+)'
+version-type = "dotted"
+```
+
+`version-type` 遵循现有参数继承规则（channel 覆盖 software），也可在自定义来源模板中设置。
 
 ---
 
@@ -395,3 +441,5 @@ v(?P<version>[0-9.]+)
 # 从 "App Version 1.2.3.456" 中提取
 App Version (?P<version>[0-9.]+)
 ```
+
+> **重要：** `version` 捕获组应只匹配纯粹的版本号。任何 `v`/`V` 前缀或其他装饰必须放在命名组*之外*（如第二个示例所示）。程序的版本比较逻辑期望干净的版本字符串，不会自动去除前缀。```

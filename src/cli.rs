@@ -45,6 +45,10 @@ pub enum Command {
         /// filter softwares using names
         #[arg(long, group = "include")]
         include_name: Option<String>,
+
+        /// only show outdated softwares
+        #[arg(short = 'o', long)]
+        only_outdated: bool,
     },
 
     /// show a specified software info located by id
