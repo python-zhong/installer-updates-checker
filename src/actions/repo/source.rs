@@ -48,7 +48,13 @@ pub fn software_add(runtime: &Runtime, id: &str, source_type: &str) -> Result<()
     let mut doc = helpers::read_doc(runtime)?;
     let softwares = helpers::softwares_mut(&mut doc);
     let entry = helpers::find_software_mut(softwares, id)?;
-    source_add_to_table(helpers::sources_mut(entry), source_type);
+    let sources = helpers::sources_mut(entry);
+    if sources.contains_key(source_type) {
+        return Err(RuntimeError::RepoDirError(format!(
+            "source '{source_type}' already exists in software '{id}'"
+        )));
+    }
+    source_add_to_table(sources, source_type);
     helpers::write_doc(runtime, &doc)
 }
 
@@ -99,7 +105,13 @@ pub fn channel_add(
     let entry = helpers::find_software_mut(softwares, id)?;
     let channels = helpers::channels_mut(entry);
     let ch = helpers::find_channel_mut(channels, channel_name)?;
-    source_add_to_table(helpers::sources_mut(ch), source_type);
+    let sources = helpers::sources_mut(ch);
+    if sources.contains_key(source_type) {
+        return Err(RuntimeError::RepoDirError(format!(
+            "source '{source_type}' already exists in channel '{channel_name}' of software '{id}'"
+        )));
+    }
+    source_add_to_table(sources, source_type);
     helpers::write_doc(runtime, &doc)
 }
 

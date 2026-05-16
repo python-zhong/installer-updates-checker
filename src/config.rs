@@ -1,4 +1,5 @@
-use std::{collections::HashMap, env, path::PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::{env, path::PathBuf};
 
 use serde::Deserialize;
 
@@ -80,7 +81,7 @@ pub fn determine_data_dir(cli_data_dir: Option<&str>) -> PathBuf {
 pub fn parse_config(content: &str) -> Result<Repository, RuntimeError> {
     let raw: RawConfig = toml::from_str(content)?;
     Ok(Repository {
-        softwares: parse_softwares(raw.softwares),
+        softwares: parse_softwares(raw.softwares)?,
         costom_sources: parse_costom_sources(raw.sources)?,
         default_config: parse_raw_sources(raw.config)?,
     })
@@ -141,12 +142,22 @@ fn parse_raw_sources(raw: HashMap<String, TOMLTable>) -> Result<SourceConfig, Ru
     Ok(config)
 }
 
-fn parse_softwares(mut raw: Vec<RawSoftware>) -> Vec<Software> {
-    raw.drain(..)
-        .map(|software| Software {
-            id: software.id,
-            name: software.name,
-            channels: software
+fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError> {
+    let mut softwares = Vec::with_capacity(raw.len());
+    for sw in raw {
+        let mut seen: HashSet<&str> = HashSet::new();
+        for ch in &sw.channels {
+            if !seen.insert(ch.name.as_str()) {
+                return Err(RuntimeError::RepoDirError(format!(
+                    "duplicate channel '{}' in software '{}'",
+                    ch.name, sw.id
+                )));
+            }
+        }
+        softwares.push(Software {
+            id: sw.id,
+            name: sw.name,
+            channels: sw
                 .channels
                 .into_iter()
                 .map(|i| Channel {
@@ -158,11 +169,12 @@ fn parse_softwares(mut raw: Vec<RawSoftware>) -> Vec<Software> {
                         .collect(),
                 })
                 .collect(),
-            source_configs: software
+            source_configs: sw
                 .sources
                 .into_iter()
                 .map(|(kind_str, params)| (kind_str.parse().unwrap(), params))
                 .collect(),
-        })
-        .collect()
+        });
+    }
+    Ok(softwares)
 }

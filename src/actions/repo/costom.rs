@@ -91,6 +91,12 @@ pub fn args_add(
         .as_array_of_tables_mut()
         .unwrap();
 
+    if args.iter().any(|t| t["name"].as_str() == Some(arg_name)) {
+        return Err(RuntimeError::RepoDirError(format!(
+            "arg '{arg_name}' already exists in custom source '{name}'"
+        )));
+    }
+
     let mut a = Table::new();
     a["name"] = value(arg_name);
     a["required"] = value(required);

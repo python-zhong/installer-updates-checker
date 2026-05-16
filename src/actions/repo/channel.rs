@@ -39,6 +39,15 @@ pub fn modify(
     let softwares = helpers::softwares_mut(&mut doc);
     let entry = helpers::find_software_mut(softwares, id)?;
     let channels = helpers::channels_mut(entry);
+    if channels
+        .iter()
+        .any(|t| t["name"].as_str() == Some(new_name))
+    {
+        return Err(RuntimeError::RepoDirError(format!(
+            "channel '{new_name}' already exists in software '{id}'"
+        )));
+    }
+
     let ch = helpers::find_channel_mut(channels, channel_name)?;
     ch["name"] = value(new_name);
     helpers::write_doc(runtime, &doc)
