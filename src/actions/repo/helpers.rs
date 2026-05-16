@@ -35,20 +35,18 @@ pub fn find_software_mut<'a>(
 }
 
 pub fn find_source_mut<'a>(
-    array: &'a mut ArrayOfTables,
+    table: &'a mut Table,
     source_type: &str,
 ) -> Result<&'a mut Table, RuntimeError> {
-    let pos = array
-        .iter()
-        .position(|t| t["source"].as_str() == Some(source_type))
-        .ok_or_else(|| RuntimeError::RepoDirError(format!("source '{source_type}' not found")))?;
-    Ok(array.get_mut(pos).unwrap())
+    table[source_type]
+        .as_table_mut()
+        .ok_or_else(|| RuntimeError::RepoDirError(format!("source '{source_type}' not found")))
 }
 
-pub fn sources_mut(entry: &mut Table) -> &mut ArrayOfTables {
+pub fn sources_mut(entry: &mut Table) -> &mut Table {
     entry["sources"]
-        .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
-        .as_array_of_tables_mut()
+        .or_insert(Item::Table(Table::new()))
+        .as_table_mut()
         .unwrap()
 }
 
@@ -88,10 +86,10 @@ pub fn find_costom_mut<'a>(
     Ok(array.get_mut(pos).unwrap())
 }
 
-pub fn config_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
+pub fn config_mut(doc: &mut DocumentMut) -> &mut Table {
     doc["config"]
-        .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
-        .as_array_of_tables_mut()
+        .or_insert(Item::Table(Table::new()))
+        .as_table_mut()
         .unwrap()
 }
 

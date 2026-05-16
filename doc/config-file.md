@@ -5,7 +5,7 @@ The configuration file is named `repo.toml` in the instance directory, which def
 ## Top-level Structure
 
 ```toml
-[[config]]       # Repo-level default parameters for source types (optional)
+[config]         # Repo-level default parameters for source types (optional)
 [[sources]]      # Custom source definitions (optional)
 [[softwares]]    # Software definitions (at least one required)
 ```
@@ -18,10 +18,8 @@ id = "7zip.7zip"            # Unique identifier
 name = "7-Zip"              # Display name
 
 # Software-level source configuration (inherited and overridable by channels)
-[[softwares.sources]]
-source = "github-release"   # Source type
-[softwares.sources.params]
-repo = "ip7z/7zip"          # Source parameters
+[softwares.sources.github-release]
+repo = "ip7z/7zip"          # Source parameters (source type is the table key)
 
 # Channel list
 [[softwares.channels]]
@@ -30,18 +28,16 @@ name = "stable"             # Channel name
 
 The final source configuration is merged from the **software level** and **channel level**. Channel-level parameters override software-level ones with the same key. When using custom sources (`[[sources]]`), `resolve_sources` recursively resolves and merges them.
 
-> **Tip:** When channel-level sources are identical to software-level ones, you can omit the `[[softwares.channels.sources]]` section entirely — the channel inherits the software-level sources automatically. Only add `[[softwares.channels.sources]]` when you need to override or add source types for a specific channel.
+> **Tip:** When channel-level sources are identical to software-level ones, you can omit the `[softwares.channels.sources]` section entirely — the channel inherits the software-level sources automatically. Only add `[softwares.channels.sources]` when you need to override or add source types for a specific channel.
 
 ---
 
-## Repo-level Defaults `[[config]]`
+## Repo-level Defaults `[config]`
 
 Sets default parameters for built-in source types that apply to all softwares. These have lower priority than per-software or per-channel source settings, and higher priority than the source's built-in defaults. Custom sources (`[[sources]]`) are not supported here.
 
 ```toml
-[[config]]
-source = "github-release"
-[config.params]
+[config.github-release]
 include-prerelease = true
 api-key = "github_pat_..."
 ```
@@ -51,7 +47,7 @@ The parameter priority order (highest to lowest) is:
 1. **Channel-level** — source params in a channel override everything else
 2. **Software-level** — source params in a software definition
 3. **Custom-source-level** — params defined in a `[[sources]]` template
-4. **Repo-level** — `[[config]]` defaults
+4. **Repo-level** — `[config]` defaults
 5. **Built-in default** — the hardcoded default in each source type
 
 ---
@@ -74,10 +70,7 @@ Fetches version info from the latest GitHub Release.
 | `include-prerelease` | No | `false` | When `true`, also match pre-releases in the fallback; see notes below |
 
 ```toml
-[[softwares.sources]]
-source = "github-release"
-
-[softwares.sources.params]
+[softwares.sources.github-release]
 repo = "ip7z/7zip"
 type = "tag"
 version-regex = '(?P<version>.+)'
@@ -100,10 +93,7 @@ Retrieves the latest commit SHA from a GitHub repository (useful for tracking de
 | `api-key` | No | — | GitHub API token; falls back to `GH_TOKEN` env var |
 
 ```toml
-[[softwares.sources]]
-source = "github-repo"
-
-[softwares.sources.params]
+[softwares.sources.github-repo]
 repo = "astral-sh/uv"
 branch = "main"
 ```
@@ -120,10 +110,7 @@ Fetches git tags from a GitHub repository and extracts the version from the tag 
 | `api-key` | No | — | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var |
 
 ```toml
-[[softwares.sources]]
-source = "github-tag"
-
-[softwares.sources.params]
+[softwares.sources.github-tag]
 repo = "my-org/my-repo"
 version-regex = 'v(?P<version>[0-9.]+)'
 ```
@@ -144,15 +131,12 @@ Scrapes the text content of an element matched by a CSS selector from a web page
 | `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent (needed for some hosts like SourceForge) |
 
 ```toml
-[[softwares.sources]]
-source = "webpage-tag"
-
-[softwares.sources.params]
+[softwares.sources.webpage-tag]
 url = "https://example.com/download"
 selector = ".version-tag"
 version-regex = 'v(?P<version>[0-9.]+)'
 
-[softwares.sources.params.headers]
+[softwares.sources.webpage-tag.headers]
 Referer = "https://example.com"
 ```
 
@@ -168,10 +152,7 @@ Fetches the full text content of a web page and searches for a version pattern u
 | `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
 
 ```toml
-[[softwares.sources]]
-source = "webpage-text"
-
-[softwares.sources.params]
+[softwares.sources.webpage-text]
 url = "https://example.com/version.txt"
 version-regex = '(?P<version>.+)'
 ```
@@ -195,19 +176,13 @@ Sends a HEAD request to a fixed URL and determines the version by one of the fol
 | `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
 
 ```toml
-[[softwares.sources]]
-source = "fixed-link"
-
-[softwares.sources.params]
+[softwares.sources.fixed-link]
 url = "https://example.com/app-v1.2.3.zip"
 version-in-filename = 'v(?P<version>[0-9.]+)'
 ```
 
 ```toml
-[[softwares.sources]]
-source = "fixed-link"
-
-[softwares.sources.params]
+[softwares.sources.fixed-link]
 url = "https://dl.example.com/apps/1.2.3/download"
 version-in-url = '/(?P<version>[0-9.]+)/'
 ```
@@ -226,16 +201,13 @@ Executes an external command and extracts the version from its stdout.
 | `cwd` | No | `scripts/` | Working directory |
 
 ```toml
-[[softwares.sources]]
-source = "external-command"
-
-[softwares.sources.params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "check_version.py"
 arg2 = "--flag"
 version-regex = '(?P<version>[0-9.]+)'
 
-[softwares.sources.params.env]
+[softwares.sources.external-command.env]
 PATH = "/usr/local/bin"
 ```
 
@@ -254,10 +226,7 @@ Fetches JSON from a URL and extracts a value using a dot-separated path. This is
 | `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
 
 ```toml
-[[softwares.sources]]
-source = "json"
-
-[softwares.sources.params]
+[softwares.sources.json]
 url = "https://api.github.com/repos/owner/repo/releases/latest"
 json-path = "tag_name"
 version-regex = 'v(?P<version>[0-9.]+)'
@@ -266,17 +235,14 @@ version-regex = 'v(?P<version>[0-9.]+)'
 For API endpoints that require authentication or POST:
 
 ```toml
-[[softwares.sources]]
-source = "json"
-
-[softwares.sources.params]
+[softwares.sources.json]
 url = "https://api.example.com/endpoint"
 json-path = "result.version"
 method = "POST"
 data = '{"query":"status"}'
 version-regex = '(?P<version>.+)'
 
-[softwares.sources.params.headers]
+[softwares.sources.json.headers]
 Authorization = "Bearer YOUR_TOKEN"
 ```
 
@@ -301,10 +267,7 @@ will return the Windows release as the default. Use `platform` to override
 (`"mac"` or `"linux"`) to get the corresponding platform's release.
 
 ```toml
-[[softwares.sources]]
-source = "sourceforge-release"
-
-[softwares.sources.params]
+[softwares.sources.sourceforge-release]
 project = "winscp"
 version-regex = '(?P<version>[0-9.]+)'
 ```
@@ -319,10 +282,7 @@ Queries the Windows Package Manager (WinGet) Source V2 cache for package version
 | `source-url` | No | `https://cdn.winget.microsoft.com/cache` | Custom WinGet cache source URL |
 
 ```toml
-[[softwares.sources]]
-source = "winget"
-
-[softwares.sources.params]
+[softwares.sources.winget]
 winget-id = "7zip.7zip"
 ```
 
@@ -334,10 +294,10 @@ The WinGet cache is automatically refreshed during the `check` command's pre-sca
 
 ### Custom Request Headers `headers`
 
-`webpage-tag`, `webpage-text` and `fixed-link` support custom HTTP request headers via the `headers` parameter. Specify it as an inline table or sub-table in TOML:
+`webpage-tag`, `webpage-text` and `fixed-link` support custom HTTP request headers via the `headers` parameter. Specify it as a sub-table in TOML:
 
 ```toml
-[softwares.sources.params.headers]
+[softwares.sources.webpage-tag.headers]
 User-Agent = "MyCustomAgent/1.0"
 Referer = "https://example.com"
 Cookie = "session=abc123"
@@ -348,7 +308,7 @@ Cookie = "session=abc123"
 `webpage-tag`, `webpage-text` and `fixed-link` send a Chrome 120 browser User-Agent by default. Some hosts (e.g. SourceForge) respond with a Cloudflare challenge page when they see a browser UA, instead of the expected content. Set `no-browser-ua = true` to use reqwest's default User-Agent instead, which bypasses the check:
 
 ```toml
-[softwares.sources.params]
+[softwares.sources.webpage-tag]
 no-browser-ua = true
 ```
 
@@ -404,13 +364,10 @@ The `base` of a custom source can be another custom source, enabling multi-level
 
 ### Using Custom Sources
 
-Reference a custom source by its `name` as the `source` value in your software configuration:
+Reference a custom source by its `name` as the source table key in your software configuration:
 
 ```toml
-[[softwares.sources]]
-source = "my-app-github"
-
-[softwares.sources.params]
+[softwares.sources.my-app-github]
 project = "my-app"
 ```
 

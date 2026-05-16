@@ -90,7 +90,12 @@ instckr refresh
 
 ### `repo source-config` — 仓库级默认配置
 
-管理 `[[config]]` 部分，定义应用到所有同类型源的默认参数。
+管理 `[config]` 部分，定义应用到所有同类型源的默认参数。每个源类型成为 `[config]` 下的子表键：
+
+```toml
+[config.json]
+method = "POST"
+```
 
 ```bash
 # 添加某个源类型的默认配置
@@ -124,7 +129,12 @@ instckr repo software remove other.id -y    # 跳过确认
 
 #### `repo software source-config` — 软件源配置
 
-管理特定软件的 `[[softwares.sources]]` 数组。
+管理特定软件的 `[softwares.sources]` 子表。每个源类型是表中的一个键：
+
+```toml
+[softwares.sources.json]
+url = "https://example.com/api.json"
+```
 
 ```bash
 # 为软件添加源
@@ -158,7 +168,7 @@ instckr repo software channel remove some.id preview -y
 
 ##### `repo software channel source` — 频道源配置
 
-管理 `[[softwares.channels.sources]]`。操作与 software source-config 相同，但作用域限定到特定频道。
+管理频道内的 `[softwares.channels.sources]` 子表。操作与 software source-config 相同，但作用域限定到特定频道。
 
 ```bash
 instckr repo software channel source add some.id stable json
@@ -227,6 +237,7 @@ instckr repo costom-source params remove my-rel no-browser-ua \
 1. 所有 `repo` 命令解析 `repo.toml`，修改内存中的文档后写回文件
 2. 未被操作触及的条目保留原有注释和格式（通过 `toml_edit`）
 3. 破坏性操作中 `-y` / `--yes` 标志可跳过确认提示
+4. 源类型存储为子表键（`[config.json]`、`[softwares.sources.json]`），而非数组条目——这从结构上杜绝了同一层级的重复源类型
 
 ## 工作原理
 

@@ -11,9 +11,7 @@ const TEMPLATE: &str = r#"# See doc/config-file.md and doc/commands.md for the f
 # id = "example.app"
 # name = "Example App"
 #
-# [[softwares.sources]]
-# source = "github-release"
-# [softwares.sources.params]
+# [softwares.sources.github-release]
 # repo = "owner/repo"
 # type = "tag"
 # version-regex = 'v(?P<version>[0-9.]+)'

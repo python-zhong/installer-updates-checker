@@ -5,7 +5,7 @@
 ## 顶层结构
 
 ```toml
-[[config]]       # 仓库级默认参数（可选）
+[config]         # 仓库级默认参数（可选）
 [[sources]]      # 自定义来源定义（可选）
 [[softwares]]    # 软件定义（至少一个）
 ```
@@ -18,10 +18,8 @@ id = "7zip.7zip"            # 唯一标识符
 name = "7-Zip"              # 显示名称
 
 # 软件级别的来源配置（会被 channel 继承和覆盖）
-[[softwares.sources]]
-source = "github-release"   # 来源类型
-[softwares.sources.params]
-repo = "ip7z/7zip"          # 来源参数
+[softwares.sources.github-release]
+repo = "ip7z/7zip"          # 来源参数（来源类型作为表键）
 
 # 频道列表
 [[softwares.channels]]
@@ -30,18 +28,16 @@ name = "stable"             # 频道名
 
 来源的最终配置由 **software 级别** 和 **channel 级别** 合并而成。channel 级别的参数会覆盖 software 级别的同名参数。若使用了自定义来源（`[sources]`），`resolve_sources` 会递归解析并合并。
 
-> **提示：** 当 channel 级别的来源与 software 级别完全相同时，可以省略 `[[softwares.channels.sources]]` 部分——channel 会自动继承 software 级别的来源。仅当需要为特定 channel 覆盖或新增来源类型时，才需添加 `[[softwares.channels.sources]]`。
+> **提示：** 当 channel 级别的来源与 software 级别完全相同时，可以省略 `[softwares.channels.sources]` 部分——channel 会自动继承 software 级别的来源。仅当需要为特定 channel 覆盖或新增来源类型时，才需添加 `[softwares.channels.sources]`。
 
 ---
 
-## 仓库级默认参数 `[[config]]`
+## 仓库级默认参数 `[config]`
 
 为所有软件的内置来源类型设置默认参数。优先级低于软件级别和 channel 级别的参数，高于各来源类型内置的默认值。不支持自定义来源（`[[sources]]`）。
 
 ```toml
-[[config]]
-source = "github-release"
-[config.params]
+[config.github-release]
 include-prerelease = true
 api-key = "github_pat_..."
 ```
@@ -51,7 +47,7 @@ api-key = "github_pat_..."
 1. **Channel 级别** — channel 中的来源参数优先级最高
 2. **Software 级别** — 软件定义中的来源参数
 3. **自定义来源级别** — `[[sources]]` 模板中定义的参数
-4. **仓库级别** — `[[config]]` 默认参数
+4. **仓库级别** — `[config]` 默认参数
 5. **内置默认值** — 各来源类型硬编码的默认值
 
 ---
@@ -74,10 +70,7 @@ api-key = "github_pat_..."
 | `include-prerelease` | 否 | `false` | 为 `true` 时，回退模式也会匹配预发布版；详见下方说明 |
 
 ```toml
-[[softwares.sources]]
-source = "github-release"
-
-[softwares.sources.params]
+[softwares.sources.github-release]
 repo = "ip7z/7zip"
 type = "tag"
 version-regex = '(?P<version>.+)'
@@ -100,10 +93,7 @@ version-regex = '(?P<version>.+)'
 | `api-key` | 否 | — | GitHub API 密钥；未设置时回退到 `GH_TOKEN` 环境变量 |
 
 ```toml
-[[softwares.sources]]
-source = "github-repo"
-
-[softwares.sources.params]
+[softwares.sources.github-repo]
 repo = "astral-sh/uv"
 branch = "main"
 ```
@@ -120,10 +110,7 @@ branch = "main"
 | `api-key` | 否 | — | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量 |
 
 ```toml
-[[softwares.sources]]
-source = "github-tag"
-
-[softwares.sources.params]
+[softwares.sources.github-tag]
 repo = "my-org/my-repo"
 version-regex = 'v(?P<version>[0-9.]+)'
 ```
@@ -144,15 +131,12 @@ version-regex = 'v(?P<version>[0-9.]+)'
 | `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent（某些源如 SourceForge 需要） |
 
 ```toml
-[[softwares.sources]]
-source = "webpage-tag"
-
-[softwares.sources.params]
+[softwares.sources.webpage-tag]
 url = "https://example.com/download"
 selector = ".version-tag"
 version-regex = 'v(?P<version>[0-9.]+)'
 
-[softwares.sources.params.headers]
+[softwares.sources.webpage-tag.headers]
 Referer = "https://example.com"
 ```
 
@@ -168,10 +152,7 @@ Referer = "https://example.com"
 | `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
 
 ```toml
-[[softwares.sources]]
-source = "webpage-text"
-
-[softwares.sources.params]
+[softwares.sources.webpage-text]
 url = "https://example.com/version.txt"
 version-regex = '(?P<version>.+)'
 ```
@@ -195,19 +176,13 @@ version-regex = '(?P<version>.+)'
 | `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
 
 ```toml
-[[softwares.sources]]
-source = "fixed-link"
-
-[softwares.sources.params]
+[softwares.sources.fixed-link]
 url = "https://example.com/app-v1.2.3.zip"
 version-in-filename = 'v(?P<version>[0-9.]+)'
 ```
 
 ```toml
-[[softwares.sources]]
-source = "fixed-link"
-
-[softwares.sources.params]
+[softwares.sources.fixed-link]
 url = "https://dl.example.com/apps/1.2.3/download"
 version-in-url = '/(?P<version>[0-9.]+)/'
 ```
@@ -226,16 +201,13 @@ version-in-url = '/(?P<version>[0-9.]+)/'
 | `cwd` | 否 | `scripts/` | 工作目录 |
 
 ```toml
-[[softwares.sources]]
-source = "external-command"
-
-[softwares.sources.params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "check_version.py"
 arg2 = "--flag"
 version-regex = '(?P<version>[0-9.]+)'
 
-[softwares.sources.params.env]
+[softwares.sources.external-command.env]
 PATH = "/usr/local/bin"
 ```
 
@@ -254,10 +226,7 @@ PATH = "/usr/local/bin"
 | `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
 
 ```toml
-[[softwares.sources]]
-source = "json"
-
-[softwares.sources.params]
+[softwares.sources.json]
 url = "https://api.github.com/repos/owner/repo/releases/latest"
 json-path = "tag_name"
 version-regex = 'v(?P<version>[0-9.]+)'
@@ -266,17 +235,14 @@ version-regex = 'v(?P<version>[0-9.]+)'
 需要认证或 POST 的 API 端点：
 
 ```toml
-[[softwares.sources]]
-source = "json"
-
-[softwares.sources.params]
+[softwares.sources.json]
 url = "https://api.example.com/endpoint"
 json-path = "result.version"
 method = "POST"
 data = '{"query":"status"}'
 version-regex = '(?P<version>.+)'
 
-[softwares.sources.params.headers]
+[softwares.sources.json.headers]
 Authorization = "Bearer YOUR_TOKEN"
 ```
 
@@ -300,10 +266,7 @@ API 返回的 `filename` 字段（如 `/WinSCP/6.5.6/WinSCP-6.5.6-Setup.exe`）
 来获取对应平台的发布文件。
 
 ```toml
-[[softwares.sources]]
-source = "sourceforge-release"
-
-[softwares.sources.params]
+[softwares.sources.sourceforge-release]
 project = "winscp"
 version-regex = '(?P<version>[0-9.]+)'
 ```
@@ -318,10 +281,7 @@ version-regex = '(?P<version>[0-9.]+)'
 | `source-url` | 否 | `https://cdn.winget.microsoft.com/cache` | 自定义 WinGet 缓存源 URL |
 
 ```toml
-[[softwares.sources]]
-source = "winget"
-
-[softwares.sources.params]
+[softwares.sources.winget]
 winget-id = "7zip.7zip"
 ```
 
@@ -333,10 +293,10 @@ WinGet 缓存在 `check` 命令的预扫描阶段自动刷新（每个唯一 `so
 
 ### 自定义请求头 `headers`
 
-`webpage-tag`、`webpage-text` 和 `fixed-link` 支持通过 `headers` 参数设置自定义 HTTP 请求头。在 TOML 中以内联表或子表形式指定：
+`webpage-tag`、`webpage-text` 和 `fixed-link` 支持通过 `headers` 参数设置自定义 HTTP 请求头。在 TOML 中以子表形式指定：
 
 ```toml
-[softwares.sources.params.headers]
+[softwares.sources.webpage-tag.headers]
 User-Agent = "MyCustomAgent/1.0"
 Referer = "https://example.com"
 Cookie = "session=abc123"
@@ -347,7 +307,7 @@ Cookie = "session=abc123"
 `webpage-tag`、`webpage-text` 和 `fixed-link` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-browser-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
 
 ```toml
-[softwares.sources.params]
+[softwares.sources.webpage-tag]
 no-browser-ua = true
 ```
 
@@ -403,13 +363,10 @@ api-key = "{token}"
 
 ### 使用自定义来源
 
-在软件配置中直接以自定义来源的 `name` 作为 `source` 值：
+在软件配置中直接以自定义来源的 `name` 作为来源表键：
 
 ```toml
-[[softwares.sources]]
-source = "my-app-github"
-
-[softwares.sources.params]
+[softwares.sources.my-app-github]
 project = "my-app"
 ```
 

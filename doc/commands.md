@@ -90,7 +90,12 @@ Provides a CLI interface for modifying `repo.toml` without editing it by hand. C
 
 ### `repo source-config` — Repo-level Defaults
 
-Manages the `[[config]]` section which defines default parameters applied to all sources of a given type.
+Manages the `[config]` section which defines default parameters applied to all sources of a given type. Each source type becomes a sub-table key under `[config]`:
+
+```toml
+[config.json]
+method = "POST"
+```
 
 ```bash
 # Add a default config for the json source type
@@ -124,7 +129,12 @@ instckr repo software remove other.id -y    # skip confirmation
 
 #### `repo software source-config` — Software Sources
 
-Manage the `[[softwares.sources]]` array for a specific software.
+Manage the `[softwares.sources]` sub-table for a specific software. Each source type is a key in the table:
+
+```toml
+[softwares.sources.json]
+url = "https://example.com/api.json"
+```
 
 ```bash
 # Add a source to a software
@@ -158,7 +168,7 @@ instckr repo software channel remove some.id preview -y
 
 ##### `repo software channel source` — Channel Sources
 
-Manage `[[softwares.channels.sources]]`. Same operations as software source-config, but scoped to a specific channel.
+Manage the `[softwares.channels.sources]` sub-table within a channel. Same operations as software source-config, but scoped to a specific channel.
 
 ```bash
 instckr repo software channel source add some.id stable json
@@ -227,6 +237,7 @@ instckr repo costom-source params remove my-rel no-browser-ua \
 1. All `repo` commands parse `repo.toml`, modify the in-memory document, and write it back
 2. Entries not touched by the operation keep their original comments and formatting (via `toml_edit`)
 3. The `-y` / `--yes` flag skips the confirmation prompt on destructive operations
+4. Source types are stored as sub-table keys (`[config.json]`, `[softwares.sources.json]`) rather than array entries — this prevents duplicate source types at the same level by construction
 
 ## How It Works
 

@@ -1,44 +1,40 @@
-use toml_edit::{Table, value};
+use toml_edit::{Item, Table};
 
 use crate::common::RuntimeError;
 use crate::runtime::Runtime;
 
 use super::helpers;
 
-fn source_add_to_array(array: &mut toml_edit::ArrayOfTables, source_type: &str) {
-    let mut entry = Table::new();
-    entry["source"] = value(source_type);
-    array.push(entry);
+fn source_add_to_table(table: &mut toml_edit::Table, source_type: &str) {
+    table[source_type] = Item::Table(Table::new());
 }
 
-fn source_set_in_array(
-    array: &mut toml_edit::ArrayOfTables,
+fn source_set_in_table(
+    table: &mut toml_edit::Table,
     source_type: &str,
     kv: &str,
 ) -> Result<(), RuntimeError> {
     let (key, val) = helpers::parse_kv(kv)?;
-    let entry = helpers::find_source_mut(array, source_type)?;
-    entry["params"][&key] = toml_edit::Item::Value(val);
+    let entry = helpers::find_source_mut(table, source_type)?;
+    entry[&key] = Item::Value(val);
     Ok(())
 }
 
-fn source_unset_in_array(
-    array: &mut toml_edit::ArrayOfTables,
+fn source_unset_in_table(
+    table: &mut toml_edit::Table,
     source_type: &str,
     key: &str,
 ) -> Result<(), RuntimeError> {
-    let entry = helpers::find_source_mut(array, source_type)?;
-    if let Some(params) = entry["params"].as_table_mut() {
-        params.remove(key);
-    }
+    let entry = helpers::find_source_mut(table, source_type)?;
+    entry.remove(key);
     Ok(())
 }
 
-fn source_remove_from_array(
-    array: &mut toml_edit::ArrayOfTables,
+fn source_remove_from_table(
+    table: &mut toml_edit::Table,
     source_type: &str,
 ) -> Result<(), RuntimeError> {
-    if !helpers::remove_from_array(array, |t| t["source"].as_str() == Some(source_type)) {
+    if table.remove(source_type).is_none() {
         return Err(RuntimeError::RepoDirError(format!(
             "source '{source_type}' not found"
         )));
@@ -52,7 +48,7 @@ pub fn software_add(runtime: &Runtime, id: &str, source_type: &str) -> Result<()
     let mut doc = helpers::read_doc(runtime)?;
     let softwares = helpers::softwares_mut(&mut doc);
     let entry = helpers::find_software_mut(softwares, id)?;
-    source_add_to_array(helpers::sources_mut(entry), source_type);
+    source_add_to_table(helpers::sources_mut(entry), source_type);
     helpers::write_doc(runtime, &doc)
 }
 
@@ -65,7 +61,7 @@ pub fn software_set(
     let mut doc = helpers::read_doc(runtime)?;
     let softwares = helpers::softwares_mut(&mut doc);
     let entry = helpers::find_software_mut(softwares, id)?;
-    source_set_in_array(helpers::sources_mut(entry), source_type, kv)
+    source_set_in_table(helpers::sources_mut(entry), source_type, kv)
         .and_then(|()| helpers::write_doc(runtime, &doc))
 }
 
@@ -78,7 +74,7 @@ pub fn software_unset(
     let mut doc = helpers::read_doc(runtime)?;
     let softwares = helpers::softwares_mut(&mut doc);
     let entry = helpers::find_software_mut(softwares, id)?;
-    source_unset_in_array(helpers::sources_mut(entry), source_type, key)?;
+    source_unset_in_table(helpers::sources_mut(entry), source_type, key)?;
     helpers::write_doc(runtime, &doc)
 }
 
@@ -86,7 +82,7 @@ pub fn software_remove(runtime: &Runtime, id: &str, source_type: &str) -> Result
     let mut doc = helpers::read_doc(runtime)?;
     let softwares = helpers::softwares_mut(&mut doc);
     let entry = helpers::find_software_mut(softwares, id)?;
-    source_remove_from_array(helpers::sources_mut(entry), source_type)?;
+    source_remove_from_table(helpers::sources_mut(entry), source_type)?;
     helpers::write_doc(runtime, &doc)
 }
 
@@ -103,7 +99,7 @@ pub fn channel_add(
     let entry = helpers::find_software_mut(softwares, id)?;
     let channels = helpers::channels_mut(entry);
     let ch = helpers::find_channel_mut(channels, channel_name)?;
-    source_add_to_array(helpers::sources_mut(ch), source_type);
+    source_add_to_table(helpers::sources_mut(ch), source_type);
     helpers::write_doc(runtime, &doc)
 }
 
@@ -118,7 +114,7 @@ pub fn channel_set(
     let softwares = helpers::softwares_mut(&mut doc);
     let entry = helpers::find_software_mut(softwares, id)?;
     let ch = helpers::find_channel_mut(helpers::channels_mut(entry), channel_name)?;
-    source_set_in_array(helpers::sources_mut(ch), source_type, kv)?;
+    source_set_in_table(helpers::sources_mut(ch), source_type, kv)?;
     helpers::write_doc(runtime, &doc)
 }
 
@@ -133,7 +129,7 @@ pub fn channel_unset(
     let softwares = helpers::softwares_mut(&mut doc);
     let entry = helpers::find_software_mut(softwares, id)?;
     let ch = helpers::find_channel_mut(helpers::channels_mut(entry), channel_name)?;
-    source_unset_in_array(helpers::sources_mut(ch), source_type, key)?;
+    source_unset_in_table(helpers::sources_mut(ch), source_type, key)?;
     helpers::write_doc(runtime, &doc)
 }
 
@@ -147,6 +143,6 @@ pub fn channel_remove(
     let softwares = helpers::softwares_mut(&mut doc);
     let entry = helpers::find_software_mut(softwares, id)?;
     let ch = helpers::find_channel_mut(helpers::channels_mut(entry), channel_name)?;
-    source_remove_from_array(helpers::sources_mut(ch), source_type)?;
+    source_remove_from_table(helpers::sources_mut(ch), source_type)?;
     helpers::write_doc(runtime, &doc)
 }

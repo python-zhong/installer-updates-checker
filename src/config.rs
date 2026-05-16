@@ -11,7 +11,7 @@ struct RawConfig {
     #[serde(default)]
     softwares: Vec<RawSoftware>,
     #[serde(default)]
-    config: Vec<RawSource>,
+    config: HashMap<String, TOMLTable>,
 }
 
 #[derive(Deserialize)]
@@ -52,7 +52,7 @@ struct RawSoftware {
     name: String,
     id: String,
     #[serde(default)]
-    sources: Vec<RawSource>,
+    sources: HashMap<String, TOMLTable>,
     channels: Vec<RawChannel>,
 }
 
@@ -60,15 +60,7 @@ struct RawSoftware {
 struct RawChannel {
     name: String,
     #[serde(default)]
-    sources: Vec<RawSource>,
-}
-
-#[derive(Deserialize)]
-struct RawSource {
-    #[serde(rename = "source")]
-    name: String,
-    #[serde(default)]
-    params: TOMLTable,
+    sources: HashMap<String, TOMLTable>,
 }
 
 /// Determine the data directory from CLI arg, env var `INSTUPD_DATA_DIR`, or default to CWD.
@@ -134,42 +126,42 @@ fn parse_costom_sources(
     Ok(sources)
 }
 
-fn parse_raw_sources(mut raw: Vec<RawSource>) -> Result<SourceConfig, RuntimeError> {
+fn parse_raw_sources(raw: HashMap<String, TOMLTable>) -> Result<SourceConfig, RuntimeError> {
     let mut config = SourceConfig::new();
-    for i in raw.drain(..) {
-        let kind: SourceKind = i.name.parse().unwrap();
+    for (kind_str, params) in raw {
+        let kind: SourceKind = kind_str.parse().unwrap();
         if matches!(kind, SourceKind::Costom(_)) {
             return Err(RuntimeError::SourceError(
                 kind,
-                "custom sources are not supported in [[config]], only built-in source types (e.g. github-release, webpage-tag).".to_string(),
+                "custom sources are not supported in [config], only built-in source types (e.g. github-release, webpage-tag).".to_string(),
             ));
         }
-        config.entry(kind).or_default().extend(i.params);
+        config.entry(kind).or_default().extend(params);
     }
     Ok(config)
 }
 
 fn parse_softwares(mut raw: Vec<RawSoftware>) -> Vec<Software> {
     raw.drain(..)
-        .map(|mut software| Software {
+        .map(|software| Software {
             id: software.id,
             name: software.name,
             channels: software
                 .channels
-                .drain(..)
-                .map(|mut i| Channel {
+                .into_iter()
+                .map(|i| Channel {
                     name: i.name,
                     sources: i
                         .sources
-                        .drain(..)
-                        .map(|i| (i.name.parse().unwrap(), i.params))
+                        .into_iter()
+                        .map(|(kind_str, params)| (kind_str.parse().unwrap(), params))
                         .collect(),
                 })
                 .collect(),
             source_configs: software
                 .sources
-                .drain(..)
-                .map(|i| (i.name.parse().unwrap(), i.params))
+                .into_iter()
+                .map(|(kind_str, params)| (kind_str.parse().unwrap(), params))
                 .collect(),
         })
         .collect()
