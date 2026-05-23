@@ -1,0 +1,161 @@
+/// Browser User-Agent used by non-GitHub HTTP sources to avoid server rejection.
+pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+/// Fallback User-Agent used when no-browser-ua is set.
+pub const APP_UA: &str = "instckr/0.0.1";
+
+pub mod external_command;
+pub mod fixed_link;
+pub mod github;
+pub mod json;
+pub mod sourceforge;
+pub mod web_page;
+pub mod winget;
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use async_trait::async_trait;
+
+use crate::common::RuntimeError;
+use crate::params::{Param, ParamHint, ParamType};
+use crate::repo::{SourceConfig, SourceKind, TOMLTable};
+use crate::runtime::Runtime;
+
+/// Parse the optional `timeout` parameter from a source config table.
+/// Returns the timeout in seconds, defaulting to 30.
+pub fn parse_timeout(config: &TOMLTable) -> Result<u64, RuntimeError> {
+    match config.get("timeout") {
+        Some(toml::Value::Integer(n)) => {
+            if *n < 1 {
+                Err(RuntimeError::RepoDirError(
+                    "timeout must be >= 1 second".into(),
+                ))
+            } else {
+                Ok(*n as u64)
+            }
+        }
+        None => Ok(30),
+        Some(v) => Err(RuntimeError::RepoDirError(format!(
+            "timeout must be a positive integer, got {v}"
+        ))),
+    }
+}
+
+/// A version source that can be checked for the latest available version.
+#[async_trait]
+pub trait Source: Send + Sync {
+    /// Create a new source from a raw configuration table.
+    fn new(config: &TOMLTable) -> Result<Self, RuntimeError>
+    where
+        Self: Sized;
+    /// Check the source for the latest version and return it as a string.
+    async fn check(&self, runtime: &Runtime) -> Result<String, RuntimeError>;
+}
+
+/// Create a `Source` instance from a `SourceKind` and its resolved configuration.
+pub fn dispatch_source(
+    kind: &SourceKind,
+    config: &SourceConfig,
+) -> Result<Box<dyn Source>, RuntimeError> {
+    let default_params = TOMLTable::new();
+    let params = config.get(kind).unwrap_or(&default_params);
+    match kind {
+        SourceKind::GitHubRelease => Ok(Box::new(github::GitHubRelease::new(params)?)),
+        SourceKind::GitHubTag => Ok(Box::new(github::GitHubTag::new(params)?)),
+        SourceKind::GitHubRepoArchive => Ok(Box::new(github::GitHubRepoArchive::new(params)?)),
+        SourceKind::WebPageTag => Ok(Box::new(web_page::WebPageTag::new(params)?)),
+        SourceKind::WebPageText => Ok(Box::new(web_page::WebPageText::new(params)?)),
+        SourceKind::FixedLink => Ok(Box::new(fixed_link::FixedLink::new(params)?)),
+        SourceKind::ExternalCommand => {
+            Ok(Box::new(external_command::ExternalCommand::new(params)?))
+        }
+        SourceKind::Json => Ok(Box::new(json::Json::new(params)?)),
+        SourceKind::WinGet => Ok(Box::new(winget::WinGet::new(params)?)),
+        SourceKind::SourceForgeRelease => {
+            Ok(Box::new(sourceforge::SourceForgeRelease::new(params)?))
+        }
+        _ => Err(RuntimeError::SourceError(
+            kind.clone(),
+            format!("unsupported source type: {kind}"),
+        )),
+    }
+}
+
+/// Return parameter metadata for a built-in source kind by its string name.
+/// Returns `None` for custom/user-defined kinds.
+pub fn param_hints_for(kind: &str) -> Option<&'static [ParamHint]> {
+    match kind {
+        "github-release" => Some(github::GitHubReleaseParams::param_hints()),
+        "github-tag" => Some(github::GitHubTagParams::param_hints()),
+        "github-repo" => Some(github::GitHubRepoArchiveParams::param_hints()),
+        "winget" => Some(winget::WinGetParams::param_hints()),
+        "webpage-tag" => Some(web_page::WebPageTagParams::param_hints()),
+        "webpage-text" => Some(web_page::WebPageTextParams::param_hints()),
+        "fixed-link" => Some(fixed_link::FixedLinkParams::param_hints()),
+        "external-command" => Some(external_command::ExternalCommandParams::param_hints()),
+        "json" => Some(json::JsonParams::param_hints()),
+        "sourceforge-release" => Some(sourceforge::SourceForgeReleaseParams::param_hints()),
+        _ => None,
+    }
+}
+
+/// Convenience: get known param names for a source kind (all, required and optional).
+pub fn known_param_names_for(kind: &str) -> Option<Vec<&'static str>> {
+    param_hints_for(kind).map(|hints| hints.iter().map(|h| h.name).collect())
+}
+
+/// Convenience: get required param names for a source kind only.
+pub fn required_param_names_for(kind: &str) -> Option<Vec<&'static str>> {
+    param_hints_for(kind).map(|hints| {
+        hints
+            .iter()
+            .filter(|h| h.required)
+            .map(|h| h.name)
+            .collect()
+    })
+}
+
+pub static ALL_BUILTIN_KINDS: &[&str] = &[
+    "github-release",
+    "github-tag",
+    "github-repo",
+    "winget",
+    "webpage-tag",
+    "webpage-text",
+    "fixed-link",
+    "external-command",
+    "json",
+    "sourceforge-release",
+];
+
+static PARAM_TYPE_MAP: LazyLock<HashMap<&'static str, ParamType>> = LazyLock::new(|| {
+    let mut map = HashMap::new();
+    for kind in ALL_BUILTIN_KINDS {
+        if let Some(hints) = param_hints_for(kind) {
+            for hint in hints {
+                map.entry(hint.name).or_insert(hint.param_type);
+            }
+        }
+    }
+    map
+});
+
+/// Return all built-in source kinds with their parameter metadata.
+/// This is the single source of truth — adding a field to a `#[derive(Param)]`
+/// struct automatically updates the returned schemas everywhere (CLI + GUI).
+pub fn all_source_schemas() -> Vec<(&'static str, &'static [ParamHint])> {
+    ALL_BUILTIN_KINDS
+        .iter()
+        .filter_map(|kind| param_hints_for(kind).map(|hints| (*kind, hints)))
+        .collect()
+}
+
+/// Resolve a parameter name to its expected type across all built-in source kinds.
+/// Unknown params fall back to `ParamType::String`.
+pub fn param_type(param: &str) -> ParamType {
+    PARAM_TYPE_MAP
+        .get(param)
+        .copied()
+        .unwrap_or(ParamType::String)
+}

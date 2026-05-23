@@ -5,39 +5,10 @@
   "type": "object",
   "properties": {
     "config": {
-      "title": "[[config]]",
+      "title": "[config]",
       "description": "Repo-level default parameters for built-in source types. Applied to all softwares as baseline. Priority: channel-level > software-level > custom-source-level > repo-level > built-in-default.\n\nOnly built-in source types are allowed here. Custom sources ([[sources]]) are not supported.",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "source": {
-            "description": "Built-in source type name.",
-            "type": "string",
-            "enum": [
-              "github-release",
-              "github-tag",
-              "github-repo",
-              "webpage-tag",
-              "webpage-text",
-              "fixed-link",
-              "external-command",
-              "json",
-              "winget",
-              "sourceforge-release"
-            ]
-          },
-          "params": {
-            "description": "Default parameters. See specific source type documentation below.",
-            "type": "object",
-            "allOf": [
-              { "$ref": "#/$defs/params-any-builtin" }
-            ]
-          }
-        },
-        "required": ["source"],
-        "additionalProperties": false
-      }
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/params-any-builtin" }
     },
 
     "sources": {
@@ -132,8 +103,8 @@
           },
           "sources": {
             "description": "Software-level source configurations. Inherited by channels; can be overridden per channel.",
-            "type": "array",
-            "items": { "$ref": "#/$defs/source-ref" }
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/params-any-builtin" }
           },
           "channels": {
             "description": "Named channels for this software (e.g. stable, beta, nightly). Each channel tracks its own version.",
@@ -148,8 +119,8 @@
                 },
                 "sources": {
                   "description": "Channel-level source configurations. If omitted, the channel inherits software-level sources.",
-                  "type": "array",
-                  "items": { "$ref": "#/$defs/source-ref" }
+                  "type": "object",
+                  "additionalProperties": { "$ref": "#/$defs/params-any-builtin" }
                 }
               },
               "required": ["name"],
@@ -168,28 +139,6 @@
   ],
 
   "$defs": {
-    "source-ref": {
-      "title": "Source reference",
-      "description": "References a source type (built-in or custom) with its parameters.",
-      "type": "object",
-      "properties": {
-        "source": {
-          "description": "Source type name: a built-in type (github-release, winget, etc.) or a custom source name defined in [[sources]].",
-          "type": "string",
-          "examples": ["github-release", "my-custom-source"]
-        },
-        "params": {
-          "description": "Source-specific parameters. The expected keys depend on the source type. See the source-type documentation below for details.\n\nCommon param across multiple source types:\n- headers (object<string, string>): Custom HTTP request headers (for webpage-tag, webpage-text, fixed-link).",
-          "type": "object",
-          "allOf": [
-            { "$ref": "#/$defs/params-any-builtin" }
-          ]
-        }
-      },
-      "required": ["source"],
-      "additionalProperties": false
-    },
-
     "params-any-builtin": {
       "description": "Validates params against one of the known built-in source type schemas. Falls back to accepting any string-keyed object for custom sources.",
       "anyOf": [

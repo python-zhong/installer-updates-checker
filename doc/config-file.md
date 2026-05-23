@@ -68,6 +68,7 @@ Fetches version info from the latest GitHub Release.
 | `base-url` | No | `https://api.github.com` | GitHub API base URL (for self-hosted instances) |
 | `api-key` | No | — | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var |
 | `include-prerelease` | No | `false` | When `true`, also match pre-releases in the fallback; see notes below |
+| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
 
 ```toml
 [softwares.sources.github-release]
@@ -91,6 +92,7 @@ Retrieves the latest commit SHA from a GitHub repository (useful for tracking de
 | `sha-length` | No | `12` | Length of short SHA (range 6–40); e.g. `7` for a 7-char SHA |
 | `base-url` | No | `https://api.github.com` | GitHub API base URL |
 | `api-key` | No | — | GitHub API token; falls back to `GH_TOKEN` env var |
+| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
 
 ```toml
 [softwares.sources.github-repo]
@@ -108,6 +110,7 @@ Fetches git tags from a GitHub repository and extracts the version from the tag 
 | `version-regex` | Yes | — | Regex to extract version from the tag name |
 | `base-url` | No | `https://api.github.com` | GitHub API base URL (for self-hosted instances) |
 | `api-key` | No | — | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var |
+| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
 
 ```toml
 [softwares.sources.github-tag]
@@ -129,6 +132,7 @@ Scrapes the text content of an element matched by a CSS selector from a web page
 | `headers` | No | — | Custom HTTP request headers (see note below) |
 | `entire-tag` | No | `false` | If `true`, regex searches the entire element HTML (including attributes) instead of just inner text |
 | `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent (needed for some hosts like SourceForge) |
+| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -150,6 +154,7 @@ Fetches the full text content of a web page and searches for a version pattern u
 | `version-regex` | Yes | — | Regex to extract version from the entire page |
 | `headers` | No | — | Custom HTTP request headers (see note below) |
 | `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
+| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
 
 ```toml
 [softwares.sources.webpage-text]
@@ -174,6 +179,7 @@ Sends a HEAD request to a fixed URL and determines the version by one of the fol
 | `version-in-filename` | No | — | Regex to extract version from the filename; mutually exclusive with `version-in-url` |
 | `headers` | No | — | Custom HTTP request headers (see note below) |
 | `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
+| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
 
 ```toml
 [softwares.sources.fixed-link]
@@ -199,6 +205,7 @@ Executes an external command and extracts the version from its stdout.
 | `version-regex` | Yes | — | Regex to extract version from stdout |
 | `env` | No | — | Environment variables table |
 | `cwd` | No | `scripts/` | Working directory |
+| `timeout` | No | `30` | Timeout in seconds for command execution |
 
 ```toml
 [softwares.sources.external-command]
@@ -224,6 +231,7 @@ Fetches JSON from a URL and extracts a value using a dot-separated path. This is
 | `data` | No | — | Request body (implies POST when `method` is not explicitly set) |
 | `headers` | No | — | Custom HTTP request headers (see [common parameters](#custom-request-headers-headers)) |
 | `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
+| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
 
 ```toml
 [softwares.sources.json]
@@ -256,6 +264,7 @@ Fetches the latest release from a SourceForge project via the
 | `project` | Yes | — | SourceForge project name |
 | `version-regex` | Yes | — | Regex to extract version from the release filename |
 | `platform` | No | auto | Platform filter: `"windows"`, `"mac"`, or `"linux"` |
+| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
 
 The `filename` field from the API response (e.g.,
 `/WinSCP/6.5.6/WinSCP-6.5.6-Setup.exe`) is matched against `version-regex`.
@@ -281,6 +290,7 @@ Queries the Windows Package Manager (WinGet) Source V2 cache for package version
 | `winget-id` | Yes | — | WinGet package ID |
 | `version-regex` | No | — | Optional regex to extract a clean version from the raw WinGet version string (e.g. to strip a `v` prefix or pre-release suffix). When omitted, the raw version from the package cache is used as-is. |
 | `source-url` | No | `https://cdn.winget.microsoft.com/cache` | Custom WinGet cache source URL |
+| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
 
 ```toml
 [softwares.sources.winget]

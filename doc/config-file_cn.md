@@ -68,6 +68,7 @@ api-key = "github_pat_..."
 | `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub） |
 | `api-key` | 否 | — | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量 |
 | `include-prerelease` | 否 | `false` | 为 `true` 时，回退模式也会匹配预发布版；详见下方说明 |
+| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
 
 ```toml
 [softwares.sources.github-release]
@@ -91,6 +92,7 @@ version-regex = '(?P<version>.+)'
 | `sha-length` | 否 | `12` | 短 SHA 长度（范围 6–40）；例如 `7` 表示 7 位 SHA |
 | `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL |
 | `api-key` | 否 | — | GitHub API 密钥；未设置时回退到 `GH_TOKEN` 环境变量 |
+| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
 
 ```toml
 [softwares.sources.github-repo]
@@ -108,6 +110,7 @@ branch = "main"
 | `version-regex` | 是 | — | 从 tag 名提取版本的正则表达式 |
 | `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub） |
 | `api-key` | 否 | — | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量 |
+| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
 
 ```toml
 [softwares.sources.github-tag]
@@ -129,6 +132,7 @@ version-regex = 'v(?P<version>[0-9.]+)'
 | `headers` | 否 | — | 自定义 HTTP 请求头（见下方说明） |
 | `entire-tag` | 否 | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本 |
 | `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent（某些源如 SourceForge 需要） |
+| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -150,6 +154,7 @@ Referer = "https://example.com"
 | `version-regex` | 是 | — | 从页面全文匹配版本的正则 |
 | `headers` | 否 | — | 自定义 HTTP 请求头（见下方说明） |
 | `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
+| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
 
 ```toml
 [softwares.sources.webpage-text]
@@ -174,6 +179,7 @@ version-regex = '(?P<version>.+)'
 | `version-in-filename` | 否 | — | 从文件名提取版本的正则；与 `version-in-url` 互斥 |
 | `headers` | 否 | — | 自定义 HTTP 请求头（见下方说明） |
 | `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
+| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
 
 ```toml
 [softwares.sources.fixed-link]
@@ -199,6 +205,7 @@ version-in-url = '/(?P<version>[0-9.]+)/'
 | `version-regex` | 是 | — | 从 stdout 提取版本的正则 |
 | `env` | 否 | — | 设置环境变量表 |
 | `cwd` | 否 | `scripts/` | 工作目录 |
+| `timeout` | 否 | `30` | 命令执行超时时间（秒） |
 
 ```toml
 [softwares.sources.external-command]
@@ -224,6 +231,7 @@ PATH = "/usr/local/bin"
 | `data` | 否 | — | 请求体（未显式设置 `method` 时隐含 POST） |
 | `headers` | 否 | — | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)） |
 | `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
+| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
 
 ```toml
 [softwares.sources.json]
@@ -256,6 +264,7 @@ Authorization = "Bearer YOUR_TOKEN"
 | `project` | 是 | — | SourceForge 项目名 |
 | `version-regex` | 是 | — | 从发布文件名提取版本的正则表达式 |
 | `platform` | 否 | 自动 | 平台过滤：`"windows"`、`"mac"` 或 `"linux"` |
+| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
 
 API 返回的 `filename` 字段（如 `/WinSCP/6.5.6/WinSCP-6.5.6-Setup.exe`）
 会与 `version-regex` 匹配。如果指定了 `platform`，则使用对应平台的条目；
@@ -280,6 +289,7 @@ version-regex = '(?P<version>[0-9.]+)'
 | `winget-id` | 是 | — | WinGet 包 ID |
 | `version-regex` | 否 | — | 可选正则表达式，从原始 WinGet 版本串中提取干净版本（例如去除 `v` 前缀）。未设置时直接使用缓存中的原始版本。 |
 | `source-url` | 否 | `https://cdn.winget.microsoft.com/cache` | 自定义 WinGet 缓存源 URL |
+| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
 
 ```toml
 [softwares.sources.winget]

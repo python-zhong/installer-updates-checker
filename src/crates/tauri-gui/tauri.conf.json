@@ -1,0 +1,36 @@
+{
+  "productName": "Installer Updates Checker GUI",
+  "version": "0.0.1",
+  "identifier": "com.instckr.app",
+  "build": {
+    "frontendDist": "../../tauri-gui-frontend/dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Installer Updates Checker",
+        "width": 1280,
+        "height": 900,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "../../../icons/icon.ico",
+      "../../../icons/icon.icns",
+      "../../../icons/256x256.png",
+      "../../../icons/128x128.png",
+      "../../../icons/32x32.png"
+    ]
+  }
+}

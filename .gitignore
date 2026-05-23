@@ -1,1 +1,28 @@
+# Rust build output
 /target
+
+# Node.js dependencies
+/node_modules
+
+# Vite build output
+/src/tauri-gui-frontend/dist
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Logs
+*.log
+
+# Environment files (may contain secrets)
+.env
+.env.local
+.env.*.local
+
+# Editor / IDE
+.claude/
+.idea/
+
+# Python
+__pycache__/
+.ruff_cache/

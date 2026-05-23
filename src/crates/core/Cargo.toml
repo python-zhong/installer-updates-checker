@@ -1,0 +1,25 @@
+[package]
+name = "instckr-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Updates Checker for Installers - core crate"
+
+[dependencies]
+regex = "1.12.3"
+rusqlite = { version = "0.39.0", features = ["bundled"] }
+scraper = "0.27.0"
+strfmt = "0.2.5"
+url = "2.5"
+zip = "8.6.0"
+
+async-trait.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+instckr-derive = { path = "../macros" }

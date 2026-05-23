@@ -1,0 +1,382 @@
+use proc_macro::TokenStream;
+use quote::format_ident;
+use quote::quote;
+use syn::ext::IdentExt;
+use syn::spanned::Spanned;
+use syn::{Data, DeriveInput, Expr, Ident, LitStr, Token, parse_macro_input};
+
+// ── Attribute parsing ──────────────────────────────────────────────────────
+
+/// Parsed `#[param_source("kind")]` container attribute
+struct ParamSourceAttr {
+    kind: String,
+}
+
+impl syn::parse::Parse for ParamSourceAttr {
+    fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
+        Ok(ParamSourceAttr {
+            kind: input.parse::<LitStr>()?.value(),
+        })
+    }
+}
+
+/// Parsed field type: built-in `type = ParamType::*` or custom `parser = function_path`
+enum ParamFieldType {
+    Typed { param_type: Ident },
+    Parser { path: syn::Path },
+}
+
+/// One field annotation: `#[param(...)]`
+struct ParamFieldAttr {
+    toml_key: Option<String>,
+    field_type: Option<ParamFieldType>,
+    required: bool,
+    default: Option<Expr>,
+    custom: bool,
+    /// Emit a virtual ParamHint even for parser/custom fields.
+    hint_name: Option<String>,
+    hint_type: Option<Ident>,
+    hint_required: bool,
+}
+
+impl ParamFieldAttr {
+    fn default() -> Self {
+        Self {
+            toml_key: None,
+            field_type: None,
+            required: false,
+            default: None,
+            custom: false,
+            hint_name: None,
+            hint_type: None,
+            hint_required: false,
+        }
+    }
+}
+
+/// Parse a single `#[param(...)]` attribute tokens (inside the parens)
+fn parse_param_meta(tokens: proc_macro2::TokenStream) -> syn::Result<ParamFieldAttr> {
+    let parser = |input: &syn::parse::ParseBuffer| -> syn::Result<ParamFieldAttr> {
+        let mut result = ParamFieldAttr::default();
+        while !input.is_empty() {
+            let ident: Ident = input.call(syn::Ident::parse_any)?;
+            let ident_str = ident.to_string();
+
+            match ident_str.as_str() {
+                "toml" => {
+                    input.parse::<Token![=]>()?;
+                    result.toml_key = Some(input.parse::<LitStr>()?.value());
+                }
+                "type" => {
+                    input.parse::<Token![=]>()?;
+                    let path: syn::Path = input.parse()?;
+                    let last = path.segments.last().unwrap();
+                    result.field_type = Some(ParamFieldType::Typed {
+                        param_type: last.ident.clone(),
+                    });
+                }
+                "parser" => {
+                    input.parse::<Token![=]>()?;
+                    result.field_type = Some(ParamFieldType::Parser {
+                        path: input.parse()?,
+                    });
+                }
+                "default" => {
+                    input.parse::<Token![=]>()?;
+                    result.default = Some(input.parse()?);
+                }
+                "required" => {
+                    result.required = true;
+                }
+                "custom" => {
+                    result.custom = true;
+                }
+                "hint_name" => {
+                    input.parse::<Token![=]>()?;
+                    result.hint_name = Some(input.parse::<LitStr>()?.value());
+                }
+                "hint_type" => {
+                    input.parse::<Token![=]>()?;
+                    let path: syn::Path = input.parse()?;
+                    result.hint_type = Some(path.segments.last().unwrap().ident.clone());
+                }
+                "hint_required" => {
+                    result.hint_required = true;
+                }
+                _ => {
+                    return Err(syn::Error::new(
+                        ident.span(),
+                        format!("unknown param attribute: {ident_str}"),
+                    ));
+                }
+            }
+
+            // Skip comma separator
+            if !input.is_empty() {
+                let _ = input.parse::<Token![,]>();
+            }
+        }
+        Ok(result)
+    };
+
+    syn::parse::Parser::parse2(parser, tokens)
+}
+
+struct FieldInfo {
+    field_name: Ident,
+    attr: ParamFieldAttr,
+}
+
+fn collect_fields(data: &Data) -> syn::Result<Vec<FieldInfo>> {
+    let s = match data {
+        Data::Struct(s) => s,
+        _ => {
+            return Err(syn::Error::new(
+                proc_macro2::Span::call_site(),
+                "Param can only be derived on structs",
+            ));
+        }
+    };
+    let named = match &s.fields {
+        syn::Fields::Named(n) => &n.named,
+        _ => {
+            return Err(syn::Error::new(
+                s.fields.span(),
+                "Param requires named fields",
+            ));
+        }
+    };
+
+    let mut out = Vec::new();
+    for f in named.iter() {
+        let param_attrs: Vec<_> = f
+            .attrs
+            .iter()
+            .filter(|a| a.path().is_ident("param"))
+            .collect();
+
+        let attr = if param_attrs.is_empty() {
+            ParamFieldAttr {
+                custom: true,
+                ..ParamFieldAttr::default()
+            }
+        } else if param_attrs.len() == 1 {
+            parse_param_meta(param_attrs[0].meta.require_list()?.tokens.clone())?
+        } else {
+            return Err(syn::Error::new(
+                param_attrs[1].span(),
+                "duplicate #[param] attribute",
+            ));
+        };
+
+        // Basic validation: non-custom fields must have type or parser
+        if !attr.custom && attr.field_type.is_none() {
+            return Err(syn::Error::new(
+                f.span(),
+                "non-custom field must specify type or parser",
+            ));
+        }
+
+        out.push(FieldInfo {
+            field_name: f.ident.clone().unwrap(),
+            attr,
+        });
+    }
+
+    Ok(out)
+}
+
+// ── Code generation ────────────────────────────────────────────────────────
+
+fn source_kind_ident(kind: &str) -> Ident {
+    match kind {
+        "github-release" => format_ident!("GitHubRelease"),
+        "github-tag" => format_ident!("GitHubTag"),
+        "github-repo" => format_ident!("GitHubRepoArchive"),
+        "winget" => format_ident!("WinGet"),
+        "webpage-tag" => format_ident!("WebPageTag"),
+        "webpage-text" => format_ident!("WebPageText"),
+        "fixed-link" => format_ident!("FixedLink"),
+        "external-command" => format_ident!("ExternalCommand"),
+        "json" => format_ident!("Json"),
+        "sourceforge-release" => format_ident!("SourceForgeRelease"),
+        _ => format_ident!("Costom"),
+    }
+}
+
+fn gen_field_from_table(field: &FieldInfo, source_kind: &str) -> proc_macro2::TokenStream {
+    let name = &field.field_name;
+    let attr = &field.attr;
+
+    if attr.custom {
+        return quote! { #name: todo!() };
+    }
+
+    let toml_key = attr.toml_key.as_deref().expect("toml key required");
+    let kind_ident = source_kind_ident(source_kind);
+
+    match &attr.field_type {
+        Some(ParamFieldType::Typed { param_type }) => {
+            let type_str = param_type.to_string();
+            match type_str.as_str() {
+                "String" => {
+                    if attr.required {
+                        quote! {
+                            #name: config
+                                .get(#toml_key)
+                                .and_then(|v| v.as_str())
+                                .map(String::from)
+                                .ok_or_else(|| {
+                                    crate::common::RuntimeError::SourceError(
+                                        crate::repo::SourceKind::#kind_ident,
+                                        format!("missing required field: {}", #toml_key),
+                                    )
+                                })?,
+                        }
+                    } else if let Some(d) = &attr.default {
+                        quote! {
+                            #name: config
+                                .get(#toml_key)
+                                .and_then(|v| v.as_str())
+                                .map(String::from)
+                                .unwrap_or_else(|| #d.to_string()),
+                        }
+                    } else {
+                        quote! {
+                            #name: config
+                                .get(#toml_key)
+                                .and_then(|v| v.as_str())
+                                .map(String::from),
+                        }
+                    }
+                }
+                "Bool" => {
+                    let default = attr
+                        .default
+                        .as_ref()
+                        .map(|e| quote!(#e))
+                        .unwrap_or(quote!(false));
+                    quote! {
+                        #name: config
+                            .get(#toml_key)
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(#default),
+                    }
+                }
+                "Json" => {
+                    quote! {
+                        #name: crate::params::parse_headers_table(config),
+                    }
+                }
+                _ => quote! { compile_error!("unknown ParamType variant") },
+            }
+        }
+        Some(ParamFieldType::Parser { path }) => {
+            quote! {
+                #name: #path(config)?,
+            }
+        }
+        None => {
+            quote! { compile_error!("missing field type") }
+        }
+    }
+}
+
+fn gen_param_hint(field: &FieldInfo) -> Option<proc_macro2::TokenStream> {
+    let attr = &field.attr;
+
+    // Emit virtual hint when hint_name is set (for custom/parser fields).
+    if let Some(hint_name) = &attr.hint_name {
+        let hint_type = attr
+            .hint_type
+            .as_ref()
+            .map(|t| quote!(crate::params::ParamType::#t))
+            .unwrap_or(quote!(crate::params::ParamType::String));
+        let hint_required = attr.hint_required;
+        return Some(quote! {
+            crate::params::ParamHint {
+                name: #hint_name,
+                param_type: #hint_type,
+                required: #hint_required,
+            },
+        });
+    }
+
+    if attr.custom {
+        return None;
+    }
+
+    let toml_key = attr.toml_key.as_deref()?;
+    let param_type = match &attr.field_type {
+        Some(ParamFieldType::Typed { param_type }) => param_type,
+        _ => return None, // parser-only fields without hint_name don't emit hints
+    };
+    let required = attr.required;
+
+    Some(quote! {
+        crate::params::ParamHint {
+            name: #toml_key,
+            param_type: crate::params::ParamType::#param_type,
+            required: #required,
+        },
+    })
+}
+
+// ── Derive macro ───────────────────────────────────────────────────────────
+
+/// Derive `Param` for a source params struct.
+///
+/// # Container attribute
+/// `#[param_source("github-release")]` — the source kind string.
+///
+/// # Field attributes
+/// - `#[param(toml = "repo", type = ParamType::String, required)]`
+/// - `#[param(toml = "version-type", type = ParamType::String)]`
+/// - `#[param(toml = "include-prerelease", type = ParamType::Bool, default = false)]`
+/// - `#[param(toml = "headers", type = ParamType::Json)]`
+/// - `#[param(toml = "arg", parser = "parse_external_command_args(config)")]`
+/// - `#[param(custom)]` — skip in `from_table`
+#[proc_macro_derive(Param, attributes(param_source, param))]
+pub fn derive_param(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    let struct_name = &input.ident;
+
+    // Parse `#[param_source("kind")]`
+    let source_kind = input
+        .attrs
+        .iter()
+        .find(|a| a.path().is_ident("param_source"))
+        .and_then(|a| a.parse_args::<ParamSourceAttr>().ok())
+        .map(|a| a.kind)
+        .unwrap_or_else(|| "unknown".to_string());
+
+    let fields = match collect_fields(&input.data) {
+        Ok(f) => f,
+        Err(e) => return e.to_compile_error().into(),
+    };
+
+    let field_table: Vec<_> = fields
+        .iter()
+        .map(|f| gen_field_from_table(f, &source_kind))
+        .collect();
+
+    let hint_entries: Vec<_> = fields.iter().filter_map(gen_param_hint).collect();
+
+    let expanded = quote! {
+        impl crate::params::Param for #struct_name {
+            fn from_table(config: &crate::repo::TOMLTable) -> Result<Self, crate::common::RuntimeError> {
+                Ok(Self {
+                    #(#field_table)*
+                })
+            }
+
+            fn param_hints() -> &'static [crate::params::ParamHint] {
+                &[
+                    #(#hint_entries)*
+                ]
+            }
+        }
+    };
+
+    expanded.into()
+}

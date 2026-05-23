@@ -20,7 +20,7 @@ instckr/0.0.1
 如果两个都被拦截，可以通过 `headers` 参数覆盖 User-Agent：
 
 ```toml
-[softwares.sources.params.headers]
+[softwares.sources.webpage-tag.headers]
 User-Agent = "curl/8.19.0"
 ```
 
@@ -69,16 +69,8 @@ selector 'div > .version > span' did not match:
 
 ## 如何提前验证选择器是否有效？
 
-启动 selector-extractor：
-
-```bash
-cd tools/selector-extractor
-npm install
-npm start
-```
-
-输入 URL，在源码视图中点击目标元素，复制生成的选择器。该工具发送的 HTTP
-请求与 `webpage-tag` 一致，渲染原始 HTML（不执行 JavaScript）。
+在 `repo.toml` 中临时添加一个软件条目，运行 `instckr check --include-ids <id>`
+来验证。错误信息会指出复合选择器的哪个部分匹配失败（如有），帮助逐步调试。
 
 ## 可以添加自定义 HTTP 头部吗？
 
@@ -86,7 +78,7 @@ npm start
 都支持 `headers` 配置：
 
 ```toml
-[softwares.sources.params.headers]
+[softwares.sources.webpage-tag.headers]
 Referer = "https://example.com"
 Cookie = "session=abc123"
 ```
@@ -145,11 +137,7 @@ instckr check --include-ids "firefox.firefox"
 id = "example.app"
 name = "Example App"
 
-[softwares.sources.params]
-# 共享配置
-
-[[softwares.sources]]
-source = "github-release"
+[softwares.sources.github-release]
 repo = "owner/repo"
 
 [[softwares.channels]]
@@ -166,10 +154,7 @@ name = "beta"
 该源运行一个外部命令，将其 stdout 与 `version-regex` 匹配：
 
 ```toml
-[[softwares.sources]]
-source = "external-command"
-
-[softwares.sources.params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "https://api.github.com/repos/owner/repo/releases/latest"
@@ -185,7 +170,7 @@ version-regex = 'v(?P<version>.+)'
 添加 API key：
 
 ```toml
-[softwares.sources.params]
+[softwares.sources.github-release]
 api-key = "ghp_xxxxxxxxxxxxxxxxxxxx"
 ```
 

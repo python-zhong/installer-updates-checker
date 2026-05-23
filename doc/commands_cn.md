@@ -34,15 +34,23 @@ instckr check
 instckr check -q
 instckr check --include-ids "7zip.7zip,vlc.vlc"
 instckr check --exclude-ids "7zip.7zip"
+instckr check --exclude-ids "vim.vim:nightly,firefox:beta"   # 排除特定频道
+instckr check --include-ids "firefox:stable:beta,chrome"     # 混合频道和软件级别
 instckr check --retry 3
 ```
 
 | 参数 | 说明 |
 |------|------|
 | `-q`, `--quiet` | 隐藏每个源的检查输出 |
-| `--include-ids <IDS>` | 逗号分隔的完整软件 ID 白名单（精确匹配，不区分大小写） |
-| `--exclude-ids <IDS>` | 逗号分隔的完整软件 ID 黑名单，优先级高于 `--include-ids`（精确匹配，不区分大小写） |
-| `--retry <N>` | 失败时最多重试 N 次 |
+| `--include-ids <IDS>` | 逗号分隔的要检查的条目。使用 `id:channel` 选择特定频道，频道可用 `:` 进一步拆分（如 `vim.vim:stable:beta` 选择两个频道）；纯 id 选择该软件的所有频道（精确匹配，不区分大小写） |
+| `--exclude-ids <IDS>` | 逗号分隔的要跳过的条目。使用 `id:channel` 排除特定频道，频道可用 `:` 进一步拆分（如 `vim.vim:stable:beta` 排除两个频道）；纯 id 跳过该软件的所有频道。优先级高于 `--include-ids`（精确匹配，不区分大小写） |
+| `--retry <N>` | 失败时最多重试 N 次（默认: 3） |
+
+> **关于 `--include-ids` / `--exclude-ids` 令牌验证的说明：**
+> - 连续逗号产生的空条目（如 `vim.vim,,other`）会被静默忽略。
+> - 单独的 `:`（无 id、无频道）会发出警告并跳过。
+> - 以 `:` 开头的令牌（如 `:stable`）会发出警告并跳过。
+> - 带有空频道名的令牌（尾部 `:` 如 `vim.vim:stable:beta:`，或双 `::` 如 `vim.vim::stable`）会发出警告并跳过。
 
 ## `list` — 列出已配置的软件
 
@@ -60,6 +68,8 @@ instckr list --include-name "7-Zip"
 | `--format <FORMAT>` | 输出格式：`table`（默认）或 `json` |
 | `--include-id <ID>` | 按软件 id 过滤（子串匹配，不区分大小写） |
 | `--include-name <NAME>` | 按软件名称过滤（子串匹配，不区分大小写） |
+| `-o`, `--only-outdated` | 只显示有可用更新的软件 |
+| `--with-check-time` | 在输出中包含上次检查时间 |
 
 > `--include-id` 和 `--include-name` 互斥。两者均为子串匹配，例如 `--include-id "7zip"` 可匹配 `7zip.7zip`。
 

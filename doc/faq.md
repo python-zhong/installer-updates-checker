@@ -22,7 +22,7 @@ instckr/0.0.1
 If a site blocks both, try overriding the `User-Agent` via the `headers` option:
 
 ```toml
-[softwares.sources.params.headers]
+[softwares.sources.webpage-tag.headers]
 User-Agent = "curl/8.19.0"
 ```
 
@@ -74,17 +74,9 @@ the page's HTML structure and generate valid selectors.
 
 ## How do I check whether a selector works before putting it in repo.toml?
 
-Launch the selector-extractor:
-
-```bash
-cd tools/selector-extractor
-npm install
-npm start
-```
-
-Enter the URL, click the target element in the source view, and copy the
-generated selector. The tool sends the same HTTP request as `webpage-tag` and
-renders the raw HTML (no JavaScript).
+Use a temp software entry in `repo.toml` and run `instckr check --include-ids <id>`
+to verify. The error message now identifies which sub-part of a compound selector
+(if any) failed, helping you debug step by step.
 
 ## Can I add custom HTTP headers to a request?
 
@@ -92,7 +84,7 @@ Yes. All HTTP source types (`webpage-tag`, `webpage-text`, `fixed-link`)
 support a `headers` table:
 
 ```toml
-[softwares.sources.params.headers]
+[softwares.sources.webpage-tag.headers]
 Referer = "https://example.com"
 Cookie = "session=abc123"
 ```
@@ -155,11 +147,7 @@ sources):
 id = "example.app"
 name = "Example App"
 
-[softwares.sources.params]
-# shared config
-
-[[softwares.sources]]
-source = "github-release"
+[softwares.sources.github-release]
 repo = "owner/repo"
 
 [[softwares.channels]]
@@ -168,7 +156,7 @@ name = "stable"
 
 [[softwares.channels]]
 name = "beta"
-# channel-level sources override
+# channel-level sources override software-level sources
 ```
 
 ## How do I use `external-command`?
@@ -176,10 +164,7 @@ name = "beta"
 The source runs a command and matches its stdout against `version-regex`:
 
 ```toml
-[[softwares.sources]]
-source = "external-command"
-
-[softwares.sources.params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "https://api.github.com/repos/owner/repo/releases/latest"
@@ -195,7 +180,7 @@ If the repository is private or you hit the unauthenticated rate limit, add an
 API key to the source params:
 
 ```toml
-[softwares.sources.params]
+[softwares.sources.github-release]
 api-key = "ghp_xxxxxxxxxxxxxxxxxxxx"
 ```
 
