@@ -172,25 +172,3 @@ fn resolve_kind_costom_with_base() {
     let kind = resolve_kind(&SourceKind::Costom("my-gh".into()), &sources).unwrap();
     assert_eq!(kind, SourceKind::GitHubRelease);
 }
-
-#[test]
-fn resolve_kind_recursive_base_detected() {
-    let sources = vec![
-        CostomSource {
-            name: "a".into(),
-            base: SourceKind::Costom("b".into()),
-            args: HashMap::new(),
-            params: HashMap::new(),
-            conditional_params: HashMap::new(),
-        },
-        CostomSource {
-            name: "b".into(),
-            base: SourceKind::Costom("a".into()),
-            args: HashMap::new(),
-            params: HashMap::new(),
-            conditional_params: HashMap::new(),
-        },
-    ];
-    let err = resolve_kind(&SourceKind::Costom("a".into()), &sources).unwrap_err();
-    assert!(matches!(err, RuntimeError::RecursiveBase(_)));
-}

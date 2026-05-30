@@ -19,6 +19,13 @@ pub fn add(runtime: &Runtime, name: &str, base: &str) -> Result<(), RuntimeError
     let mut entry = Table::new();
     entry["name"] = value(name);
     entry["base"] = value(base);
+
+    if instckr_core::param_hints_for(base).is_none() {
+        return Err(RuntimeError::InvalidConfig(format!(
+            "base '{base}' is not a valid built-in source type"
+        )));
+    }
+
     sources.push(entry);
     helpers::write_doc(runtime, &doc)?;
     println!("  Added custom source '{name}' (base: {base})");
@@ -55,6 +62,11 @@ pub fn modify(
     let sources = helpers::costom_sources_mut(&mut doc);
     let entry = helpers::find_costom_mut(sources, name)?;
     if let Some(b) = new_base {
+        if instckr_core::param_hints_for(b).is_none() {
+            return Err(RuntimeError::InvalidConfig(format!(
+                "base '{b}' is not a valid built-in source type"
+            )));
+        }
         entry["base"] = value(b);
     }
 
@@ -90,7 +102,7 @@ pub fn args_add(
             toml_edit::ArrayOfTables::new(),
         ))
         .as_array_of_tables_mut()
-        .unwrap();
+        .expect("args key was just inserted as ArrayOfTables");
 
     if args.iter().any(|t| t["name"].as_str() == Some(arg_name)) {
         return Err(RuntimeError::RepoDirError(format!(
@@ -154,21 +166,25 @@ pub fn params_set(
                     toml_edit::ArrayOfTables::new(),
                 ))
                 .as_array_of_tables_mut()
-                .unwrap();
+                .expect("params.if key was just inserted as ArrayOfTables");
 
             let pos = if_arr.iter().position(|t| {
                 t["condition"].as_str() == Some(cond) && t["arg"].as_str() == Some(arg)
             });
 
             let conditional = if let Some(p) = pos {
-                if_arr.get_mut(p).unwrap()
+                if_arr
+                    .get_mut(p)
+                    .expect("pos confirmed by position() above")
             } else {
                 let mut t = Table::new();
                 t["condition"] = value(cond);
                 t["arg"] = value(arg);
                 t["params"] = value(InlineTable::new());
                 if_arr.push(t);
-                if_arr.get_mut(if_arr.len() - 1).unwrap()
+                if_arr
+                    .get_mut(if_arr.len() - 1)
+                    .expect("just pushed a new entry to non-empty array")
             };
 
             let existing = conditional["params"]
@@ -230,7 +246,9 @@ pub fn params_remove(
                     ))
                 })?;
 
-            let conditional = if_arr.get_mut(pos).unwrap();
+            let conditional = if_arr.get_mut(pos).ok_or_else(|| {
+                RuntimeError::RepoDirError("internal error: conditional position vanished between position() and get_mut()".to_string())
+            })?;
 
             // Modify inline table in-place
             if let Some(inline) = conditional["params"].as_inline_table_mut() {

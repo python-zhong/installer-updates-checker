@@ -20,7 +20,11 @@ pub async fn init_menu(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn set_menu_item_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
+pub async fn set_menu_item_enabled(
+    app: AppHandle,
+    id: String,
+    enabled: bool,
+) -> Result<(), String> {
     let state = app.state::<MenuState>();
     if let Some(item) = state.items.get(&id) {
         set_enabled(item, enabled).map_err(|e| e.to_string())?;
@@ -29,7 +33,10 @@ pub async fn set_menu_item_enabled(app: AppHandle, id: String, enabled: bool) ->
 }
 
 #[tauri::command]
-pub async fn set_menu_labels(app: AppHandle, labels: HashMap<String, String>) -> Result<(), String> {
+pub async fn set_menu_labels(
+    app: AppHandle,
+    labels: HashMap<String, String>,
+) -> Result<(), String> {
     let state = app.state::<MenuState>();
     for (id, label) in labels {
         if let Some(item) = state.items.get(&id) {

@@ -92,7 +92,10 @@ pub async fn open_file_dialog(app: tauri::AppHandle) -> Result<Option<OpenFileRe
             let path_buf = path.into_path().map_err(|e| e.to_string())?;
             let path_str = path_buf.to_string_lossy().to_string();
             let content = std::fs::read_to_string(&path_buf).map_err(|e| e.to_string())?;
-            Ok(Some(OpenFileResult { html: content, path: path_str }))
+            Ok(Some(OpenFileResult {
+                html: content,
+                path: path_str,
+            }))
         }
         None => Ok(None),
     }

@@ -225,8 +225,8 @@ impl Action for Refresh {
                         count += 1;
                         if !self.quiet {
                             println!(
-                                "{}: {} {} - {}",
-                                "Refreshed".green(),
+                                "{} {} {} - {}",
+                                "Refreshed".green().bold(),
                                 sw.name.bold(),
                                 format!("({})", ch.name).dimmed(),
                                 v.magenta(),

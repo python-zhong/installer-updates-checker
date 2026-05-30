@@ -16,14 +16,19 @@ use crate::sources::Source;
 #[derive(Param)]
 #[param_source("winget")]
 pub struct WinGetParams {
+    /// WinGet package identifier (e.g. "Microsoft.VisualStudioCode").
     #[param(toml = "winget-id", type = ParamType::String, required)]
     pub winget_id: String,
+    /// Base URL of the WinGet cache index.
     #[param(toml = "source-url", type = ParamType::String, default = "https://cdn.winget.microsoft.com/cache")]
     pub source_url: String,
+    /// Regex to extract the version string from the raw WinGet version (optional).
     #[param(toml = "version-regex", type = ParamType::String)]
     pub version_regex: Option<String>,
-    #[param(toml = "version-type", type = ParamType::String)]
+    /// How to parse the extracted version string.
+    #[param(toml = "version-type", type = ParamType::String, choices = ["text", "dotted", "date", "datetime"])]
     pub version_type: Option<String>,
+    /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }

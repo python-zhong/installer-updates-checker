@@ -13,14 +13,19 @@ use crate::sources::Source;
 #[derive(Param)]
 #[param_source("sourceforge-release")]
 pub struct SourceForgeReleaseParams {
+    /// SourceForge project name (the path segment after `/projects/`).
     #[param(toml = "project", type = ParamType::String, required)]
     pub project: String,
+    /// Regex to extract the version string from the release filename.
     #[param(toml = "version-regex", type = ParamType::String, required)]
     pub version_regex: String,
-    #[param(toml = "version-type", type = ParamType::String)]
+    /// How to parse the extracted version string.
+    #[param(toml = "version-type", type = ParamType::String, choices = ["text", "dotted", "date", "datetime"])]
     pub version_type: Option<String>,
-    #[param(toml = "platform", type = ParamType::String)]
+    /// Target platform to filter releases by.
+    #[param(toml = "platform", type = ParamType::String, choices = ["windows", "mac", "linux", "android", "bsd", "solaris"])]
     pub platform: Option<String>,
+    /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }

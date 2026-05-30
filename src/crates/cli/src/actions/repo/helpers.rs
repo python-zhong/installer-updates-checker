@@ -23,7 +23,7 @@ pub fn softwares_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
     doc["softwares"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
-        .unwrap()
+        .expect("softwares key was just inserted as ArrayOfTables")
 }
 
 pub fn find_software_mut<'a>(
@@ -34,7 +34,11 @@ pub fn find_software_mut<'a>(
         .iter()
         .position(|t| t["id"].as_str() == Some(id))
         .ok_or_else(|| RuntimeError::RepoDirError(format!("software '{id}' not found")))?;
-    Ok(array.get_mut(pos).unwrap())
+    array.get_mut(pos).ok_or_else(|| {
+        RuntimeError::RepoDirError(format!(
+            "internal error: software '{id}' position vanished between position() and get_mut()"
+        ))
+    })
 }
 
 pub fn find_source_mut<'a>(
@@ -50,14 +54,14 @@ pub fn sources_mut(entry: &mut Table) -> &mut Table {
     entry["sources"]
         .or_insert(Item::Table(Table::new()))
         .as_table_mut()
-        .unwrap()
+        .expect("sources key was just inserted as Table")
 }
 
 pub fn channels_mut(entry: &mut Table) -> &mut ArrayOfTables {
     entry["channels"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
-        .unwrap()
+        .expect("channels key was just inserted as ArrayOfTables")
 }
 
 pub fn find_channel_mut<'a>(
@@ -68,14 +72,18 @@ pub fn find_channel_mut<'a>(
         .iter()
         .position(|t| t["name"].as_str() == Some(name))
         .ok_or_else(|| RuntimeError::RepoDirError(format!("channel '{name}' not found")))?;
-    Ok(array.get_mut(pos).unwrap())
+    array.get_mut(pos).ok_or_else(|| {
+        RuntimeError::RepoDirError(format!(
+            "internal error: channel '{name}' position vanished between position() and get_mut()"
+        ))
+    })
 }
 
 pub fn costom_sources_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
     doc["sources"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
-        .unwrap()
+        .expect("sources key was just inserted as ArrayOfTables")
 }
 
 pub fn find_costom_mut<'a>(
@@ -86,14 +94,18 @@ pub fn find_costom_mut<'a>(
         .iter()
         .position(|t| t["name"].as_str() == Some(name))
         .ok_or_else(|| RuntimeError::RepoDirError(format!("custom source '{name}' not found")))?;
-    Ok(array.get_mut(pos).unwrap())
+    array.get_mut(pos).ok_or_else(|| {
+        RuntimeError::RepoDirError(format!(
+            "internal error: custom source '{name}' position vanished between position() and get_mut()"
+        ))
+    })
 }
 
 pub fn config_mut(doc: &mut DocumentMut) -> &mut Table {
     doc["config"]
         .or_insert(Item::Table(Table::new()))
         .as_table_mut()
-        .unwrap()
+        .expect("config key was just inserted as Table")
 }
 
 pub fn remove_from_array(array: &mut ArrayOfTables, pred: impl Fn(&Table) -> bool) -> bool {
@@ -111,25 +123,18 @@ pub fn remove_from_array(array: &mut ArrayOfTables, pred: impl Fn(&Table) -> boo
 
 /// Resolve a (possibly custom) source kind to its known params by
 /// reading the `[[sources]]` table from a `DocumentMut`.
-pub fn resolved_known_params(
-    doc: &DocumentMut,
-    kind: &str,
-    visited: &mut Vec<String>,
-) -> Option<Vec<&'static str>> {
+/// Performs a single-level lookup: custom sources must have a built-in base.
+pub fn resolved_known_params(doc: &DocumentMut, kind: &str) -> Option<Vec<&'static str>> {
     if let Some(params) = known_param_names_for(kind) {
         return Some(params);
     }
-    if visited.contains(&kind.to_string()) {
-        return None; // circular
-    }
-    visited.push(kind.to_string());
     // look up custom source definition
     let sources = doc.get("sources")?.as_array_of_tables()?;
     for entry in sources {
         let name = entry.get("name")?.as_str()?;
         if name == kind {
             let base = entry.get("base")?.as_str()?;
-            return resolved_known_params(doc, base, visited);
+            return known_param_names_for(base);
         }
     }
     None

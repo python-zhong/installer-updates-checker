@@ -36,11 +36,13 @@ User-Agents, so the default browser UA is the best compromise.
 ## What TLS library does instckr use?
 
 `reqwest` with its default `native-tls` backend:
+
 - **Windows**: schannel
 - **macOS**: SecureTransport
 - **Linux**: OpenSSL
 
 This is generally preferred over `rustls` because:
+
 - It reuses the system's certificate store (no CA bundle management)
 - The TLS fingerprint varies by platform, which is harder for bot detection to
   flag
@@ -60,7 +62,7 @@ clients.
 ## My CSS selector doesn't match anything — how do I debug?
 
 The error message now identifies which sub-part of a compound selector (split
-by ` > `) failed. For example:
+by `>`) failed. For example:
 
 ```
 selector 'div > .version > span' did not match:
@@ -69,8 +71,8 @@ selector 'div > .version > span' did not match:
 ```
 
 This tells you exactly where the chain broke. Use the
-[selector-extractor](../tools/selector-extractor) GUI tool to visually explore
-the page's HTML structure and generate valid selectors.
+built-in **Selector Extractor** in the GUI to visually
+explore the page's HTML structure and generate valid selectors.
 
 ## How do I check whether a selector works before putting it in repo.toml?
 
@@ -80,7 +82,7 @@ to verify. The error message now identifies which sub-part of a compound selecto
 
 ## Can I add custom HTTP headers to a request?
 
-Yes. All HTTP source types (`webpage-tag`, `webpage-text`, `fixed-link`)
+Yes. All HTTP source types (`webpage-tag`, `webpage-text`, `fixed-link`, `json`)
 support a `headers` table:
 
 ```toml
@@ -96,17 +98,17 @@ you specify them).
 
 The regex must contain a named capture group `(?P<version>...)`. Examples:
 
-| Source text | Regex | Matches |
-|---|---|---|
-| `v1.2.3` | `v(?P<version>.+)` | `1.2.3` |
-| `Version 4.5.6` | `Version (?P<version>[0-9.]+)` | `4.5.6` |
-| `file-1.2.3-x64.exe` | `file-(?P<version>[0-9.]+)` | `1.2.3` |
+| Source text          | Regex                          | Matches |
+| -------------------- | ------------------------------ | ------- |
+| `v1.2.3`             | `v(?P<version>.+)`             | `1.2.3` |
+| `Version 4.5.6`      | `Version (?P<version>[0-9.]+)` | `4.5.6` |
+| `file-1.2.3-x64.exe` | `file-(?P<version>[0-9.]+)`    | `1.2.3` |
 
 Test your regex with any regex tester before adding it to the config.
 
 ## Why does `webpage-tag` see different content than my browser?
 
-`webpage-tag` (and selector-extractor) fetch **raw server-side HTML** — no
+`webpage-tag` fetches **raw server-side HTML** — no
 JavaScript is executed. If the page renders content dynamically with JS, that
 content won't appear. Some SPAs (single-page applications) serve an empty
 shell and populate everything via JS; these aren't suitable for `webpage-tag`.
@@ -185,6 +187,23 @@ api-key = "ghp_xxxxxxxxxxxxxxxxxxxx"
 ```
 
 The key is used as a Bearer token in the `Authorization` header.
+
+## What is `repo.lock`?
+
+When you run `instckr check` or other commands, the CLI creates a `repo.lock`
+file in the data directory containing its process ID. The lock is automatically
+deleted when the command finishes or is interrupted.
+
+If you see an error like:
+
+```
+repo.lock found (PID 12345) — another instance may be using this directory.
+If that PID no longer exists, delete repo.lock and try again.
+```
+
+It means another `instckr` process is already using this directory, or a
+previous process left a stale lock file behind. Check if PID 12345 is still
+alive; if not, delete `repo.lock` manually and retry.
 
 Alternatively, you can set the `GH_TOKEN` environment variable. It will be used
 as a fallback when `api-key` is not specified in the config:

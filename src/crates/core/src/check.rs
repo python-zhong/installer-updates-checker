@@ -185,6 +185,20 @@ pub async fn perform_check(
             }
         }
     }
+    if !winget_urls.is_empty()
+        && let Some(ref tx) = progress_tx
+    {
+        let _ = tx.send(ProgressEvent {
+            total: 0,
+            sw_id: String::new(),
+            sw_name: String::new(),
+            channel_name: String::new(),
+            source_kind: String::new(),
+            status: "winget".to_string(),
+            version: None,
+            error: None,
+        });
+    }
     for url in winget_urls.keys() {
         crate::sources::winget::refresh_cache(runtime, url).await?;
     }
@@ -288,7 +302,7 @@ pub async fn perform_check(
         let rt = runtime.clone();
         let sem = semaphore.clone();
         join_set.spawn(async move {
-            let _permit = sem.acquire().await.expect("semaphore closed");
+            let _permit = sem.acquire().await.ok();
             let result = item.source.check(&rt).await;
             (result, item)
         });
@@ -297,9 +311,7 @@ pub async fn perform_check(
     let now = || chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
     while let Some(joined) = join_set.join_next().await {
-        let (result, item) = joined.map_err(|e| {
-            RuntimeError::IO(std::io::Error::other(format!("check task panicked: {e}")))
-        })?;
+        let (result, item) = joined.map_err(|e| RuntimeError::TaskPanicked(e.to_string()))?;
 
         match result {
             Ok(version) => {

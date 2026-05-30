@@ -20,7 +20,7 @@ fn non_retryable_source_exists() {
 
 #[test]
 fn non_retryable_invalid_version() {
-    let err = RuntimeError::InvalidVersionType("bad".into());
+    let err = RuntimeError::InvalidValue("bad".into());
     assert!(!err.is_retryable());
 }
 

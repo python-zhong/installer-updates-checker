@@ -148,7 +148,7 @@ version-type = "dotted"
 name = "stable"
 "#;
     let err = parse_config(toml).unwrap_err();
-    assert!(matches!(err, RuntimeError::InvalidVersionType(_)));
+    assert!(matches!(err, RuntimeError::InvalidConfig(_)));
 }
 
 #[test]

@@ -15,22 +15,31 @@ use crate::sources::Source;
 #[derive(Param, Clone)]
 #[param_source("json")]
 pub struct JsonParams {
+    /// URL of the JSON endpoint to query.
     #[param(toml = "url", type = ParamType::String, required)]
     pub url: String,
+    /// Dot-separated JSON path to the field containing the version string.
     #[param(toml = "json-path", type = ParamType::String, required)]
     pub json_path: String,
+    /// Regex to extract the version string from the resolved JSON value.
     #[param(toml = "version-regex", type = ParamType::String, required)]
     pub version_regex: String,
-    #[param(toml = "version-type", type = ParamType::String)]
+    /// How to parse the extracted version string.
+    #[param(toml = "version-type", type = ParamType::String, choices = ["text", "dotted", "date", "datetime"])]
     pub version_type: Option<String>,
-    #[param(toml = "method", type = ParamType::String)]
+    /// HTTP method to use for the request.
+    #[param(toml = "method", type = ParamType::String, choices = ["GET", "POST"])]
     pub method: Option<String>,
+    /// Request body data (used with POST method).
     #[param(toml = "data", type = ParamType::String)]
     pub data: Option<String>,
+    /// Custom HTTP headers to send with the request.
     #[param(toml = "headers", type = ParamType::Json)]
     pub headers: Option<Vec<(String, String)>>,
+    /// Disable the browser-style User-Agent header.
     #[param(toml = "no-browser-ua", type = ParamType::Bool, default = false)]
     pub no_browser_ua: bool,
+    /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }

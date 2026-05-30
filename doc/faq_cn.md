@@ -34,11 +34,13 @@ User-Agent = "curl/8.19.0"
 ## instckr 使用什么 TLS 库？
 
 `reqwest` 使用默认的 `native-tls` 后端：
+
 - **Windows**: schannel
 - **macOS**: SecureTransport
 - **Linux**: OpenSSL
 
 这通常比 `rustls` 更好，因为：
+
 - 复用系统证书存储（无需管理 CA 包）
 - 不同平台有不同的 TLS 指纹，反爬系统更难标记
 - rustls 在所有平台上指纹完全一致，容易被识别
@@ -55,7 +57,7 @@ User-Agent = "curl/8.19.0"
 
 ## CSS 选择器不匹配，如何调试？
 
-现在错误信息会指出复合选择器（按 ` > ` 分隔）的哪一部分失败了。例如：
+现在错误信息会指出复合选择器（按 `>` 分隔）的哪一部分失败了。例如：
 
 ```
 selector 'div > .version > span' did not match:
@@ -63,9 +65,8 @@ selector 'div > .version > span' did not match:
   part 2  '.version'  — no match
 ```
 
-这能精确告诉你链条在哪里断开的。也可以用
-[selector-extractor](../tools/selector-extractor) GUI 工具
-直观地探索页面 HTML 结构并生成有效的选择器。
+这能精确告诉你链条在哪里断开的。也可以使用 GUI 中的
+**选择器提取**直观地探索页面 HTML 结构并生成有效的选择器。
 
 ## 如何提前验证选择器是否有效？
 
@@ -74,7 +75,7 @@ selector 'div > .version > span' did not match:
 
 ## 可以添加自定义 HTTP 头部吗？
 
-可以。所有 HTTP 源类型（`webpage-tag`、`webpage-text`、`fixed-link`）
+可以。所有 HTTP 源类型（`webpage-tag`、`webpage-text`、`fixed-link`、`json`）
 都支持 `headers` 配置：
 
 ```toml
@@ -89,17 +90,17 @@ Cookie = "session=abc123"
 
 正则中必须包含名为 `version` 的捕获组 `(?P<version>...)`。示例：
 
-| 源文本 | 正则 | 匹配结果 |
-|---|---|---|
-| `v1.2.3` | `v(?P<version>.+)` | `1.2.3` |
-| `Version 4.5.6` | `Version (?P<version>[0-9.]+)` | `4.5.6` |
-| `file-1.2.3-x64.exe` | `file-(?P<version>[0-9.]+)` | `1.2.3` |
+| 源文本               | 正则                           | 匹配结果 |
+| -------------------- | ------------------------------ | -------- |
+| `v1.2.3`             | `v(?P<version>.+)`             | `1.2.3`  |
+| `Version 4.5.6`      | `Version (?P<version>[0-9.]+)` | `4.5.6`  |
+| `file-1.2.3-x64.exe` | `file-(?P<version>[0-9.]+)`    | `1.2.3`  |
 
 建议先在其他正则测试工具中验证再写入配置。
 
 ## 为什么 `webpage-tag` 看到的内容和浏览器不一样？
 
-`webpage-tag`（以及 selector-extractor）获取的是**服务端原始 HTML**，
+`webpage-tag` 获取的是**服务端原始 HTML**，
 不执行 JavaScript。如果页面用 JS 动态渲染内容，这些内容不会出现。
 单页应用（SPA）通常只返回空壳，内容全靠 JS 填充，不适合用 `webpage-tag`。
 
@@ -178,6 +179,23 @@ api-key = "ghp_xxxxxxxxxxxxxxxxxxxx"
 
 也可以设置 `GH_TOKEN` 环境变量。当 `api-key` 未在配置中指定时，
 会自动回退到环境变量：
+
+## `repo.lock` 是什么？
+
+当你运行 `instckr check` 等命令时，CLI 会在数据目录中创建一个
+`repo.lock` 文件，里面存放当前进程的 PID。命令正常结束或被中断后，
+该文件会自动删除。
+
+如果看到类似下面的错误：
+
+```
+repo.lock found (PID 12345) — another instance may be using this directory.
+If that PID no longer exists, delete repo.lock and try again.
+```
+
+说明另一个 `instckr` 进程正在使用该目录，或者之前的进程遗留下了无效的
+lock 文件。请检查 PID 12345 是否仍在运行；如果已经不存在，手动删除
+`repo.lock` 后重试。
 
 ```bash
 export GH_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"

@@ -84,7 +84,7 @@ impl List {
         // Validate that the fetched version matches the declared version type
         if let Some(info) = &current {
             version::validate_version(&info.version_info, &version_type).map_err(|e| {
-                RuntimeError::InvalidVersionType(format!(
+                RuntimeError::InvalidValue(format!(
                     "software '{}', channel '{}', source '{}': {e}",
                     sw.id, channel_name, sk
                 ))
@@ -292,7 +292,10 @@ fn output_table(entries: &[MergeEntry], with_check_time: bool) {
         base_columns.push("Checked");
     }
     let columns = base_columns.len();
-    let mut displayer = TableDisplayer::new(NonZero::new(columns).unwrap(), 1);
+    let mut displayer = TableDisplayer::new(
+        NonZero::new(columns).unwrap_or_else(|| NonZero::new(1).expect("1 is non-zero")),
+        1,
+    );
 
     let header: Vec<&str> = base_columns.clone();
     let header_refs: Vec<&str> = header.to_vec();

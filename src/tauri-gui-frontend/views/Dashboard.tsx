@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
@@ -7,291 +7,352 @@ import RefreshStatusModal from "../components/RefreshStatusModal";
 import ScrollableTable from "../components/ScrollableTable";
 
 interface ListEntry {
-  sw_name: string;
-  sw_id: string;
-  channel_name: string;
-  source_label: string;
-  version_type: string;
-  version_info: string | null;
-  last_check: string | null;
-  local_version: string | null;
-  update_available: boolean;
+    sw_name: string;
+    sw_id: string;
+    channel_name: string;
+    source_label: string;
+    version_type: string;
+    version_info: string | null;
+    last_check: string | null;
+    local_version: string | null;
+    update_available: boolean;
 }
 
-const LAST_DIR_KEY = "instckr_last_dir";
-const CURRENT_DIR_KEY = "instckr_current_dir";
-
 export default function Dashboard() {
-  const { t } = useTranslation();
-  const [entries, setEntries] = useState<ListEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [noConfig, setNoConfig] = useState(false);
-  const [filterOutdated, setFilterOutdated] = useState(false);
-  const [showCheckTime, setShowCheckTime] = useState(() => localStorage.getItem("instckr_show_check_time") === "true");
+    const { t } = useTranslation();
+    const [entries, setEntries] = useState<ListEntry[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const [noConfig, setNoConfig] = useState(false);
+    const [currentDir, setCurrentDir] = useState("");
+    const [filterOutdated, setFilterOutdated] = useState(false);
+    const [showCheckTime, setShowCheckTime] = useState(
+        () => localStorage.getItem("instckr_show_check_time") === "true",
+    );
 
-  useEffect(() => {
-    localStorage.setItem("instckr_show_check_time", String(showCheckTime));
-  }, [showCheckTime]);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [checkModalOpen, setCheckModalOpen] = useState(false);
-  const [refreshModalOpen, setRefreshModalOpen] = useState(false);
+    useEffect(() => {
+        localStorage.setItem("instckr_show_check_time", String(showCheckTime));
+    }, [showCheckTime]);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [checkModalOpen, setCheckModalOpen] = useState(false);
+    const [refreshModalOpen, setRefreshModalOpen] = useState(false);
+    const errorShown = useRef(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    setNoConfig(false);
-    try {
-      const { invoke } = await import("@tauri-apps/api/core");
+    const load = useCallback(async () => {
+        errorShown.current = false;
+        setLoading(true);
+        setError(null);
+        setNoConfig(false);
+        try {
+            const { invoke } = await import("@tauri-apps/api/core");
 
-      const dir = localStorage.getItem(CURRENT_DIR_KEY);
-      if (!dir) {
-        setEntries([]);
-        setLoading(false);
-        setNoConfig(true);
-        return;
-      }
+            const dir = await invoke<string>("get_data_dir");
+            if (!dir) {
+                setEntries([]);
+                setCurrentDir("");
+                setLoading(false);
+                setNoConfig(true);
+                return;
+            }
 
-      await invoke("set_data_dir", { path: dir }).catch(() => {});
-      const data = await invoke<ListEntry[]>("list_software");
-      setEntries(data);
-    } catch (err) {
-      const msg = String(err);
-      if (
-        msg.includes("No such file") ||
-        msg.includes("os error 2") ||
-        msg.includes("NotFound") ||
-        msg.includes("repo.toml")
-      ) {
-        setEntries([]);
-        setNoConfig(true);
-      } else {
-        setError(msg);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const selectDataDir = useCallback(async () => {
-    try {
-      const { open, message } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({ directory: true, multiple: false });
-      if (selected) {
-        const path = selected as string;
-        const { invoke } = await import("@tauri-apps/api/core");
-
-        // Check repo.toml exists before creating anything
-        const hasRepo = await invoke<boolean>("check_repo_exists", { path });
-        if (!hasRepo) {
-          await message(
-            t("dashboard.invalidDirMsg"),
-            { title: t("dashboard.invalidDirTitle"), kind: "error" },
-          );
-          return;
+            setCurrentDir(dir);
+            const data = await invoke<ListEntry[]>("list_software");
+            setEntries(data);
+        } catch (err) {
+            const msg = String(err);
+            setEntries([]);
+            setCurrentDir("");
+            setNoConfig(true);
+            import("@tauri-apps/api/core").then(({ invoke }) => {
+                invoke("close_repo").catch(() => {});
+            });
+            if (!errorShown.current) {
+                errorShown.current = true;
+                import("@tauri-apps/plugin-dialog").then(({ message }) => {
+                    message(msg, { title: "Error", kind: "error" }).catch(() => {});
+                });
+            }
+        } finally {
+            setLoading(false);
         }
+    }, []);
 
-        await invoke("set_data_dir", { path });
-        localStorage.setItem(LAST_DIR_KEY, path);
-        localStorage.setItem(CURRENT_DIR_KEY, path);
-        invoke("set_menu_item_enabled", { id: "close_dir", enabled: true }).catch(() => {});
+    const selectDataDir = useCallback(async () => {
+        try {
+            const { open, message } = await import("@tauri-apps/plugin-dialog");
+            const selected = await open({ directory: true, multiple: false });
+            if (selected) {
+                const path = selected as string;
+                const { invoke } = await import("@tauri-apps/api/core");
+
+                // Check repo.toml exists before creating anything
+                const hasRepo = await invoke<boolean>("check_repo_exists", { path });
+                if (!hasRepo) {
+                    await message(t("dashboard.invalidDirMsg"), {
+                        title: t("dashboard.invalidDirTitle"),
+                        kind: "error",
+                    });
+                    return;
+                }
+
+                await invoke("set_data_dir", { path });
+                invoke("set_menu_item_enabled", { id: "close_dir", enabled: true }).catch(() => {});
+                load();
+            }
+        } catch (err) {
+            setError(String(err));
+        }
+    }, [load]);
+
+    const createRepoDir = useCallback(async () => {
+        try {
+            const { open } = await import("@tauri-apps/plugin-dialog");
+            const selected = await open({ directory: true, multiple: false });
+            if (selected) {
+                const path = selected as string;
+                const { invoke } = await import("@tauri-apps/api/core");
+                await invoke("create_repo_dir", { path });
+                await invoke("set_data_dir", { path }).catch(() => {});
+                invoke("set_menu_item_enabled", { id: "close_dir", enabled: true }).catch(() => {});
+                load();
+            }
+        } catch (err) {
+            const { message } = await import("@tauri-apps/plugin-dialog");
+            await message(t("dashboard.repoExists"), { title: t("common.error"), kind: "error" });
+        }
+    }, [load, t]);
+
+    useEffect(() => {
         load();
-      }
-    } catch (err) {
-      setError(String(err));
-    }
-  }, [load]);
+    }, [load]);
 
-  const createRepoDir = useCallback(async () => {
-    try {
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({ directory: true, multiple: false });
-      if (selected) {
-        const path = selected as string;
-        const { invoke } = await import("@tauri-apps/api/core");
-        await invoke("create_repo_dir", { path });
-        localStorage.setItem(LAST_DIR_KEY, path);
-        localStorage.setItem("instckr_default_dir", path);
-        localStorage.setItem(CURRENT_DIR_KEY, path);
-        invoke("set_menu_item_enabled", { id: "close_dir", enabled: true }).catch(() => {});
-        load();
-      }
-    } catch (err) {
-      const { message } = await import("@tauri-apps/plugin-dialog");
-      await message(t("dashboard.repoExists"), { title: t("common.error"), kind: "error" });
-    }
-  }, [load, t]);
+    useEffect(() => {
+        const handler = () => load();
+        window.addEventListener("instckr-dir-changed", handler);
+        return () => window.removeEventListener("instckr-dir-changed", handler);
+    }, [load]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+    const displayed = entries.filter((e) => {
+        if (filterOutdated && !e.update_available) return false;
+        if (searchQuery) {
+            const q = searchQuery.trim().toLowerCase();
+            if (!e.sw_name.toLowerCase().includes(q) && !e.sw_id.toLowerCase().includes(q)) {
+                return false;
+            }
+        }
+        return true;
+    });
 
-  useEffect(() => {
-    const handler = () => load();
-    window.addEventListener("instckr-dir-changed", handler);
-    return () => window.removeEventListener("instckr-dir-changed", handler);
-  }, [load]);
+    const statusLabel = (e: ListEntry): string => {
+        if (e.update_available) return t("dashboard.updateAvailable");
+        if (e.version_info) return t("dashboard.upToDate");
+        return t("dashboard.unknownVersion");
+    };
 
-  const displayed = entries.filter((e) => {
-    if (filterOutdated && !e.update_available) return false;
-    if (searchQuery) {
-      const q = searchQuery.trim().toLowerCase();
-      if (!e.sw_name.toLowerCase().includes(q) &&
-          !e.sw_id.toLowerCase().includes(q)) {
-        return false;
-      }
-    }
-    return true;
-  });
+    const statusColor = (e: ListEntry): string => {
+        if (e.update_available) return "var(--red)";
+        if (e.version_info) return "var(--green)";
+        return "var(--text-dim)";
+    };
 
-  const statusLabel = (e: ListEntry): string => {
-    if (e.update_available) return t("dashboard.updateAvailable");
-    if (e.version_info) return t("dashboard.upToDate");
-    return t("dashboard.unknownVersion");
-  };
-
-  const statusColor = (e: ListEntry): string => {
-    if (e.update_available) return "var(--red)";
-    if (e.version_info) return "var(--green)";
-    return "var(--text-dim)";
-  };
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, overflow: "hidden" }}>
-      <PageHeader title={t("dashboard.title")} subtitle={t("dashboard.subtitle")}>
-        {!noConfig && (<>
-          <button
-            className="primary"
-            onClick={() => setCheckModalOpen(true)}
-            style={{ fontSize: 13, padding: "6px 12px" }}
-          >
-            {t("dashboard.checkUpdates")}
-          </button>
-          <button
-            onClick={() => setRefreshModalOpen(true)}
-            style={{ fontSize: 13, padding: "6px 12px" }}
-          >
-            {t("dashboard.refreshVersionStatus")}
-          </button>
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t("dashboard.searchPlaceholder")}
-            className="input-sans"
-            style={{ fontSize: 13, padding: "6px 10px", width: 180 }}
-          />
-          <button
-            className={!filterOutdated ? "primary" : ""}
-            onClick={() => setFilterOutdated(false)}
-            style={{ fontSize: 13, padding: "6px 12px" }}
-          >
-            {t("dashboard.showAll")}
-          </button>
-          <button
-            className={filterOutdated ? "primary" : ""}
-            onClick={() => setFilterOutdated(true)}
-            style={{ fontSize: 13, padding: "6px 12px" }}
-          >
-            {t("dashboard.showOutdated")}
-          </button>
-          <button
-            className={showCheckTime ? "primary" : ""}
-            onClick={() => setShowCheckTime((v) => !v)}
-            style={{ fontSize: 13, padding: "6px 12px" }}
-          >
-            {t("dashboard.showCheckTime")}
-          </button>
-          <button onClick={load} style={{ fontSize: 13, padding: "6px 12px" }}>
-            {t("common.refresh")}
-          </button>
-        </>)}
-      </PageHeader>
-
-      {!noConfig && (() => {
-        const dir = localStorage.getItem(CURRENT_DIR_KEY);
-        return dir ? (
-          <p style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 12 }}>
-            {t("dashboard.currentDataDir")}: <span style={{ fontFamily: "var(--font-mono)" }}>{dir}</span>
-          </p>
-        ) : null;
-      })()}
-
-      {loading && <p style={{ color: "var(--text-dim)" }}>{t("common.loading")}</p>}
-
-      {error && (
+    return (
         <div
-          style={{
-            background: "var(--surface)",
-            border: "1px solid var(--red)",
-            borderRadius: 8,
-            padding: 12,
-            color: "var(--red)",
-            fontSize: 14,
-            marginBottom: 16,
-          }}
+            style={{
+                display: "flex",
+                flexDirection: "column",
+                flex: 1,
+                minHeight: 0,
+                overflow: "hidden",
+            }}
         >
-          {t("common.error")}: {error}
+            <PageHeader title={t("dashboard.title")} subtitle={t("dashboard.subtitle")}>
+                {!noConfig && (
+                    <>
+                        <button
+                            className="primary"
+                            onClick={() => setCheckModalOpen(true)}
+                            style={{ fontSize: 13, padding: "6px 12px" }}
+                        >
+                            {t("dashboard.checkUpdates")}
+                        </button>
+                        <button
+                            onClick={() => setRefreshModalOpen(true)}
+                            style={{ fontSize: 13, padding: "6px 12px" }}
+                        >
+                            {t("dashboard.refreshVersionStatus")}
+                        </button>
+                        <input
+                            type="search"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder={t("dashboard.searchPlaceholder")}
+                            className="input-sans"
+                            style={{ fontSize: 13, padding: "6px 10px", width: 180 }}
+                        />
+                        <button
+                            className={!filterOutdated ? "primary" : ""}
+                            onClick={() => setFilterOutdated(false)}
+                            style={{ fontSize: 13, padding: "6px 12px" }}
+                        >
+                            {t("dashboard.showAll")}
+                        </button>
+                        <button
+                            className={filterOutdated ? "primary" : ""}
+                            onClick={() => setFilterOutdated(true)}
+                            style={{ fontSize: 13, padding: "6px 12px" }}
+                        >
+                            {t("dashboard.showOutdated")}
+                        </button>
+                        <button
+                            className={showCheckTime ? "primary" : ""}
+                            onClick={() => setShowCheckTime((v) => !v)}
+                            style={{ fontSize: 13, padding: "6px 12px" }}
+                        >
+                            {t("dashboard.showCheckTime")}
+                        </button>
+                        <button onClick={load} style={{ fontSize: 13, padding: "6px 12px" }}>
+                            {t("common.refresh")}
+                        </button>
+                    </>
+                )}
+            </PageHeader>
+
+            {!noConfig && currentDir && (
+                <p style={{ fontSize: 12, color: "var(--text-dim)", marginBottom: 12 }}>
+                    {t("dashboard.currentDataDir")}:{" "}
+                    <span style={{ fontFamily: "var(--font-mono)" }}>{currentDir}</span>
+                </p>
+            )}
+
+            {loading && <p style={{ color: "var(--text-dim)" }}>{t("common.loading")}</p>}
+
+            {error && (
+                <div
+                    style={{
+                        background: "var(--surface)",
+                        border: "1px solid var(--red)",
+                        borderRadius: 8,
+                        padding: 12,
+                        color: "var(--red)",
+                        fontSize: 14,
+                        marginBottom: 16,
+                    }}
+                >
+                    {t("common.error")}: {error}
+                </div>
+            )}
+
+            {!loading && noConfig && (
+                <EmptyState
+                    title={t("dashboard.noConfigTitle")}
+                    description={t("dashboard.noConfigDesc")}
+                >
+                    <button
+                        className="primary"
+                        onClick={selectDataDir}
+                        style={{ padding: "10px 24px", fontSize: 14 }}
+                    >
+                        {t("dashboard.selectDataDir")}
+                    </button>
+                    <button onClick={createRepoDir} style={{ padding: "10px 24px", fontSize: 14 }}>
+                        {t("dashboard.createRepoDir")}
+                    </button>
+                </EmptyState>
+            )}
+
+            {!loading && !error && !noConfig && entries.length === 0 && (
+                <EmptyState
+                    title={t("dashboard.noSoftware")}
+                    description={t("dashboard.noSoftwareDesc")}
+                />
+            )}
+
+            {!loading && !error && !noConfig && entries.length > 0 && (
+                <ScrollableTable<ListEntry>
+                    columns={[
+                        {
+                            key: "name",
+                            label: t("dashboard.name"),
+                            render: (e) => <span style={{ fontWeight: 600 }}>{e.sw_name}</span>,
+                        },
+                        {
+                            key: "id",
+                            label: t("manage.softwareId"),
+                            render: (e) => (
+                                <span
+                                    style={{
+                                        color: "var(--accent)",
+                                        fontSize: 13,
+                                        fontFamily: "var(--font-mono)",
+                                    }}
+                                >
+                                    {e.sw_id}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: "channel",
+                            label: t("dashboard.channel"),
+                            render: (e) => (
+                                <span style={{ color: "var(--text-dim)", fontSize: 13 }}>
+                                    {e.channel_name}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: "current",
+                            label: t("dashboard.currentVersion"),
+                            render: (e) => <>{e.local_version || "—"}</>,
+                        },
+                        {
+                            key: "latest",
+                            label: t("dashboard.latestVersion"),
+                            render: (e) => <>{e.version_info || "—"}</>,
+                        },
+                        ...(showCheckTime
+                            ? [
+                                  {
+                                      key: "checked" as const,
+                                      label: t("dashboard.checked"),
+                                      render: (e: ListEntry) => (
+                                          <span style={{ color: "var(--text-dim)", fontSize: 13 }}>
+                                              {e.last_check || "—"}
+                                          </span>
+                                      ),
+                                  },
+                              ]
+                            : []),
+                        {
+                            key: "status",
+                            label: t("dashboard.status"),
+                            render: (e) => (
+                                <span
+                                    style={{ color: statusColor(e), fontSize: 13, fontWeight: 600 }}
+                                >
+                                    {statusLabel(e)}
+                                </span>
+                            ),
+                        },
+                    ]}
+                    data={displayed}
+                    rowKey={(e) => `${e.sw_id}-${e.channel_name}`}
+                />
+            )}
+
+            <CheckUpdatesModal
+                open={checkModalOpen}
+                onClose={() => {
+                    setCheckModalOpen(false);
+                    load();
+                }}
+            />
+            <RefreshStatusModal
+                open={refreshModalOpen}
+                onClose={() => {
+                    setRefreshModalOpen(false);
+                    load();
+                }}
+            />
         </div>
-      )}
-
-      {!loading && noConfig && (
-        <EmptyState
-          title={t("dashboard.noConfigTitle")}
-          description={t("dashboard.noConfigDesc")}
-        >
-          <button className="primary" onClick={selectDataDir} style={{ padding: "10px 24px", fontSize: 14 }}>
-            {t("dashboard.selectDataDir")}
-          </button>
-          <button onClick={createRepoDir} style={{ padding: "10px 24px", fontSize: 14 }}>
-            {t("dashboard.createRepoDir")}
-          </button>
-        </EmptyState>
-      )}
-
-      {!loading && !error && !noConfig && entries.length === 0 && (
-        <EmptyState
-          title={t("dashboard.noSoftware")}
-          description={t("dashboard.noSoftwareDesc")}
-        />
-      )}
-
-      {!loading && !error && !noConfig && entries.length > 0 && (
-        <ScrollableTable<ListEntry>
-          columns={[
-            { key: "name", label: t("dashboard.name"), render: (e) => <span style={{ fontWeight: 600 }}>{e.sw_name}</span> },
-            { key: "id", label: t("manage.softwareId"), render: (e) => <span style={{ color: "var(--accent)", fontSize: 13, fontFamily: "var(--font-mono)" }}>{e.sw_id}</span> },
-            { key: "channel", label: t("dashboard.channel"), render: (e) => <span style={{ color: "var(--text-dim)", fontSize: 13 }}>{e.channel_name}</span> },
-            { key: "current", label: t("dashboard.currentVersion"), render: (e) => <>{e.local_version || "—"}</> },
-            { key: "latest", label: t("dashboard.latestVersion"), render: (e) => <>{e.version_info || "—"}</> },
-            ...(showCheckTime
-              ? [{ key: "checked" as const, label: t("dashboard.checked"), render: (e: ListEntry) => <span style={{ color: "var(--text-dim)", fontSize: 13 }}>{e.last_check || "—"}</span> }]
-              : []),
-            { key: "status", label: t("dashboard.status"), render: (e) => (
-              <span style={{ color: statusColor(e), fontSize: 13, fontWeight: 600 }}>
-                {statusLabel(e)}
-              </span>
-            )},
-          ]}
-          data={displayed}
-          rowKey={(e) => `${e.sw_id}-${e.channel_name}`}
-        />
-      )}
-
-      <CheckUpdatesModal
-        open={checkModalOpen}
-        onClose={() => {
-          setCheckModalOpen(false);
-          load();
-        }}
-      />
-      <RefreshStatusModal
-        open={refreshModalOpen}
-        onClose={() => {
-          setRefreshModalOpen(false);
-          load();
-        }}
-      />
-    </div>
-  );
+    );
 }

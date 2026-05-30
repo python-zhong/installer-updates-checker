@@ -4,10 +4,10 @@
 
 以下参数必须放在子命令**之前**：
 
-| 参数 | 说明 |
-|------|------|
-| `--color <MODE>` | 颜色模式：`auto`、`always`、`never`（默认：`auto`） |
-| `--data-dir <PATH>` | 指定实例数据目录 |
+| 参数                | 说明                                                |
+| ------------------- | --------------------------------------------------- |
+| `--color <MODE>`    | 颜色模式：`auto`、`always`、`never`（默认：`auto`） |
+| `--data-dir <PATH>` | 指定实例数据目录                                    |
 
 ## `init` — 初始化实例
 
@@ -39,14 +39,15 @@ instckr check --include-ids "firefox:stable:beta,chrome"     # 混合频道和�
 instckr check --retry 3
 ```
 
-| 参数 | 说明 |
-|------|------|
-| `-q`, `--quiet` | 隐藏每个源的检查输出 |
-| `--include-ids <IDS>` | 逗号分隔的要检查的条目。使用 `id:channel` 选择特定频道，频道可用 `:` 进一步拆分（如 `vim.vim:stable:beta` 选择两个频道）；纯 id 选择该软件的所有频道（精确匹配，不区分大小写） |
+| 参数                  | 说明                                                                                                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-q`, `--quiet`       | 隐藏每个源的检查输出                                                                                                                                                                                       |
+| `--include-ids <IDS>` | 逗号分隔的要检查的条目。使用 `id:channel` 选择特定频道，频道可用 `:` 进一步拆分（如 `vim.vim:stable:beta` 选择两个频道）；纯 id 选择该软件的所有频道（精确匹配，不区分大小写）                             |
 | `--exclude-ids <IDS>` | 逗号分隔的要跳过的条目。使用 `id:channel` 排除特定频道，频道可用 `:` 进一步拆分（如 `vim.vim:stable:beta` 排除两个频道）；纯 id 跳过该软件的所有频道。优先级高于 `--include-ids`（精确匹配，不区分大小写） |
-| `--retry <N>` | 失败时最多重试 N 次（默认: 3） |
+| `--retry <N>`         | 失败时最多重试 N 次（默认: 3）                                                                                                                                                                             |
 
 > **关于 `--include-ids` / `--exclude-ids` 令牌验证的说明：**
+>
 > - 连续逗号产生的空条目（如 `vim.vim,,other`）会被静默忽略。
 > - 单独的 `:`（无 id、无频道）会发出警告并跳过。
 > - 以 `:` 开头的令牌（如 `:stable`）会发出警告并跳过。
@@ -63,13 +64,13 @@ instckr list --include-id "7zip.7zip"
 instckr list --include-name "7-Zip"
 ```
 
-| 参数 | 说明 |
-|------|------|
-| `--format <FORMAT>` | 输出格式：`table`（默认）或 `json` |
-| `--include-id <ID>` | 按软件 id 过滤（子串匹配，不区分大小写） |
+| 参数                    | 说明                                     |
+| ----------------------- | ---------------------------------------- |
+| `--format <FORMAT>`     | 输出格式：`table`（默认）或 `json`       |
+| `--include-id <ID>`     | 按软件 id 过滤（子串匹配，不区分大小写） |
 | `--include-name <NAME>` | 按软件名称过滤（子串匹配，不区分大小写） |
-| `-o`, `--only-outdated` | 只显示有可用更新的软件 |
-| `--with-check-time` | 在输出中包含上次检查时间 |
+| `-o`, `--only-outdated` | 只显示有可用更新的软件                   |
+| `--with-check-time`     | 在输出中包含上次检查时间                 |
 
 > `--include-id` 和 `--include-name` 互斥。两者均为子串匹配，例如 `--include-id "7zip"` 可匹配 `7zip.7zip`。
 
@@ -82,8 +83,8 @@ instckr show 7zip.7zip
 instckr show 7zip.7zip --format json
 ```
 
-| 参数 | 说明 |
-|------|------|
+| 参数                | 说明                              |
+| ------------------- | --------------------------------- |
 | `--format <FORMAT>` | 输出格式：`text`（默认）或 `json` |
 
 ## `refresh` — 确认当前版本
@@ -92,7 +93,16 @@ instckr show 7zip.7zip --format json
 
 ```bash
 instckr refresh
+instckr refresh -q
+instckr refresh --include-ids "7zip.7zip,vlc.vlc"
+instckr refresh --exclude-ids "7zip.7zip"
 ```
+
+| 参数                  | 说明                                                     |
+| --------------------- | -------------------------------------------------------- |
+| `-q`, `--quiet`       | 隐藏每个源的检查输出                                     |
+| `--include-ids <IDS>` | 逗号分隔的要刷新的条目。使用 `id:channel` 选择特定频道。 |
+| `--exclude-ids <IDS>` | 逗号分隔的要跳过的条目。使用 `id:channel` 跳过特定频道。 |
 
 ## `repo` — 管理配置文件
 

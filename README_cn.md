@@ -52,23 +52,26 @@ winget-id = "7zip.7zip"
 name = "stable"
 ```
 
+可通过 `[[sources]]` 定义自定义来源模板，避免重复配置——详情见 [doc/config-file_cn.md](doc/config-file_cn.md#自定义来源)。
+
 ## 支持的数据源类型
 
-| 类型 | 说明 |
-|------|------|
-| `github-release` | GitHub 最新 Release（tag 或 title） |
-| `github-repo`    | 仓库分支的最新 commit SHA |
-| `webpage-tag`    | CSS 选择器匹配元素的文本内容 |
-| `webpage-text`   | 整个页面的正则匹配 |
-| `fixed-link`     | HEAD 请求（文件名或时间戳策略） |
-| `external-command` | 执行外部命令并解析 stdout |
-| `json` | 从 URL 获取 JSON 并提取值 |
+| 类型                  | 说明                                            |
+| --------------------- | ----------------------------------------------- |
+| `github-release`      | GitHub 最新 Release（tag 或 title）             |
+| `github-repo`         | 仓库分支的最新 commit SHA                       |
+| `github-tag`          | GitHub 仓库的最新 git tag                       |
+| `webpage-tag`         | CSS 选择器匹配元素的文本内容                    |
+| `webpage-text`        | 整个页面的正则匹配                              |
+| `fixed-link`          | HEAD 请求（文件名或时间戳策略）                 |
+| `external-command`    | 执行外部命令并解析 stdout                       |
+| `json`                | 从 URL 获取 JSON 并提取值                       |
 | `sourceforge-release` | SourceForge 最新发布版本（`best_release.json`） |
-| `winget`         | Windows 包管理器缓存 |
+| `winget`              | Windows 包管理器缓存                            |
 
 ## 命令
 
-完整命令参考（`init`、`check`、`list`、`show`、`refresh`）请参见 [doc/commands_cn.md](doc/commands_cn.md)。
+完整命令参考（`init`、`check`、`list`、`show`、`refresh`、`repo`）请参见 [doc/commands_cn.md](doc/commands_cn.md)。
 
 ## 工具
 
@@ -132,6 +135,7 @@ npm start
 ```
 
 功能：
+
 - 输入 URL 或打开本地 HTML 文件（通过 Node.js 获取，不执行任何 JS — 只拿服务端原始 HTML）
 - 语法高亮的源码视图中点击任意元素，自动生成 CSS 选择器
 - 按标签名、属性或文本内容搜索，支持键盘导航（Enter / Shift+Enter）

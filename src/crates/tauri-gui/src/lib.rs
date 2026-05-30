@@ -1,12 +1,15 @@
 pub mod commands;
 
-use std::collections::HashMap;
 use instckr_core::Runtime;
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use tauri::Emitter;
 use tauri::Manager;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, MenuItemKind, SubmenuBuilder};
+
+use crate::commands::config::{load_config, save_config};
 
 pub struct AppState {
     pub runtime: Mutex<Runtime>,
@@ -27,21 +30,24 @@ pub fn run() {
             // Create native menu handles during setup (fast, on main thread).
             // Don't set_menu yet — defer to frontend's init_menu call so the menu
             // remains hidden until the UI is loaded.
-            let select_dir = MenuItemBuilder::with_id("select_dir", "Select Dir").build(app)?;
-            let close_dir = MenuItemBuilder::with_id("close_dir", "Close Dir").build(app)?;
+            let select_dir = MenuItemBuilder::with_id("select_dir", "&Select Dir").build(app)?;
+            let close_dir = MenuItemBuilder::with_id("close_dir", "Close &Dir").build(app)?;
             close_dir.set_enabled(false)?;
-            let config_item = MenuItemBuilder::with_id("config-app", "Config").build(app)?;
-            let about = MenuItemBuilder::with_id("about", "About").build(app)?;
+            let config_item = MenuItemBuilder::with_id("config-app", "Con&fig").build(app)?;
+            let quit_item = MenuItemBuilder::with_id("quit", "&Quit").build(app)?;
+            let about = MenuItemBuilder::with_id("about", "&About").build(app)?;
 
-            let file_menu = SubmenuBuilder::new(app, "File")
+            let file_menu = SubmenuBuilder::new(app, "&File")
                 .id("file-menu")
                 .item(&select_dir)
                 .item(&close_dir)
                 .separator()
                 .item(&config_item)
+                .separator()
+                .item(&quit_item)
                 .build()?;
 
-            let help_menu = SubmenuBuilder::new(app, "Help")
+            let help_menu = SubmenuBuilder::new(app, "&Help")
                 .id("help-menu")
                 .item(&about)
                 .build()?;
@@ -55,6 +61,7 @@ pub fn run() {
             items.insert("select_dir".into(), MenuItemKind::MenuItem(select_dir));
             items.insert("close_dir".into(), MenuItemKind::MenuItem(close_dir));
             items.insert("config-app".into(), MenuItemKind::MenuItem(config_item));
+            items.insert("quit".into(), MenuItemKind::MenuItem(quit_item));
             items.insert("about".into(), MenuItemKind::MenuItem(about));
             items.insert("file-menu".into(), MenuItemKind::Submenu(file_menu));
             items.insert("help-menu".into(), MenuItemKind::Submenu(help_menu));
@@ -63,11 +70,75 @@ pub fn run() {
                 menu: Mutex::new(Some(menu)),
                 items,
             });
+
+            // Startup: restore last directory from persisted config
+            if let Some(_window) = app.get_webview_window("main") {
+                let state = app.state::<AppState>();
+                if let Ok(mut rt) = state.runtime.lock() {
+                    let handle = app.handle();
+                    let config = load_config(handle);
+                    let behavior = config.startup_behavior.as_str();
+                    let candidate = match behavior {
+                        "default" => config.default_dir.as_deref(),
+                        "last" => config.last_dir.as_deref(),
+                        _ => None,
+                    };
+                    if let Some(dir) = candidate {
+                        let path = PathBuf::from(dir);
+                        let toml_path = path.join("repo.toml");
+                        // Validate that the config can actually be parsed
+                        let config_valid = toml_path.exists()
+                            && std::fs::read_to_string(&toml_path)
+                                .ok()
+                                .and_then(|c| instckr_core::parse_config(&c).ok())
+                                .is_some();
+                        if config_valid {
+                            rt.set_data_dir(path.clone());
+                            // Don't lock_repo here — that happens when user actually starts an operation
+                            // Save it so get_data_dir returns the right path
+                            let mut new_config = config.clone();
+                            if behavior == "last" {
+                                new_config.last_dir = Some(dir.to_string());
+                            }
+                            save_config(handle, &new_config);
+                        } else {
+                            // Notify the user but don't clear user-configured default_dir
+                            if behavior == "default" && config.default_dir.is_some() {
+                                let _ = app.emit("dir-error",
+                                    serde_json::json!({"msg": format!("Default directory '{}' is no longer valid or has an invalid config.toml", dir)}));
+                            }
+                            if behavior == "last" {
+                                // last_dir is auto-tracked — clear stale reference silently
+                                let mut new_config = config.clone();
+                                new_config.last_dir = None;
+                                save_config(handle, &new_config);
+                            }
+                        }
+                        // default_dir (user-configured) is left alone even if invalid
+                    }
+                }
+            }
+
+            // Window was created with visible: false so window-state plugin
+            // can restore saved size/position before the user sees it.
+            if let Some(window) = app.get_webview_window("main") {
+                window.show()?;
+                window.set_focus()?;
+            }
+
             Ok(())
         })
         .on_menu_event(|app, event| {
             let id = event.id().as_ref().to_string();
-            let _ = app.emit(&id, ());
+            if id == "quit" {
+                let state = app.state::<AppState>();
+                if let Ok(rt) = state.runtime.lock() {
+                    rt.unlock_repo();
+                }
+                app.exit(0);
+            } else {
+                let _ = app.emit(&id, ());
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::check::run_check,
@@ -81,6 +152,9 @@ pub fn run() {
             commands::config::check_repo_exists,
             commands::config::set_data_dir,
             commands::config::create_repo_dir,
+            commands::config::close_repo,
+            commands::config::get_app_config,
+            commands::config::set_app_config,
             commands::fetch::fetch_html,
             commands::fetch::open_file_dialog,
             commands::repo_edit::get_repository_json,

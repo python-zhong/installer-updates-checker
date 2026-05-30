@@ -53,37 +53,44 @@ winget-id = "7zip.7zip"
 name = "stable"
 ```
 
+Custom source templates can be defined via `[[sources]]` to avoid repeating
+common configuration — see [doc/config-file.md](doc/config-file.md#custom-sources)
+for details.
+
 ## Source Types
 
-| Type | Description |
-|------|-------------|
-| `github-release` | Latest GitHub Release (tag or title) |
-| `github-repo`    | Latest commit SHA of a repo branch |
-| `webpage-tag`    | CSS selector matched element text |
-| `webpage-text`   | Full page text regex search |
-| `fixed-link`     | HEAD request (filename/date strategy) |
-| `external-command` | Execute an external command and parse stdout |
-| `json` | Fetch JSON from a URL and extract a value |
+| Type                  | Description                                           |
+| --------------------- | ----------------------------------------------------- |
+| `github-release`      | Latest GitHub Release (tag or title)                  |
+| `github-repo`         | Latest commit SHA of a repo branch                    |
+| `github-tag`          | Latest git tag from a GitHub repository               |
+| `webpage-tag`         | CSS selector matched element text                     |
+| `webpage-text`        | Full page text regex search                           |
+| `fixed-link`          | HEAD request (filename/date strategy)                 |
+| `external-command`    | Execute an external command and parse stdout          |
+| `json`                | Fetch JSON from a URL and extract a value             |
 | `sourceforge-release` | Latest release from SourceForge (`best_release.json`) |
-| `winget`         | Windows Package Manager cache |
+| `winget`              | Windows Package Manager cache                         |
 
 ## Commands
 
-See [doc/commands.md](doc/commands.md) for the full commands reference (`init`, `check`, `list`, `show`, `refresh`).
+See [doc/commands.md](doc/commands.md) for the full commands reference (`init`, `check`, `list`, `show`, `refresh`, `repo`).
 
 ## Tools
 
 ### fetch_json.py
 
 A Python 3 script that fetches JSON from a URL and extracts a value using a dot-separated
-path.  Designed as a demo for writing `external-command` data sources in `repo.toml`.
+path. Designed as a demo for writing `external-command` data sources in `repo.toml`.
 
 > **Tip:** For the same functionality as a built-in source (no Python required), use the
 > [`json`](#source-types) source type — see [doc/config-file.md](doc/config-file.md#json).
 
 ```bash
-python3 tools/scripts/fetch_json.py <url> <json-path>
+python3 tools/scripts/fetch_json.py [options] <url> <json-path>
 ```
+
+Supports `--method`, `--data`, `-H`/`--headers`, and `--no-browser-ua` options. See `tools/scripts/README.md` for details.
 
 The path supports dictionary keys and numeric array indices:
 
@@ -104,7 +111,7 @@ python3 tools/scripts/fetch_json.py \
   data.results.0.version
 ```
 
-The repository ships ready-to-use scripts under `tools/scripts/`.  Copy one
+The repository ships ready-to-use scripts under `tools/scripts/`. Copy one
 (or symlink it) into your data directory's `scripts/` folder, then wire it up
 in `repo.toml`:
 
@@ -133,6 +140,7 @@ npm start
 ```
 
 Features:
+
 - Fetch URL or open local HTML file (no JavaScript execution — raw server-side HTML only)
 - Click elements in syntax-highlighted source view to generate `scraper`-compatible CSS selectors
 - Search by tag name, attribute, or text content with keyboard navigation

@@ -57,16 +57,22 @@ fn parse_env(config: &TOMLTable) -> Result<Option<Vec<(String, String)>>, Runtim
 #[derive(Param, Clone)]
 #[param_source("external-command")]
 pub struct ExternalCommandParams {
+    /// Command and arguments to execute (specified as arg0, arg1, arg2, ... in config).
     #[param(toml = "arg", parser = parse_args, hint_name = "arg0", hint_required)]
     pub args: Vec<String>,
+    /// Regex to extract the version string from the command's stdout.
     #[param(toml = "version-regex", type = ParamType::String, required)]
     pub version_regex: String,
-    #[param(toml = "version-type", type = ParamType::String)]
+    /// How to parse the extracted version string.
+    #[param(toml = "version-type", type = ParamType::String, choices = ["text", "dotted", "date", "datetime"])]
     pub version_type: Option<String>,
+    /// Environment variables to set for the command.
     #[param(toml = "env", parser = parse_env, hint_name = "env", hint_type = ParamType::Json)]
     pub env: Option<Vec<(String, String)>>,
+    /// Working directory for the command (defaults to the script directory).
     #[param(toml = "cwd", type = ParamType::String)]
     pub cwd: Option<String>,
+    /// Command timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }

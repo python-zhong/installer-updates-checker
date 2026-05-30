@@ -10,8 +10,10 @@ pub enum RuntimeError {
     RepoDirError(String),
     #[error("config parsing error: {0}")]
     TOMLParse(#[from] toml::de::Error),
-    #[error("invalid version-type: {0}")]
-    InvalidVersionType(String),
+    #[error("invalid value: {0}")]
+    InvalidValue(String),
+    #[error("invalid config: {0}")]
+    InvalidConfig(String),
     #[error("incorrect config: unknown source: {0}")]
     UnknownSource(String),
     #[error("incorrect config: unknown condition: {0}")]
@@ -28,6 +30,8 @@ pub enum RuntimeError {
     TransientError(SourceKind, String),
     #[error("{0} check(s) failed")]
     CheckFailed(u32),
+    #[error("check task panicked: {0}")]
+    TaskPanicked(String),
 }
 
 /// An uninhabitable type, used as the error type for infallible conversions.
@@ -38,5 +42,11 @@ impl RuntimeError {
     /// Whether the error is a transient network failure worth retrying.
     pub fn is_retryable(&self) -> bool {
         matches!(self, Self::TransientError(..))
+    }
+}
+
+impl From<Void> for RuntimeError {
+    fn from(v: Void) -> Self {
+        match v {}
     }
 }

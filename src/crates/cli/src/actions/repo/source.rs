@@ -1,9 +1,9 @@
 use toml_edit::{Item, Table};
 
 use colored::Colorize;
-use instckr_core::Runtime;
-use instckr_core::RuntimeError;
-use instckr_core::{known_param_names_for, required_param_names_for};
+use instckr_core::{
+    Runtime, RuntimeError, known_param_names_for, param_hints_for, required_param_names_for,
+};
 
 use super::ValueType;
 use super::helpers;
@@ -162,20 +162,32 @@ pub fn channel_unset(
     helpers::write_doc(runtime, &doc)
 }
 
+/// Format a param name with its choices annotation, e.g. `type [tag|title]`.
+fn fmt_param(name: &str, hints: &[instckr_core::params::ParamHint]) -> String {
+    if let Some(h) = hints.iter().find(|h| h.name == name)
+        && !h.choices.is_empty()
+    {
+        format!("{} [{}]", name, h.choices.join("|"))
+    } else {
+        name.to_string()
+    }
+}
+
 /// Print warnings/hints about unfilled required and available optional params.
 fn warn_after_add(runtime: &Runtime, source_type: &str) {
+    let hints = param_hints_for(source_type);
+
     let Some(required) = required_param_names_for(source_type) else {
         // Custom source: fall back to showing all known params as hint.
         let Ok(doc) = helpers::read_doc(runtime) else {
             return;
         };
-        let Some(params) = helpers::resolved_known_params(&doc, source_type, &mut Vec::new())
-        else {
+        let Some(params) = helpers::resolved_known_params(&doc, source_type) else {
             return;
         };
         if !params.is_empty() {
             println!(
-                "  {} known params for '{source_type}': {}",
+                "{} known params for '{source_type}': {}",
                 "Hint:".yellow(),
                 params.join(", ")
             );
@@ -183,10 +195,20 @@ fn warn_after_add(runtime: &Runtime, source_type: &str) {
         return;
     };
     if !required.is_empty() {
+        let formatted: Vec<_> = required
+            .iter()
+            .map(|n| {
+                if let Some(h) = hints {
+                    fmt_param(n, h)
+                } else {
+                    n.to_string()
+                }
+            })
+            .collect();
         println!(
-            "  {} required params for '{source_type}': {}",
+            "{} required params for '{source_type}': {}",
             "Warning:".yellow().bold(),
-            required.join(", ")
+            formatted.join(", ")
         );
     }
     // Show optional params as hint (all known minus required).
@@ -197,10 +219,20 @@ fn warn_after_add(runtime: &Runtime, source_type: &str) {
             .copied()
             .collect();
         if !optional.is_empty() {
+            let formatted: Vec<_> = optional
+                .iter()
+                .map(|n| {
+                    if let Some(h) = hints {
+                        fmt_param(n, h)
+                    } else {
+                        n.to_string()
+                    }
+                })
+                .collect();
             println!(
-                "  {} optional params for '{source_type}': {}",
+                "{} optional params for '{source_type}': {}",
                 "Hint:".cyan(),
-                optional.join(", ")
+                formatted.join(", ")
             );
         }
     }

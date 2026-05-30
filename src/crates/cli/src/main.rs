@@ -40,6 +40,10 @@ async fn main() {
             eprintln!("{}: {}", "error".red().bold(), e);
             std::process::exit(1);
         }
+        if let Err(e) = runtime.lock_repo() {
+            eprintln!("{}: {}", "error".red().bold(), e);
+            std::process::exit(1);
+        }
     }
     let action: Box<dyn Action> = match command {
         Command::Check {
@@ -80,6 +84,7 @@ async fn main() {
         Command::Repo { command } => Box::new(actions::repo::Repo::new(command)),
     };
     if let Err(e) = action.invoke(&runtime).await {
+        runtime.unlock_repo();
         if CANCELLED.load(Ordering::SeqCst) {
             // Don't show error on Ctrl-C
             std::process::exit(130);
@@ -87,4 +92,5 @@ async fn main() {
         eprintln!("{}: {}", "error".red().bold(), e);
         std::process::exit(1);
     }
+    runtime.unlock_repo();
 }

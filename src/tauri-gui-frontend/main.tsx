@@ -15,18 +15,18 @@ import { loader } from "@monaco-editor/react";
 import editorWorker from "monaco-editor/esm/vs/editor/editor.worker.js?worker";
 
 self.MonacoEnvironment = {
-  getWorker() {
-    return new editorWorker();
-  },
+    getWorker() {
+        return new editorWorker();
+    },
 };
 
 // Point @monaco-editor/react to the local instance instead of CDN
 loader.config({ monaco });
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <ThemeProvider>
-      <App />
-    </ThemeProvider>
-  </React.StrictMode>,
+    <React.StrictMode>
+        <ThemeProvider>
+            <App />
+        </ThemeProvider>
+    </React.StrictMode>,
 );

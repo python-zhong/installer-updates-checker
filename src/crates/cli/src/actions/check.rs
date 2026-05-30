@@ -296,18 +296,18 @@ impl Action for Check {
         // Run all checks concurrently, limited by a semaphore so we don't
         // overwhelm network resources or hit GitHub rate limits.
         let semaphore = Arc::new(Semaphore::new(10));
+        let total_items = items.len();
         let mut join_set = tokio::task::JoinSet::new();
         for item in items {
             let rt = runtime.clone();
             let sem = semaphore.clone();
             join_set.spawn(async move {
-                let _permit = sem.acquire().await.expect("semaphore closed");
+                let _permit = sem.acquire().await.ok();
                 let result = item.source.check(&rt).await;
                 (result, item)
             });
         }
 
-        let mut total_retries = 0u32;
         while let Some(joined) = join_set.join_next().await {
             // Check for Ctrl-C
             if CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
@@ -317,9 +317,7 @@ impl Action for Check {
                 break;
             }
 
-            let (result, item) = joined.map_err(|e| {
-                RuntimeError::IO(std::io::Error::other(format!("check task panicked: {e}")))
-            })?;
+            let (result, item) = joined.map_err(|e| RuntimeError::TaskPanicked(e.to_string()))?;
 
             match result {
                 Ok(version) => {
@@ -353,7 +351,6 @@ impl Action for Check {
                             item.label,
                             format!("{e} (will retry)").yellow(),
                         );
-                        total_retries += 1;
                         retry_queue.push_back(RetryItem {
                             label: item.label,
                             sw_name: item.sw_name,
@@ -366,7 +363,7 @@ impl Action for Check {
                         });
                     } else {
                         println!(
-                            "     {} {} ... {}",
+                            "{} {} ... {}",
                             "Failed".bold().red(),
                             item.label,
                             format!("{e}").yellow(),
@@ -444,23 +441,32 @@ impl Action for Check {
         db.remove_unused(&config.softwares)?;
 
         if !self.quiet {
-            let summary = if failed == 0 {
-                format!(
-                    "Channeled: {} succeeded, {} channeled",
-                    success, total_retries
-                )
-                .green()
-                .bold()
-                .to_string()
+            let was_cancelled = CANCELLED.load(std::sync::atomic::Ordering::Relaxed);
+            let completed = success + failed;
+            let cancelled = total_items.saturating_sub(completed as usize);
+            let title = if was_cancelled {
+                "Cancelled"
             } else {
-                format!(
-                    "Channeled: {} succeeded, {} failed, {} channeled",
-                    success, failed, total_retries
-                )
-                .bold()
-                .to_string()
+                "Completed"
             };
-            println!("{summary}");
+            let summary = if was_cancelled {
+                format!(
+                    "{}: {} succeeded, {} failed, {} cancelled",
+                    title, success, failed, cancelled
+                )
+            } else if failed == 0 {
+                format!("{}: {} succeeded", title, success)
+            } else {
+                format!("{}: {} succeeded, {} failed", title, success, failed)
+            };
+            let colored = if was_cancelled {
+                summary.yellow().bold()
+            } else if failed == 0 {
+                summary.green().bold()
+            } else {
+                summary.bold()
+            };
+            println!("{colored}");
         }
 
         if failed > 0 {

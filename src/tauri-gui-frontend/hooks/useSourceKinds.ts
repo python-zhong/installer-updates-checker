@@ -1,65 +1,91 @@
 import { useState, useEffect, useMemo } from "react";
-import {
-  type SourceSchema,
-  loadSchemas,
-  getCachedSchemas,
-  SOURCE_KINDS,
-  SOURCE_PARAMS,
-  REQUIRED_PARAMS,
-  BOOLEAN_PARAMS,
-  OBJECT_PARAMS,
-  NUMBER_PARAMS,
-} from "../constants/sourceKinds";
+import { type SourceSchema } from "../constants/sourceKinds";
 
 export interface SourceKindsData {
-  loading: boolean;
-  schemas: SourceSchema[] | null;
-  kinds: string[];
-  sourceParams: Record<string, string[]>;
-  requiredParams: Record<string, string[]>;
-  booleanParams: Set<string>;
-  objectParams: Set<string>;
-  numberParams: Set<string>;
+    loading: boolean;
+    schemas: SourceSchema[] | null;
+    kinds: string[];
+    kindDescriptions: Record<string, string>;
+    sourceParams: Record<string, string[]>;
+    requiredParams: Record<string, string[]>;
+    booleanParams: Set<string>;
+    objectParams: Set<string>;
+    numberParams: Set<string>;
+    choiceParams: Record<string, Record<string, string[]>>;
+    paramDescriptions: Record<string, Record<string, string>>;
 }
 
 export function useSourceKinds(): SourceKindsData {
-  const [schemas, setSchemas] = useState<SourceSchema[] | null>(getCachedSchemas);
+    const [schemas, setSchemas] = useState<SourceSchema[] | null>(null);
 
-  useEffect(() => {
-    if (!getCachedSchemas()) {
-      loadSchemas().then(setSchemas).catch(() => {});
-    }
-  }, []);
+    useEffect(() => {
+        (async () => {
+            try {
+                const { invoke } = await import("@tauri-apps/api/core");
+                const result = await invoke<SourceSchema[]>("get_source_schemas");
+                setSchemas(result);
+            } catch {}
+        })();
+    }, []);
 
-  return useMemo(() => {
-    if (schemas) {
-      const kinds = schemas.map((s) => s.kind);
-      const sourceParams: Record<string, string[]> = {};
-      const requiredParams: Record<string, string[]> = {};
-      const booleanParams = new Set<string>();
-      const objectParams = new Set<string>();
-      const numberParams = new Set<string>();
-      for (const s of schemas) {
-        sourceParams[s.kind] = s.params.map((p) => p.name);
-        requiredParams[s.kind] = s.params.filter((p) => p.required).map((p) => p.name);
-        for (const p of s.params) {
-          if (p.param_type === "Bool") booleanParams.add(p.name);
-          else if (p.param_type === "Json") objectParams.add(p.name);
-          else if (p.param_type === "Number") numberParams.add(p.name);
+    return useMemo(() => {
+        if (!schemas) {
+            return {
+                loading: true,
+                schemas: null,
+                kinds: [],
+                kindDescriptions: {},
+                sourceParams: {},
+                requiredParams: {},
+                booleanParams: new Set(),
+                objectParams: new Set(),
+                numberParams: new Set(),
+                choiceParams: {},
+                paramDescriptions: {},
+            };
         }
-      }
-      return { loading: false, schemas, kinds, sourceParams, requiredParams, booleanParams, objectParams, numberParams };
-    }
 
-    return {
-      loading: true,
-      schemas: null,
-      kinds: SOURCE_KINDS,
-      sourceParams: SOURCE_PARAMS,
-      requiredParams: REQUIRED_PARAMS,
-      booleanParams: BOOLEAN_PARAMS,
-      objectParams: OBJECT_PARAMS,
-      numberParams: NUMBER_PARAMS,
-    };
-  }, [schemas]);
+        const kinds = schemas.map((s) => s.kind);
+        const sourceParams: Record<string, string[]> = {};
+        const requiredParams: Record<string, string[]> = {};
+        const kindDescriptions: Record<string, string> = {};
+        const booleanParams = new Set<string>();
+        const objectParams = new Set<string>();
+        const numberParams = new Set<string>();
+        const choiceParams: Record<string, Record<string, string[]>> = {};
+        const paramDescriptions: Record<string, Record<string, string>> = {};
+        for (const s of schemas) {
+            sourceParams[s.kind] = s.params.map((p) => p.name);
+            requiredParams[s.kind] = s.params.filter((p) => p.required).map((p) => p.name);
+            if (s.description) {
+                kindDescriptions[s.kind] = s.description;
+            }
+            for (const p of s.params) {
+                if (p.param_type === "Bool") booleanParams.add(p.name);
+                else if (p.param_type === "Json") objectParams.add(p.name);
+                else if (p.param_type === "Number") numberParams.add(p.name);
+                if (p.choices && p.choices.length > 0) {
+                    if (!choiceParams[s.kind]) choiceParams[s.kind] = {};
+                    choiceParams[s.kind][p.name] = p.choices;
+                }
+                if (p.description) {
+                    if (!paramDescriptions[s.kind]) paramDescriptions[s.kind] = {};
+                    paramDescriptions[s.kind][p.name] = p.description;
+                }
+            }
+        }
+        return {
+            loading: false,
+            schemas,
+            kinds,
+            kindDescriptions,
+            sourceParams,
+            requiredParams,
+            booleanParams,
+            objectParams,
+            numberParams,
+            choiceParams,
+            paramDescriptions,
+        };
+    }, [schemas]);
 }

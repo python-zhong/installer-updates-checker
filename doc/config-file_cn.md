@@ -60,15 +60,15 @@ api-key = "github_pat_..."
 
 从 GitHub 最新 Release 中获取版本信息。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `repo` | 是 | — | GitHub 仓库名，格式 `owner/repo` |
-| `type` | 是 | — | `"tag"`（取 tag_name）或 `"title"`（取 release title） |
-| `version-regex` | 是 | — | 从 tag/title 中提取版本的正则表达式 |
-| `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub） |
-| `api-key` | 否 | — | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量 |
-| `include-prerelease` | 否 | `false` | 为 `true` 时，回退模式也会匹配预发布版；详见下方说明 |
-| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
+| 参数                 | 必需 | 默认值                   | 说明                                                                        |
+| -------------------- | ---- | ------------------------ | --------------------------------------------------------------------------- |
+| `repo`               | 是   | —                        | GitHub 仓库名，格式 `owner/repo`                                            |
+| `type`               | 是   | —                        | 要获取的发布数据类型。可选值：`"tag"`（发布标签）或 `"title"`（发布标题）。 |
+| `version-regex`      | 是   | —                        | 从 tag/title 中提取版本的正则表达式                                         |
+| `base-url`           | 否   | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub）                                    |
+| `api-key`            | 否   | —                        | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量         |
+| `include-prerelease` | 否   | `false`                  | 为 `true` 时，回退模式也会匹配预发布版；详见下方说明                        |
+| `timeout`            | 否   | `30`                     | HTTP 请求超时时间（秒）                                                     |
 
 ```toml
 [softwares.sources.github-release]
@@ -78,6 +78,7 @@ version-regex = '(?P<version>.+)'
 ```
 
 > **说明：**
+>
 > - 如果 `version-regex` 无法匹配最新 release，会自动回退到遍历所有 releases，返回最新一个能匹配的版本。
 > - 回退时默认跳过预发布版。设置 `include-prerelease = true` 以同时考虑预发布版。
 
@@ -85,14 +86,14 @@ version-regex = '(?P<version>.+)'
 
 获取 GitHub 仓库最新 commit 的 SHA（用于追踪开发版）。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `repo` | 是 | — | GitHub 仓库名，格式 `owner/repo` |
-| `branch` | 否 | 默认分支 | 目标分支名 |
-| `sha-length` | 否 | `12` | 短 SHA 长度（范围 6–40）；例如 `7` 表示 7 位 SHA |
-| `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL |
-| `api-key` | 否 | — | GitHub API 密钥；未设置时回退到 `GH_TOKEN` 环境变量 |
-| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
+| 参数         | 必需 | 默认值                   | 说明                                                |
+| ------------ | ---- | ------------------------ | --------------------------------------------------- |
+| `repo`       | 是   | —                        | GitHub 仓库名，格式 `owner/repo`                    |
+| `branch`     | 否   | 默认分支                 | 目标分支名                                          |
+| `sha-length` | 否   | `12`                     | 短 SHA 长度（范围 6–40）；例如 `7` 表示 7 位 SHA    |
+| `base-url`   | 否   | `https://api.github.com` | GitHub API 基础 URL                                 |
+| `api-key`    | 否   | —                        | GitHub API 密钥；未设置时回退到 `GH_TOKEN` 环境变量 |
+| `timeout`    | 否   | `30`                     | HTTP 请求超时时间（秒）                             |
 
 ```toml
 [softwares.sources.github-repo]
@@ -104,13 +105,13 @@ branch = "main"
 
 从 GitHub 仓库的 git tag 中获取版本信息。适用于项目打了 tag 但未使用 GitHub Releases 的情况。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `repo` | 是 | — | GitHub 仓库名，格式 `owner/repo` |
-| `version-regex` | 是 | — | 从 tag 名提取版本的正则表达式 |
-| `base-url` | 否 | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub） |
-| `api-key` | 否 | — | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量 |
-| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
+| 参数            | 必需 | 默认值                   | 说明                                                                |
+| --------------- | ---- | ------------------------ | ------------------------------------------------------------------- |
+| `repo`          | 是   | —                        | GitHub 仓库名，格式 `owner/repo`                                    |
+| `version-regex` | 是   | —                        | 从 tag 名提取版本的正则表达式                                       |
+| `base-url`      | 否   | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub）                            |
+| `api-key`       | 否   | —                        | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量 |
+| `timeout`       | 否   | `30`                     | HTTP 请求超时时间（秒）                                             |
 
 ```toml
 [softwares.sources.github-tag]
@@ -124,15 +125,15 @@ version-regex = 'v(?P<version>[0-9.]+)'
 
 抓取网页中 CSS 选择器匹配元素的文本内容，再用正则提取版本。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `url` | 是 | — | 目标网页 URL |
-| `selector` | 是 | — | CSS 选择器 |
-| `version-regex` | 是 | — | 从元素纯文本中提取版本的正则 |
-| `headers` | 否 | — | 自定义 HTTP 请求头（见下方说明） |
-| `entire-tag` | 否 | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本 |
-| `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent（某些源如 SourceForge 需要） |
-| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
+| 参数            | 必需 | 默认值  | 说明                                                                  |
+| --------------- | ---- | ------- | --------------------------------------------------------------------- |
+| `url`           | 是   | —       | 目标网页 URL                                                          |
+| `selector`      | 是   | —       | CSS 选择器                                                            |
+| `version-regex` | 是   | —       | 从元素纯文本中提取版本的正则                                          |
+| `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）                                      |
+| `entire-tag`    | 否   | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本      |
+| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent（某些源如 SourceForge 需要） |
+| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                                               |
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -148,13 +149,13 @@ Referer = "https://example.com"
 
 抓取整个网页的文本内容，用正则全局搜索版本。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `url` | 是 | — | 目标网页 URL |
-| `version-regex` | 是 | — | 从页面全文匹配版本的正则 |
-| `headers` | 否 | — | 自定义 HTTP 请求头（见下方说明） |
-| `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
-| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
+| 参数            | 必需 | 默认值  | 说明                                     |
+| --------------- | ---- | ------- | ---------------------------------------- |
+| `url`           | 是   | —       | 目标网页 URL                             |
+| `version-regex` | 是   | —       | 从页面全文匹配版本的正则                 |
+| `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）         |
+| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
+| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                  |
 
 ```toml
 [softwares.sources.webpage-text]
@@ -172,14 +173,14 @@ version-regex = '(?P<version>.+)'
 
 `version-in-url` 和 `version-in-filename` 互斥，不能同时使用。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `url` | 是 | — | 目标文件 URL |
-| `version-in-url` | 否 | — | 从最终 URL 提取版本的正则；与 `version-in-filename` 互斥 |
-| `version-in-filename` | 否 | — | 从文件名提取版本的正则；与 `version-in-url` 互斥 |
-| `headers` | 否 | — | 自定义 HTTP 请求头（见下方说明） |
-| `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
-| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
+| 参数                  | 必需 | 默认值  | 说明                                                     |
+| --------------------- | ---- | ------- | -------------------------------------------------------- |
+| `url`                 | 是   | —       | 目标文件 URL                                             |
+| `version-in-url`      | 否   | —       | 从最终 URL 提取版本的正则；与 `version-in-filename` 互斥 |
+| `version-in-filename` | 否   | —       | 从文件名提取版本的正则；与 `version-in-url` 互斥         |
+| `headers`             | 否   | —       | 自定义 HTTP 请求头（见下方说明）                         |
+| `no-browser-ua`       | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent                 |
+| `timeout`             | 否   | `30`    | HTTP 请求超时时间（秒）                                  |
 
 ```toml
 [softwares.sources.fixed-link]
@@ -199,13 +200,13 @@ version-in-url = '/(?P<version>[0-9.]+)/'
 
 > **提示：** `tools/scripts/` 目录附带了示例脚本（如 `fetch_json.py`），展示了如何编写自己的外部命令脚本。如果只需要从 JSON API 获取数据，推荐使用内置的 [`json`](#json) 来源——无需外部脚本和 Python 环境。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `arg<n>` | 是 | — | 命令及其参数，按 `<n>` 数字排序构建（n>=0） |
-| `version-regex` | 是 | — | 从 stdout 提取版本的正则 |
-| `env` | 否 | — | 设置环境变量表 |
-| `cwd` | 否 | `scripts/` | 工作目录 |
-| `timeout` | 否 | `30` | 命令执行超时时间（秒） |
+| 参数            | 必需 | 默认值     | 说明                                        |
+| --------------- | ---- | ---------- | ------------------------------------------- |
+| `arg<n>`        | 是   | —          | 命令及其参数，按 `<n>` 数字排序构建（n>=0） |
+| `version-regex` | 是   | —          | 从 stdout 提取版本的正则                    |
+| `env`           | 否   | —          | 设置环境变量表                              |
+| `cwd`           | 否   | `scripts/` | 工作目录                                    |
+| `timeout`       | 否   | `30`       | 命令执行超时时间（秒）                      |
 
 ```toml
 [softwares.sources.external-command]
@@ -222,16 +223,16 @@ PATH = "/usr/local/bin"
 
 从 URL 获取 JSON，并使用点分隔路径提取值。这是示例脚本 [`fetch_json.py`](../tools/scripts/README_cn.md) 的内置等价实现。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `url` | 是 | — | 返回 JSON 的目标 URL |
-| `json-path` | 是 | — | 点分隔路径，指向目标值（如 `tag_name`、`releases.0.tag_name`） |
-| `version-regex` | 是 | — | 从提取值中匹配版本的正则表达式 |
-| `method` | 否 | `GET` | HTTP 方法（`GET`、`POST` 等） |
-| `data` | 否 | — | 请求体（未显式设置 `method` 时隐含 POST） |
-| `headers` | 否 | — | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)） |
-| `no-browser-ua` | 否 | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
-| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
+| 参数            | 必需 | 默认值  | 说明                                                           |
+| --------------- | ---- | ------- | -------------------------------------------------------------- |
+| `url`           | 是   | —       | 返回 JSON 的目标 URL                                           |
+| `json-path`     | 是   | —       | 点分隔路径，指向目标值（如 `tag_name`、`releases.0.tag_name`） |
+| `version-regex` | 是   | —       | 从提取值中匹配版本的正则表达式                                 |
+| `method`        | 否   | `GET`   | HTTP 方法。可选值：`"GET"`、`"POST"`。                         |
+| `data`          | 否   | —       | 请求体（未显式设置 `method` 时隐含 POST）                      |
+| `headers`       | 否   | —       | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)）      |
+| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent                       |
+| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                                        |
 
 ```toml
 [softwares.sources.json]
@@ -259,12 +260,12 @@ Authorization = "Bearer YOUR_TOKEN"
 通过 SourceForge 的 `best_release.json` API 获取项目最新发布版本，
 从文件名中提取版本号。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `project` | 是 | — | SourceForge 项目名 |
-| `version-regex` | 是 | — | 从发布文件名提取版本的正则表达式 |
-| `platform` | 否 | 自动 | 平台过滤：`"windows"`、`"mac"` 或 `"linux"` |
-| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
+| 参数            | 必需 | 默认值 | 说明                                        |
+| --------------- | ---- | ------ | ------------------------------------------- |
+| `project`       | 是   | —      | SourceForge 项目名                          |
+| `version-regex` | 是   | —      | 从发布文件名提取版本的正则表达式            |
+| `platform`      | 否   | 自动   | 平台过滤：`"windows"`、`"mac"` 或 `"linux"` |
+| `timeout`       | 否   | `30`   | HTTP 请求超时时间（秒）                     |
 
 API 返回的 `filename` 字段（如 `/WinSCP/6.5.6/WinSCP-6.5.6-Setup.exe`）
 会与 `version-regex` 匹配。如果指定了 `platform`，则使用对应平台的条目；
@@ -284,12 +285,12 @@ version-regex = '(?P<version>[0-9.]+)'
 
 从 Windows 包管理器（WinGet）Source V2 缓存中查询版本。
 
-| 参数 | 必需 | 默认值 | 说明 |
-|------|------|--------|------|
-| `winget-id` | 是 | — | WinGet 包 ID |
-| `version-regex` | 否 | — | 可选正则表达式，从原始 WinGet 版本串中提取干净版本（例如去除 `v` 前缀）。未设置时直接使用缓存中的原始版本。 |
-| `source-url` | 否 | `https://cdn.winget.microsoft.com/cache` | 自定义 WinGet 缓存源 URL |
-| `timeout` | 否 | `30` | HTTP 请求超时时间（秒） |
+| 参数            | 必需 | 默认值                                   | 说明                                                                                                        |
+| --------------- | ---- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `winget-id`     | 是   | —                                        | WinGet 包 ID                                                                                                |
+| `version-regex` | 否   | —                                        | 可选正则表达式，从原始 WinGet 版本串中提取干净版本（例如去除 `v` 前缀）。未设置时直接使用缓存中的原始版本。 |
+| `source-url`    | 否   | `https://cdn.winget.microsoft.com/cache` | 自定义 WinGet 缓存源 URL                                                                                    |
+| `timeout`       | 否   | `30`                                     | HTTP 请求超时时间（秒）                                                                                     |
 
 ```toml
 [softwares.sources.winget]
@@ -313,7 +314,7 @@ WinGet 缓存在 `check` 命令的预扫描阶段自动刷新（每个唯一 `so
 
 ### 自定义请求头 `headers`
 
-`webpage-tag`、`webpage-text` 和 `fixed-link` 支持通过 `headers` 参数设置自定义 HTTP 请求头。在 TOML 中以子表形式指定：
+`webpage-tag`、`webpage-text`、`fixed-link` 和 `json` 支持通过 `headers` 参数设置自定义 HTTP 请求头。在 TOML 中以子表形式指定：
 
 ```toml
 [softwares.sources.webpage-tag.headers]
@@ -324,7 +325,7 @@ Cookie = "session=abc123"
 
 ### `no-browser-ua`
 
-`webpage-tag`、`webpage-text` 和 `fixed-link` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-browser-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
+`webpage-tag`、`webpage-text`、`fixed-link` 和 `json` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-browser-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -337,23 +338,25 @@ no-browser-ua = true
 
 > **注意：** `version-type` 仅对使用 `version-regex`、`version-in-filename` 或 `version-in-url` 的来源有意义。对于 `winget`，来源版本是内置的，因此该字段可选（无需 `version-regex`）。
 
-| 值 | 说明 |
-|----|------|
-| `"text"` | 纯文本，不做比较和合并，每个来源独立显示一行 |
-| `"dotted"` | 点分数字版本（如 `1.2.3`、`0.1.3.4-beta1+git2`），按语义比较合并。**多数来源的默认值。** |
-| `"date"` | 仅日期（如 `2024-01-15` 或 `2024.01.15`），按时间比较合并 |
-| `"datetime"` | 日期时间（如 `2024-01-15 10:30:00`），按时间比较合并 |
+| 值           | 说明                                                                                     |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `"text"`     | 纯文本，不做比较和合并，每个来源独立显示一行                                             |
+| `"dotted"`   | 点分数字版本（如 `1.2.3`、`0.1.3.4-beta1+git2`），按语义比较合并。**多数来源的默认值。** |
+| `"date"`     | 仅日期（如 `2024-01-15` 或 `2024.01.15`），按时间比较合并                                |
+| `"datetime"` | 日期时间（如 `2024-01-15 10:30:00`），按时间比较合并                                     |
 
 **各来源类型的默认值：**
 
-| 来源类型 | 默认 `version-type` | 说明 |
-|----------|-------------------|------|
-| `winget` | `dotted` | `version-regex` 可选。`version-type` 可独立设置。 |
-| `fixed-link`（有 `version-in-*`） | `dotted` | 用户可覆盖为任意类型。 |
-| `fixed-link`（无 `version-in-*`） | `datetime` | 回退到 `Last-Modified`/`Date` 头。用户**不能**设置 `version-type`——配置错误。 |
-| 其他（github-release、json 等） | `dotted` | `version-regex` 是该类来源的必填字段。`version-type` 可选（默认 `dotted`）。 |
+| 来源类型                          | 默认 `version-type` | 说明                                                                                           |
+| --------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
+| `winget`                          | `dotted`            | `version-regex` 可选。`version-type` 可独立设置。                                              |
+| `fixed-link`（有 `version-in-*`） | `dotted`            | 用户可覆盖为任意类型。                                                                         |
+| `fixed-link`（无 `version-in-*`） | `datetime`          | 回退到 `Last-Modified`/`Date` 头。`version-type` 被忽略（类型始终为 `datetime`）。             |
+| `github-repo`                     | `text`              | 取 commit SHA — 固定为 `text`。不支持 `version-type`。使用 `sha-length` 而非 `version-regex`。 |
+| 其他（github-release、json 等）   | `dotted`            | `version-regex` 是该类来源的必填字段。`version-type` 可选（默认 `dotted`）。                   |
 
 同一 channel 内多个来源若设置了相同的非 `"text"` 类型，`list` 命令会合并显示为最新版本。合并规则：
+
 - **`"dotted"`**：数字段逐位比较，短数组末尾补零。段数更多的版本优先（如 `5.3.0` > `5.3`）；段数相同时无前导零的更优（如 `3.10.303.10` > `3.010.0303.0010`）
 - **`"date"`** / **`"datetime"`**：按日期先后取最新
 - **`"text"`**：不合并，保留原始逐个来源显示
@@ -376,7 +379,7 @@ version-type = "dotted"
 ```toml
 [[sources]]
 name = "my-app-github"        # 自定义来源名称
-base = "github-release"       # 基类型：内置来源类型或其他自定义来源名称
+base = "github-release"       # 基类型：仅限内置来源类型
 
 # 声明需要的参数（由引用的软件在 params 中提供）
 [[sources.args]]
@@ -404,18 +407,18 @@ api-key = "{token}"
 
 ### 条件参数
 
-| 条件 | 说明 |
-|------|------|
-| `arg-exists` | 当指定参数存在时，注入额外参数 |
+| 条件            | 说明                             |
+| --------------- | -------------------------------- |
+| `arg-exists`    | 当指定参数存在时，注入额外参数   |
 | `arg-not-exist` | 当指定参数不存在时，注入额外参数 |
 
 ### 参数模板
 
 自定义来源的 `params` 中可以使用 `{arg_name}` 语法引用调用方传入的值（通过 `strfmt` 库实现模板替换）。
 
-### 递归解析
+### 基类型限制
 
-自定义来源的 `base` 可以是另一个自定义来源，实现多层继承。循环引用会触发编译错误。
+`base` 必须是内置来源类型，自定义来源不能继承其他自定义来源。
 
 ### 使用自定义来源
 

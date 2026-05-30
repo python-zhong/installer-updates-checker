@@ -76,20 +76,28 @@ enum ReleaseType {
 #[derive(Param, Clone)]
 #[param_source("github-release")]
 pub struct GitHubReleaseParams {
+    /// Repository in "owner/repo" format.
     #[param(toml = "repo", type = ParamType::String, required)]
     pub repo: String,
-    #[param(toml = "type", type = ParamType::String, required)]
+    /// Type of release data to fetch — either the release tag or the release title.
+    #[param(toml = "type", type = ParamType::String, required, choices = ["tag", "title"])]
     pub release_type: String,
+    /// Regex to extract the version string from the release tag or title.
     #[param(toml = "version-regex", type = ParamType::String, required)]
     pub version_regex: String,
-    #[param(toml = "version-type", type = ParamType::String)]
+    /// How to parse the extracted version string.
+    #[param(toml = "version-type", type = ParamType::String, choices = ["text", "dotted", "date", "datetime"])]
     pub version_type: Option<String>,
+    /// Whether to include prerelease versions in the search.
     #[param(toml = "include-prerelease", type = ParamType::Bool, default = false)]
     pub include_prerelease: bool,
+    /// GitHub API token for private repository access.
     #[param(toml = "api-key", type = ParamType::String)]
     pub api_key: Option<String>,
+    /// Custom base URL for GitHub Enterprise.
     #[param(toml = "base-url", type = ParamType::String)]
     pub base_url: Option<String>,
+    /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }
@@ -224,16 +232,22 @@ impl Source for GitHubRelease {
 #[derive(Param, Clone)]
 #[param_source("github-tag")]
 pub struct GitHubTagParams {
+    /// Repository in "owner/repo" format.
     #[param(toml = "repo", type = ParamType::String, required)]
     pub repo: String,
+    /// Regex to extract the version string from the tag name.
     #[param(toml = "version-regex", type = ParamType::String, required)]
     pub version_regex: String,
-    #[param(toml = "version-type", type = ParamType::String)]
+    /// How to parse the extracted version string.
+    #[param(toml = "version-type", type = ParamType::String, choices = ["text", "dotted", "date", "datetime"])]
     pub version_type: Option<String>,
+    /// GitHub API token for private repository access.
     #[param(toml = "api-key", type = ParamType::String)]
     pub api_key: Option<String>,
+    /// Custom base URL for GitHub Enterprise.
     #[param(toml = "base-url", type = ParamType::String)]
     pub base_url: Option<String>,
+    /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }
@@ -335,16 +349,22 @@ fn parse_sha_length(config: &TOMLTable) -> Result<Option<i64>, RuntimeError> {
 #[derive(Param, Clone)]
 #[param_source("github-repo")]
 pub struct GitHubRepoArchiveParams {
+    /// Repository in "owner/repo" format.
     #[param(toml = "repo", type = ParamType::String, required)]
     pub repo: String,
+    /// Git branch to check (defaults to the repository's default branch).
     #[param(toml = "branch", type = ParamType::String)]
     pub branch: Option<String>,
+    /// Number of characters to truncate the commit SHA to (range 6–40, default 12).
     #[param(toml = "sha-length", parser = parse_sha_length)]
     pub sha_length: Option<i64>,
+    /// GitHub API token for private repository access.
     #[param(toml = "api-key", type = ParamType::String)]
     pub api_key: Option<String>,
+    /// Custom base URL for GitHub Enterprise.
     #[param(toml = "base-url", type = ParamType::String)]
     pub base_url: Option<String>,
+    /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }

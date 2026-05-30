@@ -7,11 +7,14 @@ pub struct ParamInfo {
     pub name: String,
     pub param_type: String,
     pub required: bool,
+    pub choices: Vec<String>,
+    pub description: String,
 }
 
 #[derive(Serialize)]
 pub struct SourceSchema {
     pub kind: String,
+    pub description: String,
     pub params: Vec<ParamInfo>,
 }
 
@@ -26,10 +29,13 @@ pub async fn get_source_schemas() -> Vec<SourceSchema> {
                     name: h.name.to_string(),
                     param_type: format!("{:?}", h.param_type),
                     required: h.required,
+                    choices: h.choices.iter().map(|s| s.to_string()).collect(),
+                    description: h.description.to_string(),
                 })
                 .collect();
             SourceSchema {
                 kind: kind.to_string(),
+                description: sources::source_description_for(kind).to_string(),
                 params,
             }
         })

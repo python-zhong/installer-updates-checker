@@ -60,15 +60,15 @@ All source types use the `(?P<version>...)` named capture group to extract a ver
 
 Fetches version info from the latest GitHub Release.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `repo` | Yes | — | GitHub repository, format `owner/repo` |
-| `type` | Yes | — | `"tag"` (uses tag_name) or `"title"` (uses release title) |
-| `version-regex` | Yes | — | Regex to extract version from tag/title |
-| `base-url` | No | `https://api.github.com` | GitHub API base URL (for self-hosted instances) |
-| `api-key` | No | — | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var |
-| `include-prerelease` | No | `false` | When `true`, also match pre-releases in the fallback; see notes below |
-| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
+| Parameter            | Required | Default                  | Description                                                                                 |
+| -------------------- | -------- | ------------------------ | ------------------------------------------------------------------------------------------- |
+| `repo`               | Yes      | —                        | GitHub repository, format `owner/repo`                                                      |
+| `type`               | Yes      | —                        | Type of release data to fetch. Allowed: `"tag"` (release tag) or `"title"` (release title). |
+| `version-regex`      | Yes      | —                        | Regex to extract version from tag/title                                                     |
+| `base-url`           | No       | `https://api.github.com` | GitHub API base URL (for self-hosted instances)                                             |
+| `api-key`            | No       | —                        | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var                   |
+| `include-prerelease` | No       | `false`                  | When `true`, also match pre-releases in the fallback; see notes below                       |
+| `timeout`            | No       | `30`                     | Timeout in seconds for HTTP requests                                                        |
 
 ```toml
 [softwares.sources.github-release]
@@ -78,6 +78,7 @@ version-regex = '(?P<version>.+)'
 ```
 
 > **Notes:**
+>
 > - If `version-regex` does not match the latest release, the source automatically falls back to listing all releases and returns the newest matching one.
 > - By default, pre-releases are skipped in the fallback. Set `include-prerelease = true` to also consider pre-releases.
 
@@ -85,14 +86,14 @@ version-regex = '(?P<version>.+)'
 
 Retrieves the latest commit SHA from a GitHub repository (useful for tracking development builds).
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `repo` | Yes | — | GitHub repository, format `owner/repo` |
-| `branch` | No | Default branch | Target branch name |
-| `sha-length` | No | `12` | Length of short SHA (range 6–40); e.g. `7` for a 7-char SHA |
-| `base-url` | No | `https://api.github.com` | GitHub API base URL |
-| `api-key` | No | — | GitHub API token; falls back to `GH_TOKEN` env var |
-| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
+| Parameter    | Required | Default                  | Description                                                 |
+| ------------ | -------- | ------------------------ | ----------------------------------------------------------- |
+| `repo`       | Yes      | —                        | GitHub repository, format `owner/repo`                      |
+| `branch`     | No       | Default branch           | Target branch name                                          |
+| `sha-length` | No       | `12`                     | Length of short SHA (range 6–40); e.g. `7` for a 7-char SHA |
+| `base-url`   | No       | `https://api.github.com` | GitHub API base URL                                         |
+| `api-key`    | No       | —                        | GitHub API token; falls back to `GH_TOKEN` env var          |
+| `timeout`    | No       | `30`                     | Timeout in seconds for HTTP requests                        |
 
 ```toml
 [softwares.sources.github-repo]
@@ -104,13 +105,13 @@ branch = "main"
 
 Fetches git tags from a GitHub repository and extracts the version from the tag name. Useful when a project tags their repo but does not use GitHub Releases.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `repo` | Yes | — | GitHub repository, format `owner/repo` |
-| `version-regex` | Yes | — | Regex to extract version from the tag name |
-| `base-url` | No | `https://api.github.com` | GitHub API base URL (for self-hosted instances) |
-| `api-key` | No | — | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var |
-| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
+| Parameter       | Required | Default                  | Description                                                               |
+| --------------- | -------- | ------------------------ | ------------------------------------------------------------------------- |
+| `repo`          | Yes      | —                        | GitHub repository, format `owner/repo`                                    |
+| `version-regex` | Yes      | —                        | Regex to extract version from the tag name                                |
+| `base-url`      | No       | `https://api.github.com` | GitHub API base URL (for self-hosted instances)                           |
+| `api-key`       | No       | —                        | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var |
+| `timeout`       | No       | `30`                     | Timeout in seconds for HTTP requests                                      |
 
 ```toml
 [softwares.sources.github-tag]
@@ -124,15 +125,15 @@ version-regex = 'v(?P<version>[0-9.]+)'
 
 Scrapes the text content of an element matched by a CSS selector from a web page, then extracts the version via regex.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `url` | Yes | — | Target web page URL |
-| `selector` | Yes | — | CSS selector |
-| `version-regex` | Yes | — | Regex to extract version from the element's text |
-| `headers` | No | — | Custom HTTP request headers (see note below) |
-| `entire-tag` | No | `false` | If `true`, regex searches the entire element HTML (including attributes) instead of just inner text |
-| `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent (needed for some hosts like SourceForge) |
-| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
+| Parameter       | Required | Default | Description                                                                                         |
+| --------------- | -------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `url`           | Yes      | —       | Target web page URL                                                                                 |
+| `selector`      | Yes      | —       | CSS selector                                                                                        |
+| `version-regex` | Yes      | —       | Regex to extract version from the element's text                                                    |
+| `headers`       | No       | —       | Custom HTTP request headers (see note below)                                                        |
+| `entire-tag`    | No       | `false` | If `true`, regex searches the entire element HTML (including attributes) instead of just inner text |
+| `no-browser-ua` | No       | `false` | If `true`, do not send the default browser User-Agent (needed for some hosts like SourceForge)      |
+| `timeout`       | No       | `30`    | Timeout in seconds for HTTP requests                                                                |
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -148,13 +149,13 @@ Referer = "https://example.com"
 
 Fetches the full text content of a web page and searches for a version pattern using regex.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `url` | Yes | — | Target web page URL |
-| `version-regex` | Yes | — | Regex to extract version from the entire page |
-| `headers` | No | — | Custom HTTP request headers (see note below) |
-| `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
-| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
+| Parameter       | Required | Default | Description                                           |
+| --------------- | -------- | ------- | ----------------------------------------------------- |
+| `url`           | Yes      | —       | Target web page URL                                   |
+| `version-regex` | Yes      | —       | Regex to extract version from the entire page         |
+| `headers`       | No       | —       | Custom HTTP request headers (see note below)          |
+| `no-browser-ua` | No       | `false` | If `true`, do not send the default browser User-Agent |
+| `timeout`       | No       | `30`    | Timeout in seconds for HTTP requests                  |
 
 ```toml
 [softwares.sources.webpage-text]
@@ -172,14 +173,14 @@ Sends a HEAD request to a fixed URL and determines the version by one of the fol
 
 `version-in-url` and `version-in-filename` are mutually exclusive and cannot be used together.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `url` | Yes | — | Target file URL |
-| `version-in-url` | No | — | Regex to extract version from the final URL; mutually exclusive with `version-in-filename` |
-| `version-in-filename` | No | — | Regex to extract version from the filename; mutually exclusive with `version-in-url` |
-| `headers` | No | — | Custom HTTP request headers (see note below) |
-| `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
-| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
+| Parameter             | Required | Default | Description                                                                                |
+| --------------------- | -------- | ------- | ------------------------------------------------------------------------------------------ |
+| `url`                 | Yes      | —       | Target file URL                                                                            |
+| `version-in-url`      | No       | —       | Regex to extract version from the final URL; mutually exclusive with `version-in-filename` |
+| `version-in-filename` | No       | —       | Regex to extract version from the filename; mutually exclusive with `version-in-url`       |
+| `headers`             | No       | —       | Custom HTTP request headers (see note below)                                               |
+| `no-browser-ua`       | No       | `false` | If `true`, do not send the default browser User-Agent                                      |
+| `timeout`             | No       | `30`    | Timeout in seconds for HTTP requests                                                       |
 
 ```toml
 [softwares.sources.fixed-link]
@@ -199,13 +200,13 @@ Executes an external command and extracts the version from its stdout.
 
 > **Tip:** The `tools/scripts/` directory ships with example scripts (such as `fetch_json.py`) that demonstrate how to write your own external commands. If you only need to fetch a value from a JSON API, consider using the built-in [`json`](#json) source instead — it does not require an external script or a Python installation.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `arg<n>` | Yes | — | Command and its arguments, sorted by `<n>` (n >= 0) |
-| `version-regex` | Yes | — | Regex to extract version from stdout |
-| `env` | No | — | Environment variables table |
-| `cwd` | No | `scripts/` | Working directory |
-| `timeout` | No | `30` | Timeout in seconds for command execution |
+| Parameter       | Required | Default    | Description                                         |
+| --------------- | -------- | ---------- | --------------------------------------------------- |
+| `arg<n>`        | Yes      | —          | Command and its arguments, sorted by `<n>` (n >= 0) |
+| `version-regex` | Yes      | —          | Regex to extract version from stdout                |
+| `env`           | No       | —          | Environment variables table                         |
+| `cwd`           | No       | `scripts/` | Working directory                                   |
+| `timeout`       | No       | `30`       | Timeout in seconds for command execution            |
 
 ```toml
 [softwares.sources.external-command]
@@ -222,16 +223,16 @@ PATH = "/usr/local/bin"
 
 Fetches JSON from a URL and extracts a value using a dot-separated path. This is the built-in equivalent of the [`fetch_json.py`](../tools/scripts/README.md) example script.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `url` | Yes | — | Target URL returning JSON |
-| `json-path` | Yes | — | Dot-separated path to the desired value (e.g. `tag_name`, `releases.0.tag_name`) |
-| `version-regex` | Yes | — | Regex to extract version from the extracted value |
-| `method` | No | `GET` | HTTP method (`GET`, `POST`, etc.) |
-| `data` | No | — | Request body (implies POST when `method` is not explicitly set) |
-| `headers` | No | — | Custom HTTP request headers (see [common parameters](#custom-request-headers-headers)) |
-| `no-browser-ua` | No | `false` | If `true`, do not send the default browser User-Agent |
-| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
+| Parameter       | Required | Default | Description                                                                            |
+| --------------- | -------- | ------- | -------------------------------------------------------------------------------------- |
+| `url`           | Yes      | —       | Target URL returning JSON                                                              |
+| `json-path`     | Yes      | —       | Dot-separated path to the desired value (e.g. `tag_name`, `releases.0.tag_name`)       |
+| `version-regex` | Yes      | —       | Regex to extract version from the extracted value                                      |
+| `method`        | No       | `GET`   | HTTP method. Allowed: `"GET"`, `"POST"`.                                               |
+| `data`          | No       | —       | Request body (implies POST when `method` is not explicitly set)                        |
+| `headers`       | No       | —       | Custom HTTP request headers (see [common parameters](#custom-request-headers-headers)) |
+| `no-browser-ua` | No       | `false` | If `true`, do not send the default browser User-Agent                                  |
+| `timeout`       | No       | `30`    | Timeout in seconds for HTTP requests                                                   |
 
 ```toml
 [softwares.sources.json]
@@ -259,12 +260,12 @@ Authorization = "Bearer YOUR_TOKEN"
 Fetches the latest release from a SourceForge project via the
 `best_release.json` API and extracts the version from the filename.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `project` | Yes | — | SourceForge project name |
-| `version-regex` | Yes | — | Regex to extract version from the release filename |
-| `platform` | No | auto | Platform filter: `"windows"`, `"mac"`, or `"linux"` |
-| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
+| Parameter       | Required | Default | Description                                         |
+| --------------- | -------- | ------- | --------------------------------------------------- |
+| `project`       | Yes      | —       | SourceForge project name                            |
+| `version-regex` | Yes      | —       | Regex to extract version from the release filename  |
+| `platform`      | No       | auto    | Platform filter: `"windows"`, `"mac"`, or `"linux"` |
+| `timeout`       | No       | `30`    | Timeout in seconds for HTTP requests                |
 
 The `filename` field from the API response (e.g.,
 `/WinSCP/6.5.6/WinSCP-6.5.6-Setup.exe`) is matched against `version-regex`.
@@ -285,12 +286,12 @@ version-regex = '(?P<version>[0-9.]+)'
 
 Queries the Windows Package Manager (WinGet) Source V2 cache for package versions.
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `winget-id` | Yes | — | WinGet package ID |
-| `version-regex` | No | — | Optional regex to extract a clean version from the raw WinGet version string (e.g. to strip a `v` prefix or pre-release suffix). When omitted, the raw version from the package cache is used as-is. |
-| `source-url` | No | `https://cdn.winget.microsoft.com/cache` | Custom WinGet cache source URL |
-| `timeout` | No | `30` | Timeout in seconds for HTTP requests |
+| Parameter       | Required | Default                                  | Description                                                                                                                                                                                          |
+| --------------- | -------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `winget-id`     | Yes      | —                                        | WinGet package ID                                                                                                                                                                                    |
+| `version-regex` | No       | —                                        | Optional regex to extract a clean version from the raw WinGet version string (e.g. to strip a `v` prefix or pre-release suffix). When omitted, the raw version from the package cache is used as-is. |
+| `source-url`    | No       | `https://cdn.winget.microsoft.com/cache` | Custom WinGet cache source URL                                                                                                                                                                       |
+| `timeout`       | No       | `30`                                     | Timeout in seconds for HTTP requests                                                                                                                                                                 |
 
 ```toml
 [softwares.sources.winget]
@@ -314,7 +315,7 @@ The WinGet cache is automatically refreshed during the `check` command's pre-sca
 
 ### Custom Request Headers `headers`
 
-`webpage-tag`, `webpage-text` and `fixed-link` support custom HTTP request headers via the `headers` parameter. Specify it as a sub-table in TOML:
+`webpage-tag`, `webpage-text`, `fixed-link` and `json` support custom HTTP request headers via the `headers` parameter. Specify it as a sub-table in TOML:
 
 ```toml
 [softwares.sources.webpage-tag.headers]
@@ -325,7 +326,7 @@ Cookie = "session=abc123"
 
 ### `no-browser-ua`
 
-`webpage-tag`, `webpage-text` and `fixed-link` send a Chrome 120 browser User-Agent by default. Some hosts (e.g. SourceForge) respond with a Cloudflare challenge page when they see a browser UA, instead of the expected content. Set `no-browser-ua = true` to use reqwest's default User-Agent instead, which bypasses the check:
+`webpage-tag`, `webpage-text`, `fixed-link` and `json` send a Chrome 120 browser User-Agent by default. Some hosts (e.g. SourceForge) respond with a Cloudflare challenge page when they see a browser UA, instead of the expected content. Set `no-browser-ua = true` to use reqwest's default User-Agent instead, which bypasses the check:
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -338,23 +339,25 @@ Specifies the version type for a source, used by the `list` command to merge sou
 
 > **Note:** `version-type` is meaningful only for sources that extract a version string via `version-regex`, `version-in-filename`, or `version-in-url`. For `winget`, the source version is built-in so the field is optional without `version-regex`.
 
-| Value | Description |
-|-------|-------------|
-| `"text"` | Plain text. No merging — each source is shown individually. |
-| `"dotted"` | Dotted numeric version (e.g. `1.2.3`, `0.1.3.4-beta1+git2`). Sources are merged by semantic comparison. **Default for most source types.** |
-| `"date"` | Date only (e.g. `2024-01-15` or `2024.01.15`). Sources are merged chronologically. |
-| `"datetime"` | Date with time (e.g. `2024-01-15 10:30:00`). Sources are merged chronologically. |
+| Value        | Description                                                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `"text"`     | Plain text. No merging — each source is shown individually.                                                                                |
+| `"dotted"`   | Dotted numeric version (e.g. `1.2.3`, `0.1.3.4-beta1+git2`). Sources are merged by semantic comparison. **Default for most source types.** |
+| `"date"`     | Date only (e.g. `2024-01-15` or `2024.01.15`). Sources are merged chronologically.                                                         |
+| `"datetime"` | Date with time (e.g. `2024-01-15 10:30:00`). Sources are merged chronologically.                                                           |
 
 **Per-source defaults:**
 
-| Source type | Default `version-type` | Notes |
-|-------------|------------------------|-------|
-| `winget` | `dotted` | `version-regex` is optional. `version-type` can be set independently. |
-| `fixed-link` (with `version-in-*`) | `dotted` | User may override with any type. |
-| `fixed-link` (no `version-in-*`) | `datetime` | Falls back to `Last-Modified`/`Date` headers. `version-type` **cannot** be set by the user — config error. |
-| All others (github-release, json, etc.) | `dotted` | `version-regex` is required by the source. `version-type` is optional (defaults to `dotted`). |
+| Source type                             | Default `version-type` | Notes                                                                                                      |
+| --------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `winget`                                | `dotted`               | `version-regex` is optional. `version-type` can be set independently.                                      |
+| `fixed-link` (with `version-in-*`)      | `dotted`               | User may override with any type.                                                                           |
+| `fixed-link` (no `version-in-*`)        | `datetime`             | Falls back to `Last-Modified`/`Date` headers. `version-type` is ignored (type is always `datetime`).       |
+| `github-repo`                           | `text`                 | Commit SHA — always `text`. `version-type` is not supported. Uses `sha-length` instead of `version-regex`. |
+| All others (github-release, json, etc.) | `dotted`               | `version-regex` is required by the source. `version-type` is optional (defaults to `dotted`).              |
 
 When multiple sources on the same channel share a non-`"text"` type, the `list` command merges them into a single row showing the latest version. Merge rules:
+
 - **`"dotted"`**: Compare numeric segments segment-by-segment (shorter arrays are zero-padded). Prefer more segments (e.g. `5.3.0` > `5.3`); when segment count is equal, prefer shorter text without leading zeros (e.g. `3.10.303.10` > `3.010.0303.0010`).
 - **`"date"`** / **`"datetime"`**: Pick the most recent date or datetime.
 - **`"text"`**: No merging — each source is displayed individually.
@@ -377,7 +380,7 @@ Custom sources allow you to define parameter templates based on an existing sour
 ```toml
 [[sources]]
 name = "my-app-github"        # Custom source name
-base = "github-release"       # Base type: a built-in source type or another custom source name
+base = "github-release"       # Base type: a built-in source type only
 
 # Declare expected parameters (supplied by the referencing software in params)
 [[sources.args]]
@@ -405,18 +408,18 @@ api-key = "{token}"
 
 ### Conditional Parameters
 
-| Condition | Description |
-|-----------|-------------|
-| `arg-exists` | Injects extra parameters when the specified argument is present |
-| `arg-not-exist` | Injects extra parameters when the specified argument is absent |
+| Condition       | Description                                                     |
+| --------------- | --------------------------------------------------------------- |
+| `arg-exists`    | Injects extra parameters when the specified argument is present |
+| `arg-not-exist` | Injects extra parameters when the specified argument is absent  |
 
 ### Parameter Templates
 
 In custom source `params`, the `{arg_name}` syntax references values supplied by the caller (template substitution is performed via `strfmt`).
 
-### Recursive Resolution
+### Base Type Restriction
 
-The `base` of a custom source can be another custom source, enabling multi-level inheritance. Circular references trigger a compile-time error.
+The `base` must be a built-in source type. Custom sources cannot inherit from other custom sources.
 
 ### Using Custom Sources
 
@@ -452,4 +455,4 @@ v(?P<version>[0-9.]+)
 App Version (?P<version>[0-9.]+)
 ```
 
-> **Important:** The `version` capture group should match only the raw version number. Any `v`/`V` prefix or other decoration must be excluded by positioning `v?` etc. *outside* the named group, as shown in the second example. The program's version comparison logic expects clean version strings and does not strip prefixes.```
+> **Important:** The `version` capture group should match only the raw version number. Any `v`/`V` prefix or other decoration must be excluded by positioning `v?` etc. _outside_ the named group, as shown in the second example. The program's version comparison logic expects clean version strings and does not strip prefixes.```

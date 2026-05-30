@@ -92,7 +92,7 @@ pub async fn run_check(
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
 
     let cancel = Arc::new(AtomicBool::new(false));
-    *state.cancel_check.lock().unwrap() = Some(cancel.clone());
+    *state.cancel_check.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
 
     let (tx, _fwd) = spawn_progress_forwarder(&app_handle);
 
@@ -108,7 +108,7 @@ pub async fn run_check(
     .await
     .map_err(|e| e.to_string())?;
 
-    *state.cancel_check.lock().unwrap() = None;
+    *state.cancel_check.lock().map_err(|e| e.to_string())? = None;
 
     Ok(summary.into())
 }
@@ -124,7 +124,7 @@ pub async fn run_check_filtered(
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
 
     let cancel = Arc::new(AtomicBool::new(false));
-    *state.cancel_check.lock().unwrap() = Some(cancel.clone());
+    *state.cancel_check.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
 
     let (tx, _fwd) = spawn_progress_forwarder(&app_handle);
 
@@ -144,7 +144,7 @@ pub async fn run_check_filtered(
     .await
     .map_err(|e| e.to_string())?;
 
-    *state.cancel_check.lock().unwrap() = None;
+    *state.cancel_check.lock().map_err(|e| e.to_string())? = None;
 
     Ok(summary.into())
 }

@@ -23,6 +23,7 @@ pub const TYPE_DATETIME: &str = "datetime";
 pub fn default_version_type(kind: &SourceKind, params: &TOMLTable) -> &'static str {
     match kind {
         SourceKind::WinGet => TYPE_DOTTED,
+        SourceKind::GitHubRepoArchive => TYPE_TEXT,
         SourceKind::FixedLink => {
             if !params.contains_key("version-in-url") && !params.contains_key("version-in-filename")
             {

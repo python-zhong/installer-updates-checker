@@ -20,6 +20,8 @@ pub struct ParamHint {
     pub name: &'static str,
     pub param_type: ParamType,
     pub required: bool,
+    pub choices: &'static [&'static str],
+    pub description: &'static str,
 }
 
 /// Trait for source-kind-specific parameter handling.
@@ -34,6 +36,11 @@ pub trait Param: Sized {
 
     /// Return the static parameter definitions for this source kind.
     fn param_hints() -> &'static [ParamHint];
+
+    /// A human-readable description of this source kind (from `///` doc comment).
+    fn source_description() -> &'static str {
+        ""
+    }
 }
 
 /// Parse the `headers` table from a source configuration.
@@ -48,4 +55,16 @@ pub fn parse_headers_table(config: &TOMLTable) -> Option<Vec<(String, String)>> 
         headers.push((key.clone(), val));
     }
     Some(headers)
+}
+
+/// Validate that a string value is one of the allowed choices.
+/// Returns `Ok(())` if `choices` is empty (no restriction) or `value` is in `choices`.
+pub fn check_choices(field_name: &str, value: &str, choices: &[&str]) -> Result<(), RuntimeError> {
+    if !choices.is_empty() && !choices.contains(&value) {
+        return Err(RuntimeError::InvalidValue(format!(
+            "invalid value '{value}' for '{field_name}': expected one of: {}",
+            choices.join(", ")
+        )));
+    }
+    Ok(())
 }

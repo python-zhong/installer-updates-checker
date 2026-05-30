@@ -142,7 +142,11 @@ def main():
     args = parser.parse_args()
 
     # Validate: --data + --method GET is contradictory
-    if args.data is not None and args.method is not None and args.method.upper() == "GET":
+    if (
+        args.data is not None
+        and args.method is not None
+        and args.method.upper() == "GET"
+    ):
         print("Error: --data cannot be used with --method GET", file=sys.stderr)
         sys.exit(1)
 

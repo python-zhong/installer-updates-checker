@@ -100,6 +100,23 @@ pub fn param_hints_for(kind: &str) -> Option<&'static [ParamHint]> {
     }
 }
 
+/// Return a human-readable description for a built-in source kind.
+pub fn source_description_for(kind: &str) -> &'static str {
+    match kind {
+        "github-release" => github::GitHubReleaseParams::source_description(),
+        "github-tag" => github::GitHubTagParams::source_description(),
+        "github-repo" => github::GitHubRepoArchiveParams::source_description(),
+        "winget" => winget::WinGetParams::source_description(),
+        "webpage-tag" => web_page::WebPageTagParams::source_description(),
+        "webpage-text" => web_page::WebPageTextParams::source_description(),
+        "fixed-link" => fixed_link::FixedLinkParams::source_description(),
+        "external-command" => external_command::ExternalCommandParams::source_description(),
+        "json" => json::JsonParams::source_description(),
+        "sourceforge-release" => sourceforge::SourceForgeReleaseParams::source_description(),
+        _ => "",
+    }
+}
+
 /// Convenience: get known param names for a source kind (all, required and optional).
 pub fn known_param_names_for(kind: &str) -> Option<Vec<&'static str>> {
     param_hints_for(kind).map(|hints| hints.iter().map(|h| h.name).collect())

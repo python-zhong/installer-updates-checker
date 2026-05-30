@@ -4,10 +4,10 @@
 
 These flags must be placed **before** the subcommand:
 
-| Flag | Description |
-|------|-------------|
-| `--color <MODE>` | Color mode: `auto`, `always`, `never` (default: `auto`) |
-| `--data-dir <PATH>` | Override the instance data directory |
+| Flag                | Description                                             |
+| ------------------- | ------------------------------------------------------- |
+| `--color <MODE>`    | Color mode: `auto`, `always`, `never` (default: `auto`) |
+| `--data-dir <PATH>` | Override the instance data directory                    |
 
 ## `init` — Initialize an Instance
 
@@ -39,14 +39,15 @@ instckr check --include-ids "firefox:stable:beta,chrome"     # mix channel and s
 instckr check --retry 3
 ```
 
-| Flag | Description |
-|------|-------------|
-| `-q`, `--quiet` | Suppress per-source output |
-| `--include-ids <IDS>` | Comma-separated list of items to check. Use `id:channel` to select a specific channel. Channels can be split further with `:` (e.g. `vim.vim:stable:beta` selects both channels). Plain ids select all channels of that software (exact match, case-insensitive) |
+| Flag                  | Description                                                                                                                                                                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-q`, `--quiet`       | Suppress per-source output                                                                                                                                                                                                                                                                  |
+| `--include-ids <IDS>` | Comma-separated list of items to check. Use `id:channel` to select a specific channel. Channels can be split further with `:` (e.g. `vim.vim:stable:beta` selects both channels). Plain ids select all channels of that software (exact match, case-insensitive)                            |
 | `--exclude-ids <IDS>` | Comma-separated list of items to skip. Use `id:channel` to exclude a specific channel. Channels can be split further with `:` (e.g. `vim.vim:stable:beta` excludes both channels). Plain ids skip all channels of that software — overrides `--include-ids` (exact match, case-insensitive) |
-| `--retry <N>` | Retry failed checks up to N times (default: 3) |
+| `--retry <N>`         | Retry failed checks up to N times (default: 3)                                                                                                                                                                                                                                              |
 
 > **Note on `--include-ids` / `--exclude-ids` token validation:**
+>
 > - Empty entries from consecutive commas (e.g. `vim.vim,,other`) are silently ignored.
 > - A bare `:` (no id, no channel) emits a warning and is skipped.
 > - Tokens starting with `:` (e.g. `:stable`) emit a warning and are skipped.
@@ -63,13 +64,13 @@ instckr list --include-id "7zip.7zip"
 instckr list --include-name "7-Zip"
 ```
 
-| Flag | Description |
-|------|-------------|
-| `--format <FORMAT>` | Output format: `table` (default) or `json` |
-| `--include-id <ID>` | Filter by software id (substring match, case-insensitive) |
+| Flag                    | Description                                                 |
+| ----------------------- | ----------------------------------------------------------- |
+| `--format <FORMAT>`     | Output format: `table` (default) or `json`                  |
+| `--include-id <ID>`     | Filter by software id (substring match, case-insensitive)   |
 | `--include-name <NAME>` | Filter by software name (substring match, case-insensitive) |
-| `-o`, `--only-outdated` | Only show softwares with updates available |
-| `--with-check-time` | Include last check time in the output |
+| `-o`, `--only-outdated` | Only show softwares with updates available                  |
+| `--with-check-time`     | Include last check time in the output                       |
 
 > `--include-id` and `--include-name` are mutually exclusive. Both use substring matching — e.g. `--include-id "7zip"` matches `7zip.7zip`.
 
@@ -82,8 +83,8 @@ instckr show 7zip.7zip
 instckr show 7zip.7zip --format json
 ```
 
-| Flag | Description |
-|------|-------------|
+| Flag                | Description                               |
+| ------------------- | ----------------------------------------- |
 | `--format <FORMAT>` | Output format: `text` (default) or `json` |
 
 ## `refresh` — Acknowledge Current Versions
@@ -92,7 +93,16 @@ Copies entries from `current.db` into `local.db`, acknowledging checked versions
 
 ```bash
 instckr refresh
+instckr refresh -q
+instckr refresh --include-ids "7zip.7zip,vlc.vlc"
+instckr refresh --exclude-ids "7zip.7zip"
 ```
+
+| Flag                  | Description                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| `-q`, `--quiet`       | Suppress per-source output                                                               |
+| `--include-ids <IDS>` | Comma-separated list of items to refresh. Use `id:channel` to select a specific channel. |
+| `--exclude-ids <IDS>` | Comma-separated list of items to skip. Use `id:channel` to skip a specific channel.      |
 
 ## `repo` — Manage Configuration File
 

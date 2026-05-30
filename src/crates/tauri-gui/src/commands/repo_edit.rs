@@ -23,7 +23,7 @@ fn softwares_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
     doc["softwares"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
-        .unwrap()
+        .expect("softwares key was just inserted as ArrayOfTables")
 }
 
 fn find_software_mut<'a>(array: &'a mut ArrayOfTables, id: &str) -> Result<&'a mut Table, String> {
@@ -31,14 +31,16 @@ fn find_software_mut<'a>(array: &'a mut ArrayOfTables, id: &str) -> Result<&'a m
         .iter()
         .position(|t| t["id"].as_str() == Some(id))
         .ok_or_else(|| format!("software '{id}' not found"))?;
-    Ok(array.get_mut(pos).unwrap())
+    array.get_mut(pos).ok_or_else(|| {
+        format!("internal error: software '{id}' position vanished after position()")
+    })
 }
 
 fn channels_mut(entry: &mut Table) -> &mut ArrayOfTables {
     entry["channels"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
-        .unwrap()
+        .expect("channels key was just inserted as ArrayOfTables")
 }
 
 fn find_channel_mut<'a>(array: &'a mut ArrayOfTables, name: &str) -> Result<&'a mut Table, String> {
@@ -46,21 +48,23 @@ fn find_channel_mut<'a>(array: &'a mut ArrayOfTables, name: &str) -> Result<&'a 
         .iter()
         .position(|t| t["name"].as_str() == Some(name))
         .ok_or_else(|| format!("channel '{name}' not found"))?;
-    Ok(array.get_mut(pos).unwrap())
+    array.get_mut(pos).ok_or_else(|| {
+        format!("internal error: channel '{name}' position vanished after position()")
+    })
 }
 
 fn sources_mut(entry: &mut Table) -> &mut Table {
     entry["sources"]
         .or_insert(Item::Table(Table::new()))
         .as_table_mut()
-        .unwrap()
+        .expect("sources key was just inserted as Table")
 }
 
 fn costom_sources_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
     doc["sources"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
-        .unwrap()
+        .expect("sources key was just inserted as ArrayOfTables")
 }
 
 fn find_costom_mut<'a>(array: &'a mut ArrayOfTables, name: &str) -> Result<&'a mut Table, String> {
@@ -68,7 +72,9 @@ fn find_costom_mut<'a>(array: &'a mut ArrayOfTables, name: &str) -> Result<&'a m
         .iter()
         .position(|t| t["name"].as_str() == Some(name))
         .ok_or_else(|| format!("custom source '{name}' not found"))?;
-    Ok(array.get_mut(pos).unwrap())
+    array.get_mut(pos).ok_or_else(|| {
+        format!("internal error: custom source '{name}' position vanished after position()")
+    })
 }
 
 fn remove_from_array(array: &mut ArrayOfTables, pred: impl Fn(&Table) -> bool) -> bool {
@@ -88,7 +94,7 @@ fn config_mut(doc: &mut DocumentMut) -> &mut Table {
     doc["config"]
         .or_insert(Item::Table(Table::new()))
         .as_table_mut()
-        .unwrap()
+        .expect("config key was just inserted as Table")
 }
 
 fn find_config_source_mut<'a>(
@@ -637,6 +643,10 @@ pub async fn add_costom_source(
         return Err(format!("custom source '{name}' already exists"));
     }
 
+    if instckr_core::param_hints_for(&base).is_none() {
+        return Err(format!("base '{base}' is not a valid built-in source type"));
+    }
+
     let mut entry = Table::new();
     entry["name"] = Item::Value(Value::from(name.as_str()));
     entry["base"] = Item::Value(Value::from(base.as_str()));
@@ -721,6 +731,10 @@ pub async fn update_costom_source(
         }
     }
 
+    if instckr_core::param_hints_for(&base).is_none() {
+        return Err(format!("base '{base}' is not a valid built-in source type"));
+    }
+
     // Phase 1: update the custom source entry itself
     let did_rename = {
         let sources = costom_sources_mut(&mut doc);
@@ -777,7 +791,13 @@ pub async fn update_costom_source(
 
     // Phase 2: sync references if renamed (entry/sources borrows released)
     if did_rename {
-        rename_source_kind_in_softwares(&mut doc, &name, new_name.as_ref().unwrap())?;
+        rename_source_kind_in_softwares(
+            &mut doc,
+            &name,
+            new_name.as_ref().ok_or_else(|| {
+                "internal error: new_name was Some for did_rename but is now None".to_string()
+            })?,
+        )?;
     }
 
     write_doc(&rt, &doc)
@@ -799,7 +819,7 @@ pub async fn add_costom_arg(
     let args = entry["args"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
-        .unwrap();
+        .expect("args key was just inserted as ArrayOfTables");
     let mut a = Table::new();
     a["name"] = Item::Value(Value::from(arg_name.as_str()));
     a["required"] = Item::Value(Value::from(required));
@@ -846,7 +866,7 @@ pub async fn add_costom_condition(
     let if_arr = entry["params"]["if"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
-        .unwrap();
+        .expect("params.if key was just inserted as ArrayOfTables");
 
     let pos = if_arr.iter().position(|t| {
         t["condition"].as_str() == Some(&condition) && t["arg"].as_str() == Some(&arg)
@@ -856,13 +876,17 @@ pub async fn add_costom_condition(
         serde_json::from_str(&params_json).map_err(|e| format!("invalid params JSON: {e}"))?;
 
     let conditional = if let Some(p) = pos {
-        if_arr.get_mut(p).unwrap()
+        if_arr
+            .get_mut(p)
+            .expect("pos confirmed by position() above")
     } else {
         let mut t = Table::new();
         t["condition"] = Item::Value(Value::from(condition.as_str()));
         t["arg"] = Item::Value(Value::from(arg.as_str()));
         if_arr.push(t);
-        if_arr.get_mut(if_arr.len() - 1).unwrap()
+        if_arr
+            .get_mut(if_arr.len() - 1)
+            .expect("just pushed a new entry to non-empty array")
     };
 
     let mut inline = toml_edit::InlineTable::new();
@@ -1057,11 +1081,26 @@ pub async fn get_source_params_info(
     let doc = read_doc(&rt)?;
 
     #[derive(serde::Serialize)]
+    struct ConditionalRule {
+        condition: String,
+        arg: String,
+        params: std::collections::HashMap<String, String>,
+    }
+
+    #[derive(serde::Serialize)]
     struct SourceParamsInfo {
         kind: String,
         base: String,
         params: Vec<String>,
         is_custom: bool,
+        /// Params defined by the custom source itself (not inherited from base).
+        custom_params: Vec<String>,
+        /// Default values for params that the custom source pre-fills.
+        defaults: std::collections::HashMap<String, String>,
+        /// Custom source arg names (from [[sources.args]]), required by convention.
+        args: Vec<String>,
+        /// Conditional injection rules: when an arg meets the condition, these params are auto-filled.
+        conditionals: Vec<ConditionalRule>,
     }
 
     // Check if kind is a custom source
@@ -1078,12 +1117,63 @@ pub async fn get_source_params_info(
                     .into_iter()
                     .map(String::from)
                     .collect();
-                // Add custom source's own params
+                let mut custom_params = Vec::new();
+                let mut defaults = std::collections::HashMap::new();
+                let mut conditionals = Vec::new();
+                let mut args = Vec::new();
+                // Collect args (required params that the user must fill when using this custom source)
+                if let Some(arr) = cs.get("args").and_then(|i| i.as_array_of_tables()) {
+                    for arg in arr.iter() {
+                        if let Some(name) = arg.get("name").and_then(|i| i.as_str()) {
+                            args.push(name.to_string());
+                            if !params.contains(&name.to_string()) {
+                                params.push(name.to_string());
+                                custom_params.push(name.to_string());
+                            }
+                        }
+                    }
+                }
+                // Add custom source's own params and default values
                 if let Some(p) = cs.get("params").and_then(|i| i.as_table()) {
-                    for (k, _) in p.iter() {
+                    for (k, v) in p.iter() {
+                        if k == "if" {
+                            // Conditional params — record both flat defaults (for unfilled check)
+                            // and structured rules (so frontend can evaluate conditions dynamically)
+                            if let Some(arr) = v.as_array_of_tables() {
+                                for cond in arr {
+                                    let cond_cond = cond
+                                        .get("condition")
+                                        .and_then(|i| i.as_str())
+                                        .unwrap_or("")
+                                        .to_string();
+                                    let cond_arg = cond
+                                        .get("arg")
+                                        .and_then(|i| i.as_str())
+                                        .unwrap_or("")
+                                        .to_string();
+                                    let mut cond_params = std::collections::HashMap::new();
+                                    if let Some(cp) = cond.get("params").and_then(|i| i.as_table())
+                                    {
+                                        for (ck, cv) in cp.iter() {
+                                            cond_params.insert(ck.to_string(), cv.to_string());
+                                            defaults.insert(ck.to_string(), cv.to_string());
+                                        }
+                                    }
+                                    conditionals.push(ConditionalRule {
+                                        condition: cond_cond,
+                                        arg: cond_arg,
+                                        params: cond_params,
+                                    });
+                                }
+                            }
+                            continue;
+                        }
                         if !params.contains(&k.to_string()) {
                             params.push(k.to_string());
+                            custom_params.push(k.to_string());
                         }
+                        // Record default value
+                        defaults.insert(k.to_string(), v.to_string());
                     }
                 }
                 return serde_json::to_string(&SourceParamsInfo {
@@ -1091,6 +1181,10 @@ pub async fn get_source_params_info(
                     base,
                     params,
                     is_custom: true,
+                    custom_params,
+                    defaults,
+                    args,
+                    conditionals,
                 })
                 .map_err(|e| e.to_string());
             }
@@ -1111,6 +1205,10 @@ pub async fn get_source_params_info(
         base: kind,
         params,
         is_custom: false,
+        custom_params: vec![],
+        defaults: std::collections::HashMap::new(),
+        args: vec![],
+        conditionals: vec![],
     })
     .map_err(|e| e.to_string())
 }

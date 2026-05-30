@@ -1,5 +1,4 @@
 use proc_macro::TokenStream;
-use quote::format_ident;
 use quote::quote;
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
@@ -37,6 +36,8 @@ struct ParamFieldAttr {
     hint_name: Option<String>,
     hint_type: Option<Ident>,
     hint_required: bool,
+    choices: Option<Vec<String>>,
+    description: Option<String>,
 }
 
 impl ParamFieldAttr {
@@ -50,6 +51,8 @@ impl ParamFieldAttr {
             hint_name: None,
             hint_type: None,
             hint_required: false,
+            choices: None,
+            description: None,
         }
     }
 }
@@ -102,6 +105,31 @@ fn parse_param_meta(tokens: proc_macro2::TokenStream) -> syn::Result<ParamFieldA
                 }
                 "hint_required" => {
                     result.hint_required = true;
+                }
+                "suggestions" => {
+                    // Accept but silently ignore for backward compat (was renamed to choices)
+                    let _ = input.parse::<Token![=]>();
+                    let content;
+                    syn::bracketed!(content in input);
+                    while !content.is_empty() {
+                        let _ = content.parse::<LitStr>();
+                        if !content.is_empty() {
+                            let _ = content.parse::<Token![,]>();
+                        }
+                    }
+                }
+                "choices" => {
+                    input.parse::<Token![=]>()?;
+                    let content;
+                    syn::bracketed!(content in input);
+                    let mut vals = Vec::new();
+                    while !content.is_empty() {
+                        vals.push(content.parse::<LitStr>()?.value());
+                        if !content.is_empty() {
+                            let _ = content.parse::<Token![,]>();
+                        }
+                    }
+                    result.choices = Some(vals);
                 }
                 _ => {
                     return Err(syn::Error::new(
@@ -177,9 +205,32 @@ fn collect_fields(data: &Data) -> syn::Result<Vec<FieldInfo>> {
             ));
         }
 
+        let description = f
+            .attrs
+            .iter()
+            .filter(|a| a.path().is_ident("doc"))
+            .filter_map(|a| {
+                if let syn::Meta::NameValue(ref nv) = a.meta
+                    && let syn::Expr::Lit(ref lit) = nv.value
+                    && let syn::Lit::Str(ref s) = lit.lit
+                {
+                    return Some(s.value());
+                }
+                None
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
         out.push(FieldInfo {
             field_name: f.ident.clone().unwrap(),
-            attr,
+            attr: ParamFieldAttr {
+                description: if description.is_empty() {
+                    None
+                } else {
+                    Some(description)
+                },
+                ..attr
+            },
         });
     }
 
@@ -187,22 +238,6 @@ fn collect_fields(data: &Data) -> syn::Result<Vec<FieldInfo>> {
 }
 
 // ── Code generation ────────────────────────────────────────────────────────
-
-fn source_kind_ident(kind: &str) -> Ident {
-    match kind {
-        "github-release" => format_ident!("GitHubRelease"),
-        "github-tag" => format_ident!("GitHubTag"),
-        "github-repo" => format_ident!("GitHubRepoArchive"),
-        "winget" => format_ident!("WinGet"),
-        "webpage-tag" => format_ident!("WebPageTag"),
-        "webpage-text" => format_ident!("WebPageText"),
-        "fixed-link" => format_ident!("FixedLink"),
-        "external-command" => format_ident!("ExternalCommand"),
-        "json" => format_ident!("Json"),
-        "sourceforge-release" => format_ident!("SourceForgeRelease"),
-        _ => format_ident!("Costom"),
-    }
-}
 
 fn gen_field_from_table(field: &FieldInfo, source_kind: &str) -> proc_macro2::TokenStream {
     let name = &field.field_name;
@@ -213,42 +248,61 @@ fn gen_field_from_table(field: &FieldInfo, source_kind: &str) -> proc_macro2::To
     }
 
     let toml_key = attr.toml_key.as_deref().expect("toml key required");
-    let kind_ident = source_kind_ident(source_kind);
+    let kind_lit = syn::LitStr::new(source_kind, proc_macro2::Span::call_site());
 
     match &attr.field_type {
         Some(ParamFieldType::Typed { param_type }) => {
             let type_str = param_type.to_string();
             match type_str.as_str() {
                 "String" => {
-                    if attr.required {
+                    let base = if attr.required {
                         quote! {
-                            #name: config
-                                .get(#toml_key)
-                                .and_then(|v| v.as_str())
-                                .map(String::from)
+                            config.get(#toml_key).and_then(|v| v.as_str()).map(String::from)
                                 .ok_or_else(|| {
-                                    crate::common::RuntimeError::SourceError(
-                                        crate::repo::SourceKind::#kind_ident,
+                                    RuntimeError::SourceError(
+                                        SourceKind::Costom(#kind_lit.into()),
                                         format!("missing required field: {}", #toml_key),
                                     )
-                                })?,
+                                })?
                         }
                     } else if let Some(d) = &attr.default {
                         quote! {
-                            #name: config
-                                .get(#toml_key)
-                                .and_then(|v| v.as_str())
-                                .map(String::from)
-                                .unwrap_or_else(|| #d.to_string()),
+                            config.get(#toml_key).and_then(|v| v.as_str()).map(String::from)
+                                .unwrap_or_else(|| #d.to_string())
                         }
                     } else {
                         quote! {
-                            #name: config
-                                .get(#toml_key)
-                                .and_then(|v| v.as_str())
-                                .map(String::from),
+                            config.get(#toml_key).and_then(|v| v.as_str()).map(String::from)
+                        }
+                    };
+                    if let Some(choices) = &attr.choices
+                        && !choices.is_empty()
+                    {
+                        let lits: Vec<_> = choices
+                            .iter()
+                            .map(|s| syn::LitStr::new(s, proc_macro2::Span::call_site()))
+                            .collect();
+                        if attr.required {
+                            return quote! {
+                                #name: {
+                                    let _v = #base;
+                                    params::check_choices(#toml_key, &_v, &[#(#lits),*])?;
+                                    _v
+                                },
+                            };
+                        } else {
+                            return quote! {
+                                #name: {
+                                    let _v = #base;
+                                    if let Some(ref __v) = _v {
+                                        params::check_choices(#toml_key, __v, &[#(#lits),*])?;
+                                    }
+                                    _v
+                                },
+                            };
                         }
                     }
+                    quote! { #name: #base, }
                 }
                 "Bool" => {
                     let default = attr
@@ -265,7 +319,7 @@ fn gen_field_from_table(field: &FieldInfo, source_kind: &str) -> proc_macro2::To
                 }
                 "Json" => {
                     quote! {
-                        #name: crate::params::parse_headers_table(config),
+                        #name: params::parse_headers_table(config),
                     }
                 }
                 _ => quote! { compile_error!("unknown ParamType variant") },
@@ -285,19 +339,39 @@ fn gen_field_from_table(field: &FieldInfo, source_kind: &str) -> proc_macro2::To
 fn gen_param_hint(field: &FieldInfo) -> Option<proc_macro2::TokenStream> {
     let attr = &field.attr;
 
+    let choices_tokens = match &attr.choices {
+        Some(vals) => {
+            let lits: Vec<_> = vals
+                .iter()
+                .map(|s| syn::LitStr::new(s, proc_macro2::Span::call_site()))
+                .collect();
+            quote!(&[#(#lits),*])
+        }
+        None => quote!(&[]),
+    };
+    let description_tokens = match &attr.description {
+        Some(s) => {
+            let lit = syn::LitStr::new(s, proc_macro2::Span::call_site());
+            quote!(#lit)
+        }
+        None => quote!(""),
+    };
+
     // Emit virtual hint when hint_name is set (for custom/parser fields).
     if let Some(hint_name) = &attr.hint_name {
         let hint_type = attr
             .hint_type
             .as_ref()
-            .map(|t| quote!(crate::params::ParamType::#t))
-            .unwrap_or(quote!(crate::params::ParamType::String));
+            .map(|t| quote!(params::ParamType::#t))
+            .unwrap_or(quote!(params::ParamType::String));
         let hint_required = attr.hint_required;
         return Some(quote! {
-            crate::params::ParamHint {
+            params::ParamHint {
                 name: #hint_name,
                 param_type: #hint_type,
                 required: #hint_required,
+                choices: #choices_tokens,
+                description: #description_tokens,
             },
         });
     }
@@ -314,10 +388,12 @@ fn gen_param_hint(field: &FieldInfo) -> Option<proc_macro2::TokenStream> {
     let required = attr.required;
 
     Some(quote! {
-        crate::params::ParamHint {
+        params::ParamHint {
             name: #toml_key,
-            param_type: crate::params::ParamType::#param_type,
+            param_type: params::ParamType::#param_type,
             required: #required,
+            choices: #choices_tokens,
+            description: #description_tokens,
         },
     })
 }
@@ -342,6 +418,23 @@ pub fn derive_param(input: TokenStream) -> TokenStream {
     let struct_name = &input.ident;
 
     // Parse `#[param_source("kind")]`
+    let source_description = input
+        .attrs
+        .iter()
+        .filter(|a| a.path().is_ident("doc"))
+        .filter_map(|a| {
+            if let syn::Meta::NameValue(ref nv) = a.meta
+                && let syn::Expr::Lit(ref lit) = nv.value
+                && let syn::Lit::Str(ref s) = lit.lit
+            {
+                Some(s.value())
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
     let source_kind = input
         .attrs
         .iter()
@@ -363,17 +456,23 @@ pub fn derive_param(input: TokenStream) -> TokenStream {
     let hint_entries: Vec<_> = fields.iter().filter_map(gen_param_hint).collect();
 
     let expanded = quote! {
-        impl crate::params::Param for #struct_name {
-            fn from_table(config: &crate::repo::TOMLTable) -> Result<Self, crate::common::RuntimeError> {
+        impl ::instckr_core::params::Param for #struct_name {
+            fn from_table(config: &::instckr_core::repo::TOMLTable) -> Result<Self, ::instckr_core::common::RuntimeError> {
+                use ::instckr_core::{common::RuntimeError, params, repo::SourceKind};
                 Ok(Self {
                     #(#field_table)*
                 })
             }
 
-            fn param_hints() -> &'static [crate::params::ParamHint] {
+            fn param_hints() -> &'static [::instckr_core::params::ParamHint] {
+                use ::instckr_core::params;
                 &[
                     #(#hint_entries)*
                 ]
+            }
+
+            fn source_description() -> &'static str {
+                #source_description
             }
         }
     };

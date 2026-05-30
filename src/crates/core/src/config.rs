@@ -93,7 +93,7 @@ fn parse_costom_sources(
     let mut sources = Vec::new();
     let mut costom_source_names = Vec::new();
     for mut costom_source in raw.drain(..) {
-        if let SourceKind::Costom(_) = costom_source.source_name.parse().unwrap() {
+        if let SourceKind::Costom(_) = costom_source.source_name.parse()? {
             if costom_source_names.contains(&costom_source.source_name) {
                 return Err(RuntimeError::SourceExists(costom_source.source_name));
             } else {
@@ -127,9 +127,16 @@ fn parse_costom_sources(
                 conditional_arg.params,
             );
         }
+        let base: SourceKind = costom_source.source_base.parse()?;
+        if matches!(base, SourceKind::Costom(_)) {
+            return Err(RuntimeError::InvalidConfig(format!(
+                "custom source '{}' base '{}' must be a built-in source type",
+                costom_source.source_name, costom_source.source_base,
+            )));
+        }
         sources.push(CostomSource {
             name: costom_source.source_name,
-            base: costom_source.source_base.parse().unwrap(),
+            base,
             args: costom_source
                 .args
                 .drain(..)
@@ -145,7 +152,7 @@ fn parse_costom_sources(
 fn parse_raw_sources(raw: HashMap<String, TOMLTable>) -> Result<SourceConfig, RuntimeError> {
     let mut config = SourceConfig::new();
     for (kind_str, params) in raw {
-        let kind: SourceKind = kind_str.parse().unwrap();
+        let kind: SourceKind = kind_str.parse()?;
         if matches!(kind, SourceKind::Costom(_)) {
             return Err(RuntimeError::SourceError(
                 kind,
@@ -169,7 +176,7 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
                 )));
             }
             for (kind_str, params) in &ch.sources {
-                let kind: SourceKind = kind_str.parse().unwrap();
+                let kind: SourceKind = kind_str.parse()?;
                 if !matches!(kind, SourceKind::Costom(_)) {
                     validate_version_type(
                         &kind,
@@ -183,7 +190,7 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
             }
         }
         for (kind_str, params) in &sw.sources {
-            let kind: SourceKind = kind_str.parse().unwrap();
+            let kind: SourceKind = kind_str.parse()?;
             if !matches!(kind, SourceKind::Costom(_)) {
                 validate_version_type(
                     &kind,
@@ -198,20 +205,28 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
             channels: sw
                 .channels
                 .into_iter()
-                .map(|i| Channel {
-                    name: i.name,
-                    sources: i
-                        .sources
-                        .into_iter()
-                        .map(|(kind_str, params)| (kind_str.parse().unwrap(), params))
-                        .collect(),
+                .map(|i| -> Result<Channel, RuntimeError> {
+                    Ok(Channel {
+                        name: i.name,
+                        sources: i
+                            .sources
+                            .into_iter()
+                            .map(|(kind_str, params)| -> Result<_, RuntimeError> {
+                                let kind: SourceKind = kind_str.parse()?;
+                                Ok((kind, params))
+                            })
+                            .collect::<Result<SourceConfig, _>>()?,
+                    })
                 })
-                .collect(),
+                .collect::<Result<Vec<Channel>, _>>()?,
             source_configs: sw
                 .sources
                 .into_iter()
-                .map(|(kind_str, params)| (kind_str.parse().unwrap(), params))
-                .collect(),
+                .map(|(kind_str, params)| -> Result<_, RuntimeError> {
+                    let kind: SourceKind = kind_str.parse()?;
+                    Ok((kind, params))
+                })
+                .collect::<Result<SourceConfig, _>>()?,
         });
     }
     Ok(softwares)
@@ -222,14 +237,14 @@ fn validate_version_type(
     params: &TOMLTable,
     location: &str,
 ) -> Result<(), RuntimeError> {
-    // Only FixedLink needs config-level validation: when version-in-* is absent,
-    // the source falls back to header timestamps and version-type is not user-settable.
+    // FixedLink: when version-in-* is absent, falls back to header timestamps
+    // and version-type is not user-settable.
     if matches!(kind, SourceKind::FixedLink)
         && params.contains_key("version-type")
         && !params.contains_key("version-in-url")
         && !params.contains_key("version-in-filename")
     {
-        return Err(RuntimeError::InvalidVersionType(format!(
+        return Err(RuntimeError::InvalidConfig(format!(
             "version-type set in {} without version-in-url or version-in-filename",
             location
         )));

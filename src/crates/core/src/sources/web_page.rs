@@ -86,20 +86,28 @@ fn build_header_map(
 #[derive(Param, Clone)]
 #[param_source("webpage-tag")]
 pub struct WebPageTagParams {
+    /// URL of the webpage to fetch.
     #[param(toml = "url", type = ParamType::String, required)]
     pub url: String,
+    /// CSS selector to locate the element containing the version string.
     #[param(toml = "selector", type = ParamType::String, required)]
     pub selector: String,
+    /// Regex to extract the version string from the matched element's text or HTML.
     #[param(toml = "version-regex", type = ParamType::String, required)]
     pub version_regex: String,
-    #[param(toml = "version-type", type = ParamType::String)]
+    /// How to parse the extracted version string.
+    #[param(toml = "version-type", type = ParamType::String, choices = ["text", "dotted", "date", "datetime"])]
     pub version_type: Option<String>,
+    /// Whether to use the full inner HTML of the matched element instead of its text.
     #[param(toml = "entire-tag", type = ParamType::Bool, default = false)]
     pub entire_tag: bool,
+    /// Custom HTTP headers to send with the request.
     #[param(toml = "headers", type = ParamType::Json)]
     pub headers: Option<Vec<(String, String)>>,
+    /// Disable the browser-style User-Agent header.
     #[param(toml = "no-browser-ua", type = ParamType::Bool, default = false)]
     pub no_browser_ua: bool,
+    /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }
@@ -235,16 +243,22 @@ impl Source for WebPageTag {
 #[derive(Param, Clone)]
 #[param_source("webpage-text")]
 pub struct WebPageTextParams {
+    /// URL of the webpage to fetch.
     #[param(toml = "url", type = ParamType::String, required)]
     pub url: String,
+    /// Regex to extract the version string from the full page text content.
     #[param(toml = "version-regex", type = ParamType::String, required)]
     pub version_regex: String,
-    #[param(toml = "version-type", type = ParamType::String)]
+    /// How to parse the extracted version string.
+    #[param(toml = "version-type", type = ParamType::String, choices = ["text", "dotted", "date", "datetime"])]
     pub version_type: Option<String>,
+    /// Custom HTTP headers to send with the request.
     #[param(toml = "headers", type = ParamType::Json)]
     pub headers: Option<Vec<(String, String)>>,
+    /// Disable the browser-style User-Agent header.
     #[param(toml = "no-browser-ua", type = ParamType::Bool, default = false)]
     pub no_browser_ua: bool,
+    /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }

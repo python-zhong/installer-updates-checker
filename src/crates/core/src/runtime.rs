@@ -47,6 +47,12 @@ impl Runtime {
         self.configured = true;
     }
 
+    /// Clear the data directory (set to unconfigured).
+    pub fn clear_data_dir(&mut self) {
+        self.data_dir = None;
+        self.configured = false;
+    }
+
     /// Get the path to the config file (`repo.toml` inside the data directory).
     pub fn repo_file_path(&self) -> PathBuf {
         self.data_dir().join("repo.toml")
@@ -140,5 +146,27 @@ impl Runtime {
     /// Open a database file by name (e.g. `current.db` or `local.db`) from the database directory.
     pub fn load_database(&self, name: &str) -> Result<SoftwareInfoDB, RuntimeError> {
         SoftwareInfoDB::new(self.database_dir().join(name))
+    }
+
+    /// Acquire an exclusive lock on this repo directory by writing a `repo.lock` file
+    /// containing the current process PID.  Returns an error if a lock already exists.
+    pub fn lock_repo(&self) -> Result<(), RuntimeError> {
+        let lock = self.data_dir().join("repo.lock");
+        if lock.exists() {
+            let content = std::fs::read_to_string(&lock)?;
+            let pid = content.trim().to_string();
+            return Err(RuntimeError::RepoDirError(format!(
+                "repo.lock found (PID {pid}) — another instance may be using this directory. \
+                 If that PID no longer exists, delete repo.lock and try again."
+            )));
+        }
+        std::fs::write(&lock, std::process::id().to_string())?;
+        Ok(())
+    }
+
+    /// Release the lock on this repo directory by deleting `repo.lock`.
+    pub fn unlock_repo(&self) {
+        let lock = self.data_dir().join("repo.lock");
+        let _ = std::fs::remove_file(lock);
     }
 }

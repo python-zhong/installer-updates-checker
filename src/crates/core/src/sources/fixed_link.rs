@@ -35,18 +35,25 @@ fn build_header_map(
 #[derive(Param, Clone)]
 #[param_source("fixed-link")]
 pub struct FixedLinkParams {
+    /// URL of the fixed download link.
     #[param(toml = "url", type = ParamType::String, required)]
     pub url: String,
+    /// Regex to extract the version from the filename returned by the server.
     #[param(toml = "version-in-filename", type = ParamType::String)]
     pub version_in_filename: Option<String>,
+    /// Regex to extract the version from the final (redirected) download URL.
     #[param(toml = "version-in-url", type = ParamType::String)]
     pub version_in_url: Option<String>,
-    #[param(toml = "version-type", type = ParamType::String)]
+    /// How to parse the extracted version string.
+    #[param(toml = "version-type", type = ParamType::String, choices = ["text", "dotted", "date", "datetime"])]
     pub version_type: Option<String>,
+    /// Custom HTTP headers to send with the request.
     #[param(toml = "headers", type = ParamType::Json)]
     pub headers: Option<Vec<(String, String)>>,
+    /// Disable the browser-style User-Agent header.
     #[param(toml = "no-browser-ua", type = ParamType::Bool, default = false)]
     pub no_browser_ua: bool,
+    /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
 }

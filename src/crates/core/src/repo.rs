@@ -210,8 +210,7 @@ pub fn resolve_sources(
             .iter()
             .find(|s| s.name == *name)
             .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
-        let mut visited = Vec::new();
-        let (rk, rp) = resolve_costom_source(costom, costom_sources, accumulated, &mut visited)?;
+        let (rk, rp) = resolve_costom_source(costom, accumulated)?;
         let entry = resolved.entry(rk.clone()).or_default();
         apply_defaults(entry, &rk);
         entry.extend(rp);
@@ -220,28 +219,13 @@ pub fn resolve_sources(
     Ok(resolved)
 }
 
-/// Recursively resolve a custom source into a concrete source kind and its parameter map.
+/// Resolve a custom source into a concrete source kind and its parameter map.
 fn resolve_costom_source(
     costom_source: &CostomSource,
-    costom_sources: &[CostomSource],
     resolved: &TOMLTable,
-    visited: &mut Vec<String>,
 ) -> Result<(SourceKind, TOMLTable), RuntimeError> {
-    if visited.contains(&costom_source.name) {
-        return Err(RuntimeError::RecursiveBase(costom_source.name.clone()));
-    }
-    visited.push(costom_source.name.clone());
-
-    let (base_kind, base_params) = match &costom_source.base {
-        SourceKind::Costom(name) => {
-            let base_source = costom_sources
-                .iter()
-                .find(|s| s.name == *name)
-                .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
-            resolve_costom_source(base_source, costom_sources, resolved, visited)?
-        }
-        base => (base.clone(), TOMLTable::new()),
-    };
+    let base_kind = costom_source.base.clone();
+    let base_params = TOMLTable::new();
 
     let vars = toml_table_to_str_map(resolved);
 
@@ -285,9 +269,7 @@ pub fn resolve_kind(
                 .iter()
                 .find(|s| s.name == *name)
                 .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
-            let mut visited = Vec::new();
-            resolve_costom_source(costom, costom_sources, &TOMLTable::new(), &mut visited)
-                .map(|(k, _)| k)
+            Ok(costom.base.clone())
         }
         other => Ok(other.clone()),
     }

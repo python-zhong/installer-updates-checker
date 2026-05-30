@@ -23,6 +23,7 @@ python3 fetch_json.py [options] <url> <json-path>
 | `--method <method>` | HTTP 方法（默认 GET，有 `--data` 时自动 POST） |
 | `--data <data>` | 请求体（隐含 POST，不能与 `--method GET` 共用） |
 | `-H, --headers <hdr>` | 自定义请求头，格式 `"Name: Value"`（可重复） |
+| `--no-browser-ua` | 不发送默认的 User-Agent 头 |
 
 默认请求头：`Accept: application/json`、`User-Agent: Chrome 120 on Windows`。
 

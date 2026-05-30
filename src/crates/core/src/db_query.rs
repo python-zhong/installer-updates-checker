@@ -24,7 +24,7 @@ pub fn fetch_source_info(
     let version_type = lookup_version_type(sw, channel_name, sk);
     if let Some(info) = &current {
         version::validate_version(&info.version_info, &version_type).map_err(|e| {
-            RuntimeError::InvalidVersionType(format!(
+            RuntimeError::InvalidValue(format!(
                 "software '{}', channel '{}', source '{}': {e}",
                 sw.id, channel_name, sk
             ))

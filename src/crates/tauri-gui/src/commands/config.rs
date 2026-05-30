@@ -1,7 +1,60 @@
 use instckr_core::parse_config;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tauri::Emitter;
+use tauri::Manager;
 use tauri::State;
 
 use crate::AppState;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppConfig {
+    pub last_dir: Option<String>,
+    pub default_dir: Option<String>,
+    pub startup_behavior: String,
+    pub language: String,
+    pub theme: String,
+    pub font_mono: String,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            last_dir: None,
+            default_dir: None,
+            startup_behavior: "last".into(),
+            language: "auto".into(),
+            theme: "dark".into(),
+            font_mono: String::new(),
+        }
+    }
+}
+
+pub(crate) fn config_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("config.toml"))
+}
+
+pub(crate) fn load_config(app: &tauri::AppHandle) -> AppConfig {
+    let path = match config_path(app) {
+        Ok(p) => p,
+        Err(_) => return AppConfig::default(),
+    };
+    let content = match std::fs::read_to_string(&path) {
+        Ok(c) => c,
+        Err(_) => return AppConfig::default(),
+    };
+    toml::from_str(&content).unwrap_or_default()
+}
+
+pub(crate) fn save_config(app: &tauri::AppHandle, config: &AppConfig) {
+    if let Ok(path) = config_path(app)
+        && let Ok(toml_str) = toml::to_string_pretty(config)
+    {
+        let _ = std::fs::write(&path, toml_str);
+    }
+}
 
 #[tauri::command]
 pub async fn read_config(state: State<'_, AppState>) -> Result<String, String> {
@@ -37,10 +90,9 @@ pub async fn validate_config(content: String) -> Result<String, String> {
 pub async fn get_data_dir(state: State<'_, AppState>) -> Result<String, String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?;
     if !rt.is_configured() {
-        return Err("No data directory configured".to_string());
+        return Ok(String::new());
     }
-    let path = rt.get_data_dir().unwrap(); // safe — is_configured checked
-    Ok(path.to_string_lossy().to_string())
+    Ok(rt.get_data_dir().unwrap().to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -50,10 +102,46 @@ pub async fn check_repo_exists(path: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub async fn set_data_dir(state: State<'_, AppState>, path: String) -> Result<(), String> {
+pub async fn set_data_dir(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<(), String> {
     let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
-    rt.set_data_dir(std::path::PathBuf::from(&path));
+    rt.set_data_dir(PathBuf::from(&path));
     rt.create_data_dir().map_err(|e| e.to_string())?;
+    rt.lock_repo().map_err(|e| e.to_string())?;
+
+    // Persist last_dir
+    let mut config = load_config(&app);
+    config.last_dir = Some(path.clone());
+    save_config(&app, &config);
+
+    // Emit dir-changed event
+    let _ = app.emit("dir-changed", serde_json::json!({"path": &path}));
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn close_repo(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
+    rt.unlock_repo();
+    rt.clear_data_dir();
+
+    let _ = app.emit("dir-changed", serde_json::json!({"path": null}));
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_app_config(app: tauri::AppHandle) -> Result<AppConfig, String> {
+    Ok(load_config(&app))
+}
+
+#[tauri::command]
+pub async fn set_app_config(app: tauri::AppHandle, config: AppConfig) -> Result<(), String> {
+    save_config(&app, &config);
     Ok(())
 }
 
