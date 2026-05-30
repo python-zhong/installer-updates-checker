@@ -40,10 +40,7 @@ Path syntax supports dictionary keys and numeric array indices:
 #### repo.toml integration
 
 ```toml
-[[softwares.sources]]
-source = "external-command"
-
-[softwares.sources.params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "https://api.github.com/repos/owner/repo/releases/latest"
@@ -54,7 +51,7 @@ version-regex = '(?:v)?(?P<version>.+)'
 For API endpoints that require authentication or POST:
 
 ```toml
-[softwares.sources.params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "--method"
@@ -88,9 +85,7 @@ achieved with the built-in `json` source, without needing Python:
 <td>
 
 ```toml
-source = "external-command"
-
-[params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "https://api.github.com/repos/owner/repo/releases/latest"
@@ -102,9 +97,7 @@ version-regex = '(?:v)?(?P<version>.+)'
 <td>
 
 ```toml
-source = "json"
-
-[params]
+[softwares.sources.json]
 url = "https://api.github.com/repos/owner/repo/releases/latest"
 json-path = "tag_name"
 version-regex = 'v(?P<version>[0-9.]+)'
@@ -116,9 +109,7 @@ version-regex = 'v(?P<version>[0-9.]+)'
 <td>
 
 ```toml
-source = "external-command"
-
-[params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "--method"
@@ -136,16 +127,14 @@ version-regex = '(?P<version>.+)'
 <td>
 
 ```toml
-source = "json"
-
-[params]
+[softwares.sources.json]
 url = "https://api.example.com/endpoint"
 json-path = "result.version"
 method = "POST"
 data = '{"query":"status"}'
 version-regex = '(?P<version>.+)'
 
-[params.headers]
+[softwares.sources.json.headers]
 Authorization = "Bearer TOKEN"
 ```
 

@@ -38,10 +38,7 @@ python3 fetch_json.py [options] <url> <json-path>
 #### repo.toml 集成
 
 ```toml
-[[softwares.sources]]
-source = "external-command"
-
-[softwares.sources.params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "https://api.github.com/repos/owner/repo/releases/latest"
@@ -52,7 +49,7 @@ version-regex = '(?:v)?(?P<version>.+)'
 对于需要认证或 POST 的 API：
 
 ```toml
-[softwares.sources.params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "--method"
@@ -84,9 +81,7 @@ version-regex = '(?P<version>.+)'
 <td>
 
 ```toml
-source = "external-command"
-
-[params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "https://api.github.com/repos/owner/repo/releases/latest"
@@ -98,9 +93,7 @@ version-regex = '(?:v)?(?P<version>.+)'
 <td>
 
 ```toml
-source = "json"
-
-[params]
+[softwares.sources.json]
 url = "https://api.github.com/repos/owner/repo/releases/latest"
 json-path = "tag_name"
 version-regex = 'v(?P<version>[0-9.]+)'
@@ -112,9 +105,7 @@ version-regex = 'v(?P<version>[0-9.]+)'
 <td>
 
 ```toml
-source = "external-command"
-
-[params]
+[softwares.sources.external-command]
 arg0 = "python3"
 arg1 = "fetch_json.py"
 arg2 = "--method"
@@ -132,16 +123,14 @@ version-regex = '(?P<version>.+)'
 <td>
 
 ```toml
-source = "json"
-
-[params]
+[softwares.sources.json]
 url = "https://api.example.com/endpoint"
 json-path = "result.version"
 method = "POST"
 data = '{"query":"status"}'
 version-regex = '(?P<version>.+)'
 
-[params.headers]
+[softwares.sources.json.headers]
 Authorization = "Bearer TOKEN"
 ```
 
