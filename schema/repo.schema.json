@@ -150,6 +150,7 @@
                 { "$ref": "#/$defs/params/json" },
                 { "$ref": "#/$defs/params/winget" },
                 { "$ref": "#/$defs/params/sourceforge-release" },
+                { "$ref": "#/$defs/params/webpage-script" },
                 {
                     "type": "object",
                     "description": "Parameters for a custom source (defined in [[sources]])."
@@ -566,6 +567,49 @@
                     }
                 },
                 "required": ["project", "version-regex"],
+                "additionalProperties": false
+            },
+
+            "webpage-script": {
+                "title": "webpage-script",
+                "description": "Fetches a web page, discovers <script src=\"...\"> tags, fetches the matching scripts, and extracts the version from the combined JavaScript content.",
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": "Target web page URL.",
+                        "examples": ["https://example.com/download"]
+                    },
+                    "script-src-regex": {
+                        "type": "string",
+                        "description": "Optional regex to filter which script src attributes to follow. If omitted, all external scripts are fetched.",
+                        "examples": ["version|release"]
+                    },
+                    "version-regex": {
+                        "type": "string",
+                        "description": "Regex with (?P<version>...) to extract version from the combined script content.",
+                        "examples": ["myAppVersion\\s*=\\s*\"(?P<version>[\\d.]+)\""]
+                    },
+                    "version-type": { "$ref": "#/$defs/version-type-def" },
+                    "no-browser-ua": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
+                    },
+                    "headers": {
+                        "type": "object",
+                        "additionalProperties": { "type": "string" },
+                        "description": "Custom HTTP request headers.",
+                        "examples": [{ "Referer": "https://example.com" }]
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 30,
+                        "description": "Timeout in seconds for HTTP requests."
+                    }
+                },
+                "required": ["url", "version-regex"],
                 "additionalProperties": false
             }
         }

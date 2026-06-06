@@ -79,6 +79,14 @@ fn source_kind_parse_sourceforge() {
 }
 
 #[test]
+fn source_kind_parse_webpage_script() {
+    assert_eq!(
+        "webpage-script".parse::<SourceKind>().unwrap(),
+        SourceKind::WebPageScript
+    );
+}
+
+#[test]
 fn source_kind_parse_unknown_becomes_costom() {
     let kind: SourceKind = "my-custom-thing".parse().unwrap();
     assert_eq!(kind, SourceKind::Costom("my-custom-thing".into()));
@@ -97,6 +105,7 @@ fn source_kind_display_round_trip() {
         "external-command",
         "json",
         "sourceforge-release",
+        "webpage-script",
     ];
     for s in kinds {
         let kind: SourceKind = s.parse().unwrap();

@@ -309,13 +309,50 @@ version-type = "dotted"
 
 The WinGet cache is automatically refreshed during the `check` command's pre-scan phase (each unique `source-url` is refreshed only once).
 
+### `webpage-script`
+
+Fetches a web page, discovers external `<script src="...">` tags, fetches their content, and extracts the version from the combined JavaScript content. This is useful for websites that dynamically render version information in JavaScript files whose paths change with each release (e.g. `app.abc123.js` → `app.def456.js`), while the HTML always references the current files.
+
+| Parameter          | Required | Default | Description                                                                            |
+| ------------------ | -------- | ------- | -------------------------------------------------------------------------------------- |
+| `url`              | Yes      | —       | Target web page URL                                                                    |
+| `version-regex`    | Yes      | —       | Regex to extract version from combined script content                                  |
+| `script-src-regex` | No       | —       | Regex to filter which script src attributes to follow                                  |
+| `headers`          | No       | —       | Custom HTTP request headers (see [common parameters](#custom-request-headers-headers)) |
+| `no-browser-ua`    | No       | `false` | If `true`, do not send the default browser User-Agent                                  |
+| `timeout`          | No       | `30`    | Timeout in seconds for HTTP requests                                                   |
+
+The source works in three steps:
+
+1. **Fetch HTML** — downloads the page at `url`
+2. **Discover scripts** — finds all `<script src="...">` elements; if `script-src-regex` is set, only scripts whose `src` attribute matches are kept
+3. **Extract version** — fetches all matching scripts concurrently, concatenates their content, and applies `version-regex`
+
+```toml
+[softwares.sources.webpage-script]
+url = "https://example.com/download"
+script-src-regex = "version"
+version-regex = 'version\s*=\s*"(?P<version>[0-9.]+)"'
+```
+
+With custom headers:
+
+```toml
+[softwares.sources.webpage-script]
+url = "https://example.com/download"
+version-regex = '(?P<version>[0-9.]+)'
+
+[softwares.sources.webpage-script.headers]
+Referer = "https://example.com"
+```
+
 ---
 
 ## Common Parameters
 
 ### Custom Request Headers `headers`
 
-`webpage-tag`, `webpage-text`, `fixed-link` and `json` support custom HTTP request headers via the `headers` parameter. Specify it as a sub-table in TOML:
+`webpage-tag`, `webpage-text`, `webpage-script`, `fixed-link` and `json` support custom HTTP request headers via the `headers` parameter. Specify it as a sub-table in TOML:
 
 ```toml
 [softwares.sources.webpage-tag.headers]
@@ -326,7 +363,7 @@ Cookie = "session=abc123"
 
 ### `no-browser-ua`
 
-`webpage-tag`, `webpage-text`, `fixed-link` and `json` send a Chrome 120 browser User-Agent by default. Some hosts (e.g. SourceForge) respond with a Cloudflare challenge page when they see a browser UA, instead of the expected content. Set `no-browser-ua = true` to use reqwest's default User-Agent instead, which bypasses the check:
+`webpage-tag`, `webpage-text`, `webpage-script`, `fixed-link` and `json` send a Chrome 120 browser User-Agent by default. Some hosts (e.g. SourceForge) respond with a Cloudflare challenge page when they see a browser UA, instead of the expected content. Set `no-browser-ua = true` to use reqwest's default User-Agent instead, which bypasses the check:
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -353,6 +390,7 @@ Specifies the version type for a source, used by the `list` command to merge sou
 | `winget`                                | `dotted`               | `version-regex` is optional. `version-type` can be set independently.                                      |
 | `fixed-link` (with `version-in-*`)      | `dotted`               | User may override with any type.                                                                           |
 | `fixed-link` (no `version-in-*`)        | `datetime`             | Falls back to `Last-Modified`/`Date` headers. `version-type` is ignored (type is always `datetime`).       |
+| `webpage-script`                        | `dotted`               | `version-regex` is required. `script-src-regex` optionally filters scripts.                                |
 | `github-repo`                           | `text`                 | Commit SHA — always `text`. `version-type` is not supported. Uses `sha-length` instead of `version-regex`. |
 | All others (github-release, json, etc.) | `dotted`               | `version-regex` is required by the source. `version-type` is optional (defaults to `dotted`).              |
 

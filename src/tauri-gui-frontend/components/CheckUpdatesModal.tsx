@@ -246,6 +246,19 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
         [pendingItems],
     );
 
+    const toggleItem = useCallback(
+        (item: PendingItem) => {
+            setCheckedSet((prev) => {
+                const key = itemKey(item);
+                const next = new Set(prev);
+                if (next.has(key)) next.delete(key);
+                else next.add(key);
+                return next;
+            });
+        },
+        [],
+    );
+
     const toggleAll = useCallback(() => {
         setCheckedSet((prev) =>
             prev.size === pendingItems.length ? new Set() : new Set(pendingItems.map(itemKey)),
@@ -573,9 +586,7 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
                                             <input
                                                 type="checkbox"
                                                 checked={checkedSet.has(itemKey(item))}
-                                                onChange={() =>
-                                                    toggleChannel(item.sw_id, item.channel_name)
-                                                }
+                                                onChange={() => toggleItem(item)}
                                                 disabled={running}
                                             />
                                         ),
@@ -594,7 +605,20 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
                                         width: "22%",
                                         render: (item) => (
                                             <span
-                                                style={{ color: "var(--text-dim)", fontSize: 13 }}
+                                                onClick={() =>
+                                                    !running &&
+                                                    toggleChannel(item.sw_id, item.channel_name)
+                                                }
+                                                style={{
+                                                    color: "var(--text-dim)",
+                                                    fontSize: 13,
+                                                    cursor: running
+                                                        ? "default"
+                                                        : "pointer",
+                                                    borderBottom: running
+                                                        ? "none"
+                                                        : "1px dashed var(--text-dim)",
+                                                }}
                                             >
                                                 {item.channel_name || "—"}
                                             </span>

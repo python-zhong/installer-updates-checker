@@ -1,7 +1,7 @@
 # Helper Scripts
 
 Scripts in this directory are designed for use as `external-command` data sources in
-`repo.toml`.  Copy (or symlink) them to your data directory's `scripts/` folder — the
+`repo.toml`. Copy (or symlink) them to your data directory's `scripts/` folder — the
 default working directory for external commands.
 
 > **Demo:** `fetch_json.py` is an example script demonstrating how to write your own
@@ -20,21 +20,21 @@ python3 fetch_json.py [options] <url> <json-path>
 
 Options:
 
-| Flag | Description |
-|------|-------------|
-| `--method <method>` | HTTP method (default: GET, or POST when `--data` is given) |
-| `--data <data>` | Request body (implies POST; incompatible with `--method GET`) |
-| `-H, --headers <hdr>` | Custom header, format `"Name: Value"` (may be repeated) |
-| `--no-browser-ua` | Do not send the default User-Agent header |
+| Flag                  | Description                                                   |
+| --------------------- | ------------------------------------------------------------- |
+| `--method <method>`   | HTTP method (default: GET, or POST when `--data` is given)    |
+| `--data <data>`       | Request body (implies POST; incompatible with `--method GET`) |
+| `-H, --headers <hdr>` | Custom header, format `"Name: Value"` (may be repeated)       |
+| `--no-browser-ua`     | Do not send the default User-Agent header                     |
 
 Default headers: `Accept: application/json`, `User-Agent: Chrome 120 on Windows`.
 
 Path syntax supports dictionary keys and numeric array indices:
 
-| Expression | Meaning |
-|-----------|---------|
-| `tag_name` | Top-level key |
-| `data.version` | Nested key |
+| Expression            | Meaning              |
+| --------------------- | -------------------- |
+| `tag_name`            | Top-level key        |
+| `data.version`        | Nested key           |
 | `releases.0.tag_name` | Array index then key |
 
 #### repo.toml integration
@@ -66,7 +66,7 @@ version-regex = '(?P<version>.+)'
 ```
 
 The script prints the extracted value to stdout, and `version-regex` picks out the version
-string.  If the path is not found or the URL fails, the script exits with a non-zero code
+string. If the path is not found or the URL fails, the script exits with a non-zero code
 and prints an error to stderr, which `external-command` propagates as a check failure.
 
 Exit codes: `0` success, `1` invalid arguments, `2` JSON parse error, `3` path not found,

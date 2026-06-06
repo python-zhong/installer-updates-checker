@@ -10,6 +10,7 @@ pub mod github;
 pub mod json;
 pub mod sourceforge;
 pub mod web_page;
+pub mod web_page_script;
 pub mod winget;
 
 use std::collections::HashMap;
@@ -75,6 +76,7 @@ pub fn dispatch_source(
         SourceKind::SourceForgeRelease => {
             Ok(Box::new(sourceforge::SourceForgeRelease::new(params)?))
         }
+        SourceKind::WebPageScript => Ok(Box::new(web_page_script::WebPageScript::new(params)?)),
         _ => Err(RuntimeError::SourceError(
             kind.clone(),
             format!("unsupported source type: {kind}"),
@@ -96,6 +98,7 @@ pub fn param_hints_for(kind: &str) -> Option<&'static [ParamHint]> {
         "external-command" => Some(external_command::ExternalCommandParams::param_hints()),
         "json" => Some(json::JsonParams::param_hints()),
         "sourceforge-release" => Some(sourceforge::SourceForgeReleaseParams::param_hints()),
+        "webpage-script" => Some(web_page_script::WebPageScriptParams::param_hints()),
         _ => None,
     }
 }
@@ -113,6 +116,7 @@ pub fn source_description_for(kind: &str) -> &'static str {
         "external-command" => external_command::ExternalCommandParams::source_description(),
         "json" => json::JsonParams::source_description(),
         "sourceforge-release" => sourceforge::SourceForgeReleaseParams::source_description(),
+        "webpage-script" => web_page_script::WebPageScriptParams::source_description(),
         _ => "",
     }
 }
@@ -144,6 +148,7 @@ pub static ALL_BUILTIN_KINDS: &[&str] = &[
     "external-command",
     "json",
     "sourceforge-release",
+    "webpage-script",
 ];
 
 static PARAM_TYPE_MAP: LazyLock<HashMap<&'static str, ParamType>> = LazyLock::new(|| {

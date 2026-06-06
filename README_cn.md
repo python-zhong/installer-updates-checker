@@ -62,6 +62,7 @@ name = "stable"
 | `github-repo`         | 仓库分支的最新 commit SHA                       |
 | `github-tag`          | GitHub 仓库的最新 git tag                       |
 | `webpage-tag`         | CSS 选择器匹配元素的文本内容                    |
+| `webpage-script`      | 从网页获取 JS 文件并从脚本内容中提取版本        |
 | `webpage-text`        | 整个页面的正则匹配                              |
 | `fixed-link`          | HEAD 请求（文件名或时间戳策略）                 |
 | `external-command`    | 执行外部命令并解析 stdout                       |

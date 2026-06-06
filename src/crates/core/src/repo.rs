@@ -17,6 +17,7 @@ pub enum SourceKind {
     ExternalCommand,
     Json,
     SourceForgeRelease,
+    WebPageScript,
     Costom(String),
 }
 
@@ -34,6 +35,7 @@ impl FromStr for SourceKind {
             "external-command" => Ok(Self::ExternalCommand),
             "json" => Ok(Self::Json),
             "sourceforge-release" => Ok(Self::SourceForgeRelease),
+            "webpage-script" => Ok(Self::WebPageScript),
             _ => Ok(Self::Costom(s.to_string())),
         }
     }
@@ -52,6 +54,7 @@ impl std::fmt::Display for SourceKind {
             Self::ExternalCommand => write!(f, "external-command"),
             Self::Json => write!(f, "json"),
             Self::SourceForgeRelease => write!(f, "sourceforge-release"),
+            Self::WebPageScript => write!(f, "webpage-script"),
             Self::Costom(s) => write!(f, "{s}"),
         }
     }

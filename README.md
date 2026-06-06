@@ -59,18 +59,19 @@ for details.
 
 ## Source Types
 
-| Type                  | Description                                           |
-| --------------------- | ----------------------------------------------------- |
-| `github-release`      | Latest GitHub Release (tag or title)                  |
-| `github-repo`         | Latest commit SHA of a repo branch                    |
-| `github-tag`          | Latest git tag from a GitHub repository               |
-| `webpage-tag`         | CSS selector matched element text                     |
-| `webpage-text`        | Full page text regex search                           |
-| `fixed-link`          | HEAD request (filename/date strategy)                 |
-| `external-command`    | Execute an external command and parse stdout          |
-| `json`                | Fetch JSON from a URL and extract a value             |
-| `sourceforge-release` | Latest release from SourceForge (`best_release.json`) |
-| `winget`              | Windows Package Manager cache                         |
+| Type                  | Description                                                     |
+| --------------------- | --------------------------------------------------------------- |
+| `github-release`      | Latest GitHub Release (tag or title)                            |
+| `github-repo`         | Latest commit SHA of a repo branch                              |
+| `github-tag`          | Latest git tag from a GitHub repository                         |
+| `webpage-tag`         | CSS selector matched element text                               |
+| `webpage-script`      | Fetches scripts from web page, extracts version from JS content |
+| `webpage-text`        | Full page text regex search                                     |
+| `fixed-link`          | HEAD request (filename/date strategy)                           |
+| `external-command`    | Execute an external command and parse stdout                    |
+| `json`                | Fetch JSON from a URL and extract a value                       |
+| `sourceforge-release` | Latest release from SourceForge (`best_release.json`)           |
+| `winget`              | Windows Package Manager cache                                   |
 
 ## Commands
 

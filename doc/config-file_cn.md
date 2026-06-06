@@ -308,13 +308,50 @@ version-type = "dotted"
 
 WinGet 缓存在 `check` 命令的预扫描阶段自动刷新（每个唯一 `source-url` 只刷新一次）。
 
+### `webpage-script`
+
+抓取网页，发现外部 `<script src="...">` 标签，获取其内容，并从合并后的 JS 内容中提取版本号。适用于那些使用动态 JS 技术显示版本信息的网站——版本数据在 JS 文件中，每次更新时 JS 文件路径会变化（如 `app.abc123.js` → `app.def456.js`），但 HTML 始终引用最新的文件。
+
+| 参数               | 必需 | 默认值  | 说明                                                      |
+| ------------------ | ---- | ------- | --------------------------------------------------------- |
+| `url`              | 是   | —       | 目标网页 URL                                              |
+| `version-regex`    | 是   | —       | 从合并的 JS 内容中提取版本的正则表达式                    |
+| `script-src-regex` | 否   | —       | 过滤 script 标签 src 属性的正则，仅抓取匹配的脚本         |
+| `headers`          | 否   | —       | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)） |
+| `no-browser-ua`    | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent                  |
+| `timeout`          | 否   | `30`    | HTTP 请求超时时间（秒）                                   |
+
+该来源分三步工作：
+
+1. **获取 HTML** — 下载 `url` 指定的页面
+2. **发现脚本** — 找到所有 `<script src="...">` 元素；若设置了 `script-src-regex`，仅保留 `src` 属性匹配的脚本
+3. **提取版本** — 并发抓取所有匹配的脚本，合并内容，应用 `version-regex` 提取版本
+
+```toml
+[softwares.sources.webpage-script]
+url = "https://example.com/download"
+script-src-regex = "version"
+version-regex = 'version\s*=\s*"(?P<version>[0-9.]+)"'
+```
+
+配合自定义请求头：
+
+```toml
+[softwares.sources.webpage-script]
+url = "https://example.com/download"
+version-regex = '(?P<version>[0-9.]+)'
+
+[softwares.sources.webpage-script.headers]
+Referer = "https://example.com"
+```
+
 ---
 
 ## 通用参数
 
 ### 自定义请求头 `headers`
 
-`webpage-tag`、`webpage-text`、`fixed-link` 和 `json` 支持通过 `headers` 参数设置自定义 HTTP 请求头。在 TOML 中以子表形式指定：
+`webpage-tag`、`webpage-text`、`webpage-script`、`fixed-link` 和 `json` 支持通过 `headers` 参数设置自定义 HTTP 请求头。在 TOML 中以子表形式指定：
 
 ```toml
 [softwares.sources.webpage-tag.headers]
@@ -325,7 +362,7 @@ Cookie = "session=abc123"
 
 ### `no-browser-ua`
 
-`webpage-tag`、`webpage-text`、`fixed-link` 和 `json` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-browser-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
+`webpage-tag`、`webpage-text`、`webpage-script`、`fixed-link` 和 `json` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-browser-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -352,6 +389,7 @@ no-browser-ua = true
 | `winget`                          | `dotted`            | `version-regex` 可选。`version-type` 可独立设置。                                              |
 | `fixed-link`（有 `version-in-*`） | `dotted`            | 用户可覆盖为任意类型。                                                                         |
 | `fixed-link`（无 `version-in-*`） | `datetime`          | 回退到 `Last-Modified`/`Date` 头。`version-type` 被忽略（类型始终为 `datetime`）。             |
+| `webpage-script`                  | `dotted`            | `version-regex` 为必填。`script-src-regex` 可选过滤脚本。                                      |
 | `github-repo`                     | `text`              | 取 commit SHA — 固定为 `text`。不支持 `version-type`。使用 `sha-length` 而非 `version-regex`。 |
 | 其他（github-release、json 等）   | `dotted`            | `version-regex` 是该类来源的必填字段。`version-type` 可选（默认 `dotted`）。                   |
 

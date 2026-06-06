@@ -111,6 +111,9 @@ fn find_config_source_mut<'a>(
 fn costom_params_table(params: serde_json::Map<String, serde_json::Value>) -> Table {
     let mut params_table = Table::new();
     for (key, val) in params {
+        if is_empty_param(&val) {
+            continue;
+        }
         if key == "if" {
             if let serde_json::Value::Array(conditions) = val {
                 let mut if_aot = ArrayOfTables::new();
@@ -118,10 +121,16 @@ fn costom_params_table(params: serde_json::Map<String, serde_json::Value>) -> Ta
                     if let serde_json::Value::Object(cond_map) = cond {
                         let mut cond_table = Table::new();
                         for (ck, cv) in cond_map {
+                            if is_empty_param(&cv) {
+                                continue;
+                            }
                             if ck == "params" {
                                 if let serde_json::Value::Object(p) = cv {
                                     let mut p_table = Table::new();
                                     for (pk, pv) in p {
+                                        if is_empty_param(&pv) {
+                                            continue;
+                                        }
                                         p_table[&pk] = Item::Value(serde_to_toml_value(&pv));
                                     }
                                     cond_table["params"] = Item::Table(p_table);
@@ -242,6 +251,18 @@ fn serde_to_toml_value(val: &serde_json::Value) -> Value {
             Value::from(array)
         }
         serde_json::Value::Null => Value::from(""),
+    }
+}
+
+/// Returns `true` when a JSON value represents an empty/unset parameter that
+/// should be omitted from the TOML config rather than written as `""`.
+fn is_empty_param(val: &serde_json::Value) -> bool {
+    match val {
+        serde_json::Value::String(s) => s.is_empty(),
+        serde_json::Value::Object(m) => m.is_empty(),
+        serde_json::Value::Array(a) => a.is_empty(),
+        serde_json::Value::Null => true,
+        _ => false,
     }
 }
 
@@ -422,6 +443,7 @@ pub async fn get_source_kinds() -> Vec<String> {
         "external-command".into(),
         "json".into(),
         "sourceforge-release".into(),
+        "webpage-script".into(),
     ]
 }
 
@@ -533,6 +555,9 @@ pub async fn add_source(
 
     let mut source_table = Table::new();
     for (key, val) in params {
+        if is_empty_param(&val) {
+            continue;
+        }
         source_table[&key] = Item::Value(serde_to_toml_value(&val));
     }
     target[&kind] = Item::Table(source_table);
@@ -897,6 +922,9 @@ pub async fn add_costom_condition(
         }
     }
     for (k, v) in &params {
+        if is_empty_param(v) {
+            continue;
+        }
         inline.insert(k, serde_to_toml_value(v));
     }
     conditional["params"] = Item::Value(Value::InlineTable(inline));
@@ -1065,6 +1093,9 @@ pub async fn set_config(
         entry.remove(&key);
     }
     for (key, val) in params {
+        if is_empty_param(&val) {
+            continue;
+        }
         entry[&key] = Item::Value(serde_to_toml_value(&val));
     }
     write_doc(&rt, &doc)

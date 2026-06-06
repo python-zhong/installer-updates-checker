@@ -18,21 +18,21 @@ python3 fetch_json.py [options] <url> <json-path>
 
 选项：
 
-| 标志 | 说明 |
-|------|------|
-| `--method <method>` | HTTP 方法（默认 GET，有 `--data` 时自动 POST） |
-| `--data <data>` | 请求体（隐含 POST，不能与 `--method GET` 共用） |
-| `-H, --headers <hdr>` | 自定义请求头，格式 `"Name: Value"`（可重复） |
-| `--no-browser-ua` | 不发送默认的 User-Agent 头 |
+| 标志                  | 说明                                            |
+| --------------------- | ----------------------------------------------- |
+| `--method <method>`   | HTTP 方法（默认 GET，有 `--data` 时自动 POST）  |
+| `--data <data>`       | 请求体（隐含 POST，不能与 `--method GET` 共用） |
+| `-H, --headers <hdr>` | 自定义请求头，格式 `"Name: Value"`（可重复）    |
+| `--no-browser-ua`     | 不发送默认的 User-Agent 头                      |
 
 默认请求头：`Accept: application/json`、`User-Agent: Chrome 120 on Windows`。
 
 路径语法支持字典键和数字数组索引：
 
-| 表达式 | 说明 |
-|--------|------|
-| `tag_name` | 顶级键 |
-| `data.version` | 嵌套键 |
+| 表达式                | 说明           |
+| --------------------- | -------------- |
+| `tag_name`            | 顶级键         |
+| `data.version`        | 嵌套键         |
 | `releases.0.tag_name` | 数组索引后取键 |
 
 #### repo.toml 集成
