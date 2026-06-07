@@ -7,7 +7,7 @@ use crate::cli::{Cli, Command};
 use anstream::eprintln;
 use clap::Parser;
 use colored::Colorize;
-use instckr_core::Runtime;
+use instckr_core::{Runtime, RuntimeError};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub static CANCELLED: AtomicBool = AtomicBool::new(false);
@@ -94,7 +94,10 @@ async fn main() {
             // Don't show error on Ctrl-C
             std::process::exit(130);
         }
-        eprintln!("{}: {}", "error".red().bold(), e);
+        // CheckFailed already printed its own summary
+        if !matches!(e, RuntimeError::CheckFailed(_)) {
+            eprintln!("{}: {}", "error".red().bold(), e);
+        }
         std::process::exit(1);
     }
     runtime.unlock_repo();

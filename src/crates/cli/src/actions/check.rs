@@ -350,7 +350,7 @@ impl Action for Check {
                             "{} {} ... {}",
                             "Failed".bold().red(),
                             item.label,
-                            format!("{e} (will retry)").yellow(),
+                            format!("{e} (will retry)").bright_black(),
                         );
                         retry_queue.push_back(RetryItem {
                             label: item.label,
@@ -367,7 +367,7 @@ impl Action for Check {
                             "{} {} ... {}",
                             "Failed".bold().red(),
                             item.label,
-                            format!("{e}").yellow(),
+                            format!("{e}").bright_black(),
                         );
                         failed += 1;
                     }
@@ -419,17 +419,19 @@ impl Action for Check {
 
                     if item.retries_left > 0 {
                         println!(
-                            "{} {} ... {e} {}",
+                            "{} {} ... {} {}",
                             "Failed".bold().red(),
-                            item.label.bold().cyan(),
+                            item.label,
+                            format!("{e}").bright_black(),
                             format!("(retry {}/{})", attempt, item.total_retries).bright_black(),
                         );
                         retry_queue.push_back(item);
                     } else {
                         println!(
-                            "{} {} ... {e} {}",
+                            "{} {} ... {} {}",
                             "Failed".bold().red(),
-                            item.label.bold().cyan(),
+                            item.label,
+                            format!("{e}").bright_black(),
                             format!("(all {} retries exhausted)", item.total_retries)
                                 .bright_black(),
                         );
