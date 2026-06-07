@@ -121,7 +121,7 @@ impl Show {
 
         let mut i = 0;
         while i < entries.len() {
-            let ch_name = &entries[i].channel_name.clone();
+            let ch_name = &entries[i].channel_name;
             println!("    {}", ch_name.green());
 
             // Merge summary line
@@ -221,7 +221,10 @@ impl Show {
             "channels": channels,
         });
 
-        println!("{}", serde_json::to_string_pretty(&output).unwrap());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&output).expect("JSON serialization failed")
+        );
     }
 }
 

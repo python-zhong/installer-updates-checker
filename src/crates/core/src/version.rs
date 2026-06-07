@@ -373,12 +373,18 @@ fn compare_date(a: &str, b: &str) -> Ordering {
             .or_else(|| {
                 chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
                     .ok()
-                    .map(|d| d.and_hms_opt(0, 0, 0).unwrap())
+                    .map(|d| {
+                        d.and_hms_opt(0, 0, 0)
+                            .expect("0:00:00 is always a valid time")
+                    })
             })
             .or_else(|| {
                 chrono::NaiveDate::parse_from_str(s, "%Y.%m.%d")
                     .ok()
-                    .map(|d| d.and_hms_opt(0, 0, 0).unwrap())
+                    .map(|d| {
+                        d.and_hms_opt(0, 0, 0)
+                            .expect("0:00:00 is always a valid time")
+                    })
             })
     };
     match (parse(a), parse(b)) {

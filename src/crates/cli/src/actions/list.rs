@@ -229,32 +229,43 @@ impl List {
 
             if let Some(pos) = pos {
                 // Merge into existing group -- pick the latest version.
-                // Clone comparison values to avoid borrow conflicts.
-                let has_existing = merged[pos].version_info.is_some();
-                let existing_v = merged[pos].version_info.clone().unwrap_or_default();
-                let new_v = entry.version_info.clone().unwrap_or_default();
-                let has_existing_local = merged[pos].local_version.is_some();
-                let existing_l = merged[pos].local_version.clone().unwrap_or_default();
-                let new_l = entry.local_version.clone().unwrap_or_default();
 
                 // Pick the latest remote version
-                if !new_v.is_empty()
-                    && (new_v != existing_v)
-                    && (!has_existing
-                        || version::is_greater(&new_v, &existing_v, &entry.version_type))
                 {
-                    merged[pos].version_info = entry.version_info;
-                    merged[pos].last_check = entry.last_check;
-                    merged[pos].source_label = entry.source_name;
+                    let existing_v = merged[pos].version_info.as_deref();
+                    let new_v = entry.version_info.as_deref().filter(|s| !s.is_empty());
+                    if let Some(new_val) = new_v {
+                        let update = match existing_v {
+                            None => true,
+                            Some(ex_val) => {
+                                new_val != ex_val
+                                    && version::is_greater(new_val, ex_val, &entry.version_type)
+                            }
+                        };
+                        if update {
+                            merged[pos].version_info = entry.version_info;
+                            merged[pos].last_check = entry.last_check;
+                            merged[pos].source_label = entry.source_name;
+                        }
+                    }
                 }
 
                 // Also pick the latest local version for comparison
-                if !new_l.is_empty()
-                    && (new_l != existing_l)
-                    && (!has_existing_local
-                        || version::is_greater(&new_l, &existing_l, &entry.version_type))
                 {
-                    merged[pos].local_version = entry.local_version;
+                    let existing_l = merged[pos].local_version.as_deref();
+                    let new_l = entry.local_version.as_deref().filter(|s| !s.is_empty());
+                    if let Some(new_val) = new_l {
+                        let update = match existing_l {
+                            None => true,
+                            Some(ex_val) => {
+                                new_val != ex_val
+                                    && version::is_greater(new_val, ex_val, &entry.version_type)
+                            }
+                        };
+                        if update {
+                            merged[pos].local_version = entry.local_version;
+                        }
+                    }
                 }
             } else {
                 // First entry of this type in this channel
@@ -410,7 +421,10 @@ fn output_json(entries: &[MergeEntry], with_check_time: bool) {
         }));
     }
 
-    println!("{}", serde_json::to_string_pretty(&output).unwrap());
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&output).expect("JSON serialization failed")
+    );
 }
 
 // -- Action impl -----------------------------------------------------------

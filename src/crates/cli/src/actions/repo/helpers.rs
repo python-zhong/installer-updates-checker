@@ -143,7 +143,11 @@ pub fn resolved_known_params(doc: &DocumentMut, kind: &str) -> Option<Vec<&'stat
 /// Parse `key=<json_value>` — value is parsed as JSON and converted to TOML.
 pub fn parse_kv_json(kv: &str) -> Result<(String, Value), RuntimeError> {
     let mut parts = kv.splitn(2, '=');
-    let key = parts.next().unwrap().trim().to_string();
+    let key = parts
+        .next()
+        .expect("splitn(2, '=') always yields at least one element")
+        .trim()
+        .to_string();
     let val_str = parts
         .next()
         .ok_or_else(|| RuntimeError::RepoDirError(format!("invalid key=value: '{kv}'")))?;
@@ -156,7 +160,11 @@ pub fn parse_kv_json(kv: &str) -> Result<(String, Value), RuntimeError> {
 /// Parse `key=<bool_value>` — value is parsed as a TOML boolean.
 pub fn parse_kv_bool(kv: &str) -> Result<(String, Value), RuntimeError> {
     let mut parts = kv.splitn(2, '=');
-    let key = parts.next().unwrap().trim().to_string();
+    let key = parts
+        .next()
+        .expect("splitn(2, '=') always yields at least one element")
+        .trim()
+        .to_string();
     let val_str = parts
         .next()
         .ok_or_else(|| RuntimeError::RepoDirError(format!("invalid key=value: '{kv}'")))?;
@@ -168,7 +176,11 @@ pub fn parse_kv_bool(kv: &str) -> Result<(String, Value), RuntimeError> {
 
 fn parse_kv_number(kv: &str) -> Result<(String, Value), RuntimeError> {
     let mut parts = kv.splitn(2, '=');
-    let key = parts.next().unwrap().trim().to_string();
+    let key = parts
+        .next()
+        .expect("splitn(2, '=') always yields at least one element")
+        .trim()
+        .to_string();
     let val_str = parts
         .next()
         .ok_or_else(|| RuntimeError::RepoDirError(format!("invalid key=value: '{kv}'")))?;
@@ -239,7 +251,11 @@ pub fn parse_kv_typed(kv: &str, value_type: ValueType) -> Result<(String, Value)
         ValueType::Auto => unreachable!("Auto must be pre-resolved before calling parse_kv_typed"),
         ValueType::String => {
             let mut parts = kv.splitn(2, '=');
-            let key = parts.next().unwrap().trim().to_string();
+            let key = parts
+                .next()
+                .expect("splitn(2, '=') always yields at least one element")
+                .trim()
+                .to_string();
             let val_str = parts
                 .next()
                 .ok_or_else(|| RuntimeError::RepoDirError(format!("invalid key=value: '{kv}'")))?;

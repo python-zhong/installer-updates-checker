@@ -92,7 +92,11 @@ pub async fn get_data_dir(state: State<'_, AppState>) -> Result<String, String> 
     if !rt.is_configured() {
         return Ok(String::new());
     }
-    Ok(rt.get_data_dir().unwrap().to_string_lossy().to_string())
+    Ok(rt
+        .get_data_dir()
+        .ok_or_else(|| "data directory not configured".to_string())?
+        .to_string_lossy()
+        .to_string())
 }
 
 #[tauri::command]

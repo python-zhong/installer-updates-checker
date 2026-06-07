@@ -73,7 +73,10 @@ fn parse_param_meta(tokens: proc_macro2::TokenStream) -> syn::Result<ParamFieldA
                 "type" => {
                     input.parse::<Token![=]>()?;
                     let path: syn::Path = input.parse()?;
-                    let last = path.segments.last().unwrap();
+                    let last = path
+                        .segments
+                        .last()
+                        .expect("type path must have at least one segment");
                     result.field_type = Some(ParamFieldType::Typed {
                         param_type: last.ident.clone(),
                     });
@@ -101,7 +104,13 @@ fn parse_param_meta(tokens: proc_macro2::TokenStream) -> syn::Result<ParamFieldA
                 "hint_type" => {
                     input.parse::<Token![=]>()?;
                     let path: syn::Path = input.parse()?;
-                    result.hint_type = Some(path.segments.last().unwrap().ident.clone());
+                    result.hint_type = Some(
+                        path.segments
+                            .last()
+                            .expect("hint type path must have at least one segment")
+                            .ident
+                            .clone(),
+                    );
                 }
                 "hint_required" => {
                     result.hint_required = true;
@@ -222,7 +231,10 @@ fn collect_fields(data: &Data) -> syn::Result<Vec<FieldInfo>> {
             .join("\n");
 
         out.push(FieldInfo {
-            field_name: f.ident.clone().unwrap(),
+            field_name: f
+                .ident
+                .clone()
+                .expect("named field is required — tuple structs are not supported"),
             attr: ParamFieldAttr {
                 description: if description.is_empty() {
                     None

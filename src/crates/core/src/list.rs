@@ -123,28 +123,42 @@ fn merge_entries(entries: Vec<SourceEntry>) -> Vec<ListEntry> {
         });
 
         if let Some(pos) = pos {
-            let has_existing = merged[pos].version_info.is_some();
-            let existing_v = merged[pos].version_info.clone().unwrap_or_default();
-            let new_v = entry.version_info.clone().unwrap_or_default();
-            let has_existing_local = merged[pos].local_version.is_some();
-            let existing_l = merged[pos].local_version.clone().unwrap_or_default();
-            let new_l = entry.local_version.clone().unwrap_or_default();
-
-            if !new_v.is_empty()
-                && (new_v != existing_v)
-                && (!has_existing || version::is_greater(&new_v, &existing_v, &entry.version_type))
+            // Pick the latest remote version.
             {
-                merged[pos].version_info = entry.version_info;
-                merged[pos].last_check = entry.last_check;
-                merged[pos].source_label = entry.source_name;
+                let existing_v = merged[pos].version_info.as_deref();
+                let new_v = entry.version_info.as_deref().filter(|s| !s.is_empty());
+                if let Some(new_val) = new_v {
+                    let update = match existing_v {
+                        None => true,
+                        Some(ex_val) => {
+                            new_val != ex_val
+                                && version::is_greater(new_val, ex_val, &entry.version_type)
+                        }
+                    };
+                    if update {
+                        merged[pos].version_info = entry.version_info;
+                        merged[pos].last_check = entry.last_check;
+                        merged[pos].source_label = entry.source_name;
+                    }
+                }
             }
 
-            if !new_l.is_empty()
-                && (new_l != existing_l)
-                && (!has_existing_local
-                    || version::is_greater(&new_l, &existing_l, &entry.version_type))
+            // Pick the latest local version.
             {
-                merged[pos].local_version = entry.local_version;
+                let existing_l = merged[pos].local_version.as_deref();
+                let new_l = entry.local_version.as_deref().filter(|s| !s.is_empty());
+                if let Some(new_val) = new_l {
+                    let update = match existing_l {
+                        None => true,
+                        Some(ex_val) => {
+                            new_val != ex_val
+                                && version::is_greater(new_val, ex_val, &entry.version_type)
+                        }
+                    };
+                    if update {
+                        merged[pos].local_version = entry.local_version;
+                    }
+                }
             }
         } else {
             merged.push(ListEntry {
