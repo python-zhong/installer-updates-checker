@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use anstream::{eprintln, println};
 use async_trait::async_trait;
 use colored::Colorize;
 

@@ -246,18 +246,15 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
         [pendingItems],
     );
 
-    const toggleItem = useCallback(
-        (item: PendingItem) => {
-            setCheckedSet((prev) => {
-                const key = itemKey(item);
-                const next = new Set(prev);
-                if (next.has(key)) next.delete(key);
-                else next.add(key);
-                return next;
-            });
-        },
-        [],
-    );
+    const toggleItem = useCallback((item: PendingItem) => {
+        setCheckedSet((prev) => {
+            const key = itemKey(item);
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
+    }, []);
 
     const toggleAll = useCallback(() => {
         setCheckedSet((prev) =>
@@ -612,9 +609,7 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
                                                 style={{
                                                     color: "var(--text-dim)",
                                                     fontSize: 13,
-                                                    cursor: running
-                                                        ? "default"
-                                                        : "pointer",
+                                                    cursor: running ? "default" : "pointer",
                                                     borderBottom: running
                                                         ? "none"
                                                         : "1px dashed var(--text-dim)",

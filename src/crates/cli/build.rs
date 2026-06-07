@@ -26,6 +26,10 @@ fn main() {
         let ico_src =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../icons/icon.ico");
         std::fs::copy(&ico_src, out_path.join("icon.ico")).unwrap();
-        embed_resource::compile(out_path.join("instckr.rc"), embed_resource::NONE);
+        if let Err(e) = embed_resource::compile(out_path.join("instckr.rc"), embed_resource::NONE)
+            .manifest_optional()
+        {
+            eprintln!("embed-resource: {e}");
+        }
     }
 }

@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
+use anstream::{eprintln, println};
 use async_trait::async_trait;
 use colored::Colorize;
 use tokio::sync::Semaphore;

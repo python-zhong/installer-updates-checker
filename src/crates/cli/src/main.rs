@@ -4,6 +4,7 @@ mod display;
 
 use crate::actions::Action;
 use crate::cli::{Cli, Command};
+use anstream::eprintln;
 use clap::Parser;
 use colored::Colorize;
 use instckr_core::Runtime;
@@ -24,7 +25,11 @@ async fn main() {
         color,
         data_dir,
     } = Cli::parse();
+
+    // Apply color preference to both colored (ANSI generation) and
+    // anstream/colorchoice (output adaptation for old terminals)
     color.apply();
+
     let runtime = Runtime::new(data_dir);
     // All commands except `init` require an existing repo.toml
     if !matches!(command, Command::Init {}) {

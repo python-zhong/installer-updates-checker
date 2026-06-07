@@ -5,6 +5,7 @@ pub mod software;
 pub mod source;
 pub mod source_config;
 
+use anstream::{print, println};
 use async_trait::async_trait;
 use colored::Colorize;
 

@@ -2,22 +2,13 @@ use std::num::NonZero;
 
 use unicode_width::UnicodeWidthStr;
 
-/// ANSI escape sequence 以 `\x1b` 开头、以字母结尾。
-fn skip_ansi(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars();
-    while let Some(c) = chars.next() {
-        if c == '\x1b' {
-            for c in chars.by_ref() {
-                if c.is_ascii_alphabetic() {
-                    break;
-                }
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
+use anstream::{adapter::strip_str, print};
+
+/// Visible display width of a potentially ANSI-colored string.
+/// Uses anstream's ECMA-48 compliant parser to strip control sequences
+/// before measuring, allocating zero intermediate strings.
+fn display_width(s: &str) -> usize {
+    strip_str(s).map(|chunk| chunk.width()).sum()
 }
 
 /// A helper that displays a table.
@@ -78,6 +69,7 @@ fn skip_ansi(s: &str) -> String {
 pub struct TableDisplayer {
     columns: Vec<usize>,
     padding: usize,
+    buf: String,
 }
 
 impl TableDisplayer {
@@ -85,33 +77,35 @@ impl TableDisplayer {
         Self {
             columns: vec![0; columns.get()],
             padding,
+            buf: String::new(),
         }
     }
 
-    fn emit_chars(&self, c: char, length: usize) {
+    fn emit_chars(&mut self, c: char, length: usize) {
         for _ in 1..=length {
-            print!("{c}");
+            self.buf.push(c);
         }
     }
 
-    fn emit_padding(&self) {
+    fn emit_padding(&mut self) {
         self.emit_chars(' ', self.padding);
     }
 
-    fn emit_node(&self) {
-        print!("+");
+    fn emit_node(&mut self) {
+        self.buf.push('+');
     }
 
-    fn emit_newline(&self) {
-        println!();
+    fn emit_newline(&mut self) {
+        self.buf.push('\n');
     }
 
-    fn emit_bar(&self) {
-        print!("|");
+    fn emit_bar(&mut self) {
+        self.buf.push('|');
     }
 
-    fn emit_seperator(&self, merged_columns: &[usize]) {
-        for (index, &length) in self.columns.iter().enumerate() {
+    fn emit_seperator(&mut self, merged_columns: &[usize]) {
+        for index in 0..self.columns.len() {
+            let length = self.columns[index];
             // keep in mind that `merged_rows` starts at 1
             if merged_columns.contains(&(index + 1)) {
                 // the column is merged
@@ -141,11 +135,11 @@ impl TableDisplayer {
         self.emit_newline();
     }
 
-    fn emit_seperator_full(&self) {
+    fn emit_seperator_full(&mut self) {
         self.emit_seperator(&[]);
     }
 
-    fn emit_line(&self, row: &[&str], merged_columns: &[usize]) {
+    fn emit_line(&mut self, row: &[&str], merged_columns: &[usize]) {
         for (index, &content) in row.iter().enumerate() {
             self.emit_bar();
             if index >= self.columns.len() {
@@ -155,9 +149,8 @@ impl TableDisplayer {
             if merged_columns.contains(&(index + 1)) {
                 self.emit_chars(' ', self.columns[index]);
             } else {
-                let plain = skip_ansi(content);
-                let visible = plain.width();
-                print!("{content}");
+                let visible = display_width(content);
+                self.buf.push_str(content);
                 if visible < self.columns[index] {
                     self.emit_chars(' ', self.columns[index] - visible);
                 }
@@ -174,19 +167,20 @@ impl TableDisplayer {
                 break;
             }
             let old_column = self.columns[index];
-            let new_column = skip_ansi(header).width();
+            let new_column = display_width(header);
             if new_column > old_column {
                 self.columns[index] = new_column;
             }
         }
     }
 
-    pub fn emit_row(&self, row: &[&str], merged_columns: &[usize]) {
+    pub fn emit_row(&mut self, row: &[&str], merged_columns: &[usize]) {
         self.emit_seperator(merged_columns);
         self.emit_line(row, merged_columns);
     }
 
-    pub fn emit_end(self) {
+    pub fn emit_end(mut self) {
         self.emit_seperator_full();
+        print!("{}", self.buf);
     }
 }

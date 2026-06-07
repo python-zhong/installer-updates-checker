@@ -289,9 +289,11 @@ export function AddSourceDialog({
                                         p.subEntries.forEach((se) => {
                                             if (se.key.trim()) obj[se.key.trim()] = se.value.trim();
                                         });
-                                        if (Object.keys(obj).length > 0) paramObj[p.key.trim()] = obj;
+                                        if (Object.keys(obj).length > 0)
+                                            paramObj[p.key.trim()] = obj;
                                     } else {
-                                        if (p.value.trim() !== "") paramObj[p.key.trim()] = p.value.trim();
+                                        if (p.value.trim() !== "")
+                                            paramObj[p.key.trim()] = p.value.trim();
                                     }
                                 }
                             });
@@ -302,9 +304,11 @@ export function AddSourceDialog({
                                         p.subEntries.forEach((se) => {
                                             if (se.key.trim()) obj[se.key.trim()] = se.value.trim();
                                         });
-                                        if (Object.keys(obj).length > 0) paramObj[p.key.trim()] = obj;
+                                        if (Object.keys(obj).length > 0)
+                                            paramObj[p.key.trim()] = obj;
                                     } else {
-                                        if (p.value.trim() !== "") paramObj[p.key.trim()] = p.value.trim();
+                                        if (p.value.trim() !== "")
+                                            paramObj[p.key.trim()] = p.value.trim();
                                     }
                                 }
                             });
@@ -624,9 +628,11 @@ export function EditSourceDialog({
                                         p.subEntries.forEach((se) => {
                                             if (se.key.trim()) obj[se.key.trim()] = se.value.trim();
                                         });
-                                        if (Object.keys(obj).length > 0) paramObj[p.key.trim()] = obj;
+                                        if (Object.keys(obj).length > 0)
+                                            paramObj[p.key.trim()] = obj;
                                     } else {
-                                        if (p.value.trim() !== "") paramObj[p.key.trim()] = p.value.trim();
+                                        if (p.value.trim() !== "")
+                                            paramObj[p.key.trim()] = p.value.trim();
                                     }
                                 }
                             });

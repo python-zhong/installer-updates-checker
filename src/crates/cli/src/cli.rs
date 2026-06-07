@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use colored::control;
 
 /// Pre-built clap styling using clap_cargo theme.
 pub const CLAP_STYLING: clap::builder::styling::Styles = clap::builder::styling::Styles::styled()
@@ -143,12 +142,28 @@ pub enum ShowFormat {
 }
 
 impl ColorMode {
-    /// Apply this color mode to the global terminal color control.
+    /// Apply this color mode to all terminal color systems.
+    ///
+    /// Configures both `colored` (string-level ANSI generation) and
+    /// `colorchoice` (anstream's output-level AutoStream detection).
     pub fn apply(&self) {
         match self {
-            Self::Always => control::set_override(true),
-            Self::Never => control::set_override(false),
-            _ => {}
+            Self::Always => {
+                colored::control::set_override(true);
+                anstream::ColorChoice::Always.write_global();
+            }
+            Self::Never => {
+                colored::control::set_override(false);
+                anstream::ColorChoice::Never.write_global();
+            }
+            Self::Auto => {
+                // colored always generates ANSI — anstream handles the output adaptation.
+                // When anstream sees Always (terminal supports color), it automatically
+                // tries ENABLE_VIRTUAL_TERMINAL_PROCESSING on Windows; if that fails, it
+                // falls back to WinCon API or strips codes entirely.
+                colored::control::set_override(true);
+                anstream::ColorChoice::Auto.write_global();
+            }
         }
     }
 }
