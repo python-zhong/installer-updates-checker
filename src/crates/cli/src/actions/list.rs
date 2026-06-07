@@ -1,13 +1,13 @@
 use std::collections::HashSet;
-use std::num::NonZero;
 
+use anstream::print;
 use anstream::println;
 use async_trait::async_trait;
 use colored::Colorize;
 
 use crate::actions::Action;
 use crate::cli::ListFormat;
-use crate::display::TableDisplayer;
+use crate::display::build_table;
 use instckr_core::Runtime;
 use instckr_core::RuntimeError;
 use instckr_core::SoftwareInfoDB;
@@ -292,55 +292,9 @@ fn output_table(entries: &[MergeEntry], with_check_time: bool) {
     if with_check_time {
         base_columns.push("Checked");
     }
-    let columns = base_columns.len();
-    let mut displayer = TableDisplayer::new(
-        NonZero::new(columns).unwrap_or_else(|| NonZero::new(1).expect("1 is non-zero")),
-        1,
-    );
 
-    let header: Vec<&str> = base_columns.clone();
-    let header_refs: Vec<&str> = header.to_vec();
-    displayer.update_column_length(&header_refs);
-
-    for entry in entries {
-        let update_available = List::is_update_available(
-            entry.version_info.as_deref(),
-            entry.local_version.as_deref(),
-            &entry.version_type,
-        );
-        let ch_label = if update_available {
-            format!("{} *", entry.channel_name)
-        } else {
-            entry.channel_name.clone()
-        };
-        let check_label = entry.last_check.as_deref().unwrap_or("-");
-        let row: Vec<&str> = if with_check_time {
-            vec![
-                entry.sw_name.as_str(),
-                entry.sw_id.as_str(),
-                ch_label.as_str(),
-                List::type_label(&entry.version_type),
-                entry.version_info.as_deref().unwrap_or("-"),
-                check_label,
-            ]
-        } else {
-            vec![
-                entry.sw_name.as_str(),
-                entry.sw_id.as_str(),
-                ch_label.as_str(),
-                List::type_label(&entry.version_type),
-                entry.version_info.as_deref().unwrap_or("-"),
-            ]
-        };
-        displayer.update_column_length(&row);
-    }
-
-    let header_colored: Vec<String> = header.iter().map(|s| s.bold().to_string()).collect();
-    let header_refs: Vec<&str> = header_colored.iter().map(String::as_str).collect();
-    displayer.emit_row(&header_refs, &[]);
-
-    let mut prev_name: Option<&str> = None;
-    let mut prev_id: Option<&str> = None;
+    let header: Vec<String> = base_columns.iter().map(|s| s.bold().to_string()).collect();
+    let mut rows: Vec<Vec<String>> = Vec::with_capacity(entries.len());
 
     for entry in entries {
         let update_available = List::is_update_available(
@@ -371,7 +325,7 @@ fn output_table(entries: &[MergeEntry], with_check_time: bool) {
             None => "-".bright_black().to_string(),
         };
 
-        let mut row: Vec<String> = vec![
+        let mut row = vec![
             entry.sw_name.bold().to_string(),
             entry.sw_id.cyan().to_string(),
             channel_str,
@@ -381,20 +335,33 @@ fn output_table(entries: &[MergeEntry], with_check_time: bool) {
         if with_check_time {
             row.push(check_str);
         }
-        let row_refs: Vec<&str> = row.iter().map(String::as_str).collect();
-
-        let mut merged = Vec::new();
-        if prev_name == Some(entry.sw_name.as_str()) && prev_id == Some(entry.sw_id.as_str()) {
-            merged.push(1);
-            merged.push(2);
-        }
-        displayer.emit_row(&row_refs, &merged);
-
-        prev_name = Some(entry.sw_name.as_str());
-        prev_id = Some(entry.sw_id.as_str());
+        rows.push(row);
     }
 
-    displayer.emit_end();
+    // Build row spans: merge name (col 0) and id (col 1) across consecutive
+    // rows of the same software.
+    let mut row_spans = Vec::new();
+    let mut group_start = 0;
+    for i in 1..entries.len() {
+        if entries[i].sw_name != entries[group_start].sw_name
+            || entries[i].sw_id != entries[group_start].sw_id
+        {
+            let size = i - group_start;
+            if size > 1 {
+                row_spans.push((group_start, 0, size as isize));
+                row_spans.push((group_start, 1, size as isize));
+            }
+            group_start = i;
+        }
+    }
+    let size = entries.len() - group_start;
+    if size > 1 {
+        row_spans.push((group_start, 0, size as isize));
+        row_spans.push((group_start, 1, size as isize));
+    }
+
+    let table = build_table(&header, &rows, &row_spans);
+    print!("{table}");
 }
 
 // -- JSON output -----------------------------------------------------------

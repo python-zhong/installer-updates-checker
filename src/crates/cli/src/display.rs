@@ -1,186 +1,72 @@
-use std::num::NonZero;
+use tabled::Table;
+use tabled::builder::Builder;
+use tabled::settings::style::Style;
+use tabled::settings::{Border, Span};
 
-use unicode_width::UnicodeWidthStr;
+/// Build a styled table with ASCII borders.
+///
+/// Both `header` and `rows` should contain pre-styled strings
+/// (with ANSI codes from `colored`, e.g. `s.bold().to_string()`).
+///
+/// `row_spans` specifies vertical merges: each entry `(row, col, n)`
+/// makes cell `(row, col)` span `n` rows downward (0-indexed, row 0
+/// is the header). Typically used to merge duplicate name/id cells
+/// across consecutive rows of the same software.
+pub fn build_table(
+    header: &[String],
+    rows: &[Vec<String>],
+    row_spans: &[(usize, usize, isize)],
+) -> String {
+    let mut builder = Builder::default();
 
-use anstream::{adapter::strip_str, print};
+    builder.push_record(header.iter().map(|s| s.as_str()));
 
-/// Visible display width of a potentially ANSI-colored string.
-/// Uses anstream's ECMA-48 compliant parser to strip control sequences
-/// before measuring, allocating zero intermediate strings.
-fn display_width(s: &str) -> usize {
-    strip_str(s).map(|chunk| chunk.width()).sum()
+    for row in rows {
+        builder.push_record(row.iter().map(|s| s.as_str()));
+    }
+
+    let mut table: Table = builder.build();
+    table.with(Style::ascii());
+    for &(row, col, n) in row_spans {
+        // +1 because the header occupies row 0
+        table.modify((row + 1, col), Span::row(n));
+    }
+    // Fix intersection characters: where merged cells span across rows,
+    // the `+` at the left edge and between merged columns should be `|`
+    // since there is no horizontal line in the merged area.
+    for &(row, col, n) in row_spans {
+        for r in (row + 2)..=(row + n as usize) {
+            // r is the table-row index of a covered row (relative to header=0);
+            // its top border is a separator within the merge block, so the
+            // intersection at the left edge and between merged columns should
+            // be `|` rather than `+` (there is no horizontal line there).
+            table.modify(
+                (r, col),
+                Border::new().top('-').left('|').corner_top_left('|'),
+            );
+        }
+    }
+    table.to_string()
 }
 
-/// A helper that displays a table.
-///
-/// Use `TableDisplayer::new(columns, paddings)` to create one,
-/// then call `update_column_length` to help the display choose
-/// a suitable width for each column. Then use `emit_row` to
-/// put a row into the screen. *Don't forget* to call `emit_end`
-/// after all data have been printed.
-///
-/// ## Notes
-/// The argument `merged_columns` in function `emit_row` may be
-/// confusing. It tells the table to leave sepcified columns
-/// **blank** and merge it to the cell above, no matter what cell
-/// data is passed to the function. *Keep in mind that* the
-/// identifier of the first column is `1`. If no cell is going to
-/// be merged, pass `&[]` to `merget_columns`.
-///
-/// ## Examples
-/// ```rust
-/// let data = [
-///     ["Name",   "Type",       "Value",       "Comment"   ],
-///     ["Tim",    "Boss",       "Working",     "Great"     ],
-///     ["Jim",    "Worker",     "On Holiday",  ""          ],
-///     ["Peters", "Guest",      "Exploring",   "At Company"],
-///     ["Twins",  "<Multiple>", "Cooporating", "Here"      ],
-///     ["Twin2",  "<Hidden>",   "<Invisible>", "There"     ],
-/// ];
-/// let mut displayer = TableDisplayer::new(NonZero::new(4).unwrap(), 1);
-/// for row in data {
-///     displayer.update_column_length(&row);
-/// }
-/// for (index, row) in data.iter().enumerate() {
-///     if index == 5 {
-///         displayer.emit_row(row, &[1, 2, 3]);
-///     } else {
-///         displayer.emit_row(row, &[]);
-///     }
-/// }
-/// displayer.emit_end();
-/// ```
-/// Output:
-/// ```text
-/// +--------+------------+-------------+------------+
-/// | Name   | Type       | Value       | Comment    |
-/// +--------+------------+-------------+------------+
-/// | Tim    | Boss       | Working     | Great      |
-/// +--------+------------+-------------+------------+
-/// | Jim    | Worker     | On Holiday  |            |
-/// +--------+------------+-------------+------------+
-/// | Peters | Guest      | Exploring   | At Company |
-/// +--------+------------+-------------+------------+
-/// | Twins  | <Multiple> | Cooporating | Here       |
-/// |        |            |             +------------+
-/// |        |            |             | There      |
-/// +--------+------------+-------------+------------+
-/// ```
-pub struct TableDisplayer {
-    columns: Vec<usize>,
-    padding: usize,
-    buf: String,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-impl TableDisplayer {
-    pub fn new(columns: NonZero<usize>, padding: usize) -> Self {
-        Self {
-            columns: vec![0; columns.get()],
-            padding,
-            buf: String::new(),
-        }
-    }
-
-    fn emit_chars(&mut self, c: char, length: usize) {
-        for _ in 1..=length {
-            self.buf.push(c);
-        }
-    }
-
-    fn emit_padding(&mut self) {
-        self.emit_chars(' ', self.padding);
-    }
-
-    fn emit_node(&mut self) {
-        self.buf.push('+');
-    }
-
-    fn emit_newline(&mut self) {
-        self.buf.push('\n');
-    }
-
-    fn emit_bar(&mut self) {
-        self.buf.push('|');
-    }
-
-    fn emit_seperator(&mut self, merged_columns: &[usize]) {
-        for index in 0..self.columns.len() {
-            let length = self.columns[index];
-            // keep in mind that `merged_rows` starts at 1
-            if merged_columns.contains(&(index + 1)) {
-                // the column is merged
-                // determine whether to emit '+' or to emit '|' on left
-                // look at previous one
-                if index > 0 {
-                    if merged_columns.contains(&index) {
-                        self.emit_bar();
-                    } else {
-                        self.emit_node();
-                    }
-                } else {
-                    // first one; emits bar
-                    self.emit_bar();
-                }
-                self.emit_chars(' ', length + self.padding * 2);
-            } else {
-                self.emit_node();
-                self.emit_chars('-', length + self.padding * 2);
-            }
-        }
-        if merged_columns.contains(&self.columns.len()) {
-            self.emit_bar();
-        } else {
-            self.emit_node();
-        }
-        self.emit_newline();
-    }
-
-    fn emit_seperator_full(&mut self) {
-        self.emit_seperator(&[]);
-    }
-
-    fn emit_line(&mut self, row: &[&str], merged_columns: &[usize]) {
-        for (index, &content) in row.iter().enumerate() {
-            self.emit_bar();
-            if index >= self.columns.len() {
-                break;
-            }
-            self.emit_padding();
-            if merged_columns.contains(&(index + 1)) {
-                self.emit_chars(' ', self.columns[index]);
-            } else {
-                let visible = display_width(content);
-                self.buf.push_str(content);
-                if visible < self.columns[index] {
-                    self.emit_chars(' ', self.columns[index] - visible);
-                }
-            }
-            self.emit_padding();
-        }
-        self.emit_bar();
-        self.emit_newline();
-    }
-
-    pub fn update_column_length(&mut self, row: &[&str]) {
-        for (index, header) in row.iter().enumerate() {
-            if index >= self.columns.len() {
-                break;
-            }
-            let old_column = self.columns[index];
-            let new_column = display_width(header);
-            if new_column > old_column {
-                self.columns[index] = new_column;
-            }
-        }
-    }
-
-    pub fn emit_row(&mut self, row: &[&str], merged_columns: &[usize]) {
-        self.emit_seperator(merged_columns);
-        self.emit_line(row, merged_columns);
-    }
-
-    pub fn emit_end(mut self) {
-        self.emit_seperator_full();
-        print!("{}", self.buf);
+    #[test]
+    fn merged_table_ascii() {
+        let header: Vec<String> = ["Name", "ID", "Channel"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let rows = vec![
+            vec!["curl".into(), "curl.curl".into(), "stable".into()],
+            vec!["curl".into(), "curl.curl".into(), "beta".into()],
+            vec!["vim".into(), "vim.vim".into(), "stable".into()],
+        ];
+        let row_spans = vec![(0, 0, 2), (0, 1, 2)];
+        let table = build_table(&header, &rows, &row_spans);
+        println!("\n{}", table);
+        assert!(table.contains('+'));
     }
 }
