@@ -9,13 +9,25 @@ use syn::{Data, DeriveInput, Expr, Ident, LitStr, Token, parse_macro_input};
 /// Parsed `#[param_source("kind")]` container attribute
 struct ParamSourceAttr {
     kind: String,
+    description: Option<String>,
 }
 
 impl syn::parse::Parse for ParamSourceAttr {
     fn parse(input: syn::parse::ParseStream) -> syn::Result<Self> {
-        Ok(ParamSourceAttr {
-            kind: input.parse::<LitStr>()?.value(),
-        })
+        let kind = input.parse::<LitStr>()?.value();
+        let description = if input.peek(Token![,]) {
+            input.parse::<Token![,]>()?;
+            let ident: Ident = input.parse()?;
+            if ident == "description" {
+                input.parse::<Token![=]>()?;
+                Some(input.parse::<LitStr>()?.value())
+            } else {
+                return Err(syn::Error::new(ident.span(), "expected `description`"));
+            }
+        } else {
+            None
+        };
+        Ok(ParamSourceAttr { kind, description })
     }
 }
 
@@ -429,31 +441,37 @@ pub fn derive_param(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     let struct_name = &input.ident;
 
-    // Parse `#[param_source("kind")]`
-    let source_description = input
-        .attrs
-        .iter()
-        .filter(|a| a.path().is_ident("doc"))
-        .filter_map(|a| {
-            if let syn::Meta::NameValue(ref nv) = a.meta
-                && let syn::Expr::Lit(ref lit) = nv.value
-                && let syn::Lit::Str(ref s) = lit.lit
-            {
-                Some(s.value())
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    let source_kind = input
+    // Parse `#[param_source("kind")]` and extract description if provided
+    let param_source_attr = input
         .attrs
         .iter()
         .find(|a| a.path().is_ident("param_source"))
-        .and_then(|a| a.parse_args::<ParamSourceAttr>().ok())
-        .map(|a| a.kind)
+        .and_then(|a| a.parse_args::<ParamSourceAttr>().ok());
+
+    let source_kind = param_source_attr
+        .as_ref()
+        .map(|a| a.kind.clone())
         .unwrap_or_else(|| "unknown".to_string());
+
+    let source_description = match param_source_attr.and_then(|a| a.description) {
+        Some(desc) => desc,
+        None => input
+            .attrs
+            .iter()
+            .filter(|a| a.path().is_ident("doc"))
+            .filter_map(|a| {
+                if let syn::Meta::NameValue(ref nv) = a.meta
+                    && let syn::Expr::Lit(ref lit) = nv.value
+                    && let syn::Lit::Str(ref s) = lit.lit
+                {
+                    Some(s.value())
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
 
     let fields = match collect_fields(&input.data) {
         Ok(f) => f,

@@ -14,7 +14,10 @@ use crate::sources::Source;
 
 /// Typed parameters for WinGet.
 #[derive(Param)]
-#[param_source("winget")]
+#[param_source(
+    "winget",
+    description = "Queries the Windows Package Manager (WinGet) Source V2 cache for package versions."
+)]
 pub struct WinGetParams {
     /// WinGet package identifier (e.g. "Microsoft.VisualStudioCode").
     #[param(toml = "winget-id", type = ParamType::String, required)]

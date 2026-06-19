@@ -13,7 +13,10 @@ use crate::sources::Source;
 
 /// Typed parameters for Json.
 #[derive(Param, Clone)]
-#[param_source("json")]
+#[param_source(
+    "json",
+    description = "Fetches JSON from a URL and extracts a value using a dot-separated path."
+)]
 pub struct JsonParams {
     /// URL of the JSON endpoint to query.
     #[param(toml = "url", type = ParamType::String, required)]

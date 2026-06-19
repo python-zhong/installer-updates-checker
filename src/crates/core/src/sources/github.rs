@@ -74,7 +74,10 @@ enum ReleaseType {
 
 /// Typed parameters for GitHubRelease.
 #[derive(Param, Clone)]
-#[param_source("github-release")]
+#[param_source(
+    "github-release",
+    description = "Fetches version info from the latest GitHub Release."
+)]
 pub struct GitHubReleaseParams {
     /// Repository in "owner/repo" format.
     #[param(toml = "repo", type = ParamType::String, required)]
@@ -230,7 +233,10 @@ impl Source for GitHubRelease {
 
 /// Typed parameters for GitHubTag.
 #[derive(Param, Clone)]
-#[param_source("github-tag")]
+#[param_source(
+    "github-tag",
+    description = "Fetches git tags from a GitHub repository and extracts the version from the tag name."
+)]
 pub struct GitHubTagParams {
     /// Repository in "owner/repo" format.
     #[param(toml = "repo", type = ParamType::String, required)]
@@ -347,7 +353,10 @@ fn parse_sha_length(config: &TOMLTable) -> Result<Option<i64>, RuntimeError> {
 
 /// Typed parameters for GitHubRepoArchive.
 #[derive(Param, Clone)]
-#[param_source("github-repo")]
+#[param_source(
+    "github-repo",
+    description = "Retrieves the latest commit SHA from a GitHub repository."
+)]
 pub struct GitHubRepoArchiveParams {
     /// Repository in "owner/repo" format.
     #[param(toml = "repo", type = ParamType::String, required)]

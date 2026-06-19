@@ -84,7 +84,10 @@ fn build_header_map(
 
 /// Typed parameters for WebPageTag.
 #[derive(Param, Clone)]
-#[param_source("webpage-tag")]
+#[param_source(
+    "webpage-tag",
+    description = "Scrapes the text content of an element matched by a CSS selector from a web page."
+)]
 pub struct WebPageTagParams {
     /// URL of the webpage to fetch.
     #[param(toml = "url", type = ParamType::String, required)]
@@ -241,7 +244,10 @@ impl Source for WebPageTag {
 
 /// Typed parameters for WebPageText.
 #[derive(Param, Clone)]
-#[param_source("webpage-text")]
+#[param_source(
+    "webpage-text",
+    description = "Fetches the full text content of a web page and searches for a version pattern using regex."
+)]
 pub struct WebPageTextParams {
     /// URL of the webpage to fetch.
     #[param(toml = "url", type = ParamType::String, required)]

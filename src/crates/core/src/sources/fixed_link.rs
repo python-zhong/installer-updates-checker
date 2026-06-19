@@ -33,7 +33,10 @@ fn build_header_map(
 
 /// Typed parameters for FixedLink.
 #[derive(Param, Clone)]
-#[param_source("fixed-link")]
+#[param_source(
+    "fixed-link",
+    description = "Sends a HEAD request to a fixed URL and determines the version by URL, filename, or timestamp strategy."
+)]
 pub struct FixedLinkParams {
     /// URL of the fixed download link.
     #[param(toml = "url", type = ParamType::String, required)]

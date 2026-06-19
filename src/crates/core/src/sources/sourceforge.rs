@@ -11,7 +11,10 @@ use crate::sources::Source;
 
 /// Typed parameters for SourceForgeRelease.
 #[derive(Param)]
-#[param_source("sourceforge-release")]
+#[param_source(
+    "sourceforge-release",
+    description = "Fetches the latest release from a SourceForge project via the best_release.json API."
+)]
 pub struct SourceForgeReleaseParams {
     /// SourceForge project name (the path segment after `/projects/`).
     #[param(toml = "project", type = ParamType::String, required)]

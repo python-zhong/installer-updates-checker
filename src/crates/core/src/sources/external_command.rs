@@ -55,7 +55,10 @@ fn parse_env(config: &TOMLTable) -> Result<Option<Vec<(String, String)>>, Runtim
 
 /// Typed parameters for ExternalCommand.
 #[derive(Param, Clone)]
-#[param_source("external-command")]
+#[param_source(
+    "external-command",
+    description = "Executes an external command and extracts the version from its stdout."
+)]
 pub struct ExternalCommandParams {
     /// Command and arguments to execute (specified as arg0, arg1, arg2, ... in config).
     #[param(toml = "arg", parser = parse_args, hint_name = "arg0", hint_required)]

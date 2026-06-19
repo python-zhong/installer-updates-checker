@@ -56,7 +56,10 @@ fn resolve_script_url(src: &str, base_url: &url::Url) -> Result<String, RuntimeE
 
 /// Typed parameters for WebPageScript.
 #[derive(Param, Clone)]
-#[param_source("webpage-script")]
+#[param_source(
+    "webpage-script",
+    description = "Fetches a web page, discovers external script tags, and extracts the version from combined JS content."
+)]
 pub struct WebPageScriptParams {
     /// URL of the webpage to fetch.
     #[param(toml = "url", type = ParamType::String, required)]
