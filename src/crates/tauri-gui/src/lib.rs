@@ -124,6 +124,20 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window.show()?;
                 window.set_focus()?;
+
+                // Release repo lock when window closes (X button, Alt+F4, etc.)
+                // so repo.lock doesn't get orphaned.  The "Quit" menu item already
+                // does this in on_menu_event, but that path isn't taken when the
+                // user closes via the native window chrome.
+                let win = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { .. } = event {
+                        let state = win.state::<AppState>();
+                        if let Ok(rt) = state.runtime.lock() {
+                            rt.unlock_repo();
+                        }
+                    }
+                });
             }
 
             Ok(())
