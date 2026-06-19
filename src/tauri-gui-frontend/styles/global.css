@@ -4,7 +4,7 @@
     --sidebar: #181825;
     --surface: #313244;
     --text: #cdd6f4;
-    --text-dim: #6c7086;
+    --text-dim: #9399b2;
     --accent: #89b4fa;
     --green: #a6e3a1;
     --red: #f38ba8;
@@ -16,10 +16,10 @@
 
 [data-theme="light"] {
     --bg: #eff1f5;
-    --sidebar: #e6e9ef;
-    --surface: #ccd0da;
-    --text: #4c4f69;
-    --text-dim: #9ca0b0;
+    --sidebar: #dce0e8;
+    --surface: #bec2ce;
+    --text: #383a4a;
+    --text-dim: #6c6f85;
     --accent: #1e66f5;
     --green: #40a02b;
     --red: #d20f39;

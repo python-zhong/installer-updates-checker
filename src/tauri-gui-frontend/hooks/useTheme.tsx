@@ -18,7 +18,11 @@ const ThemeContext = createContext<ThemeContextValue>({
 const STORAGE_KEY = "instckr_theme";
 
 function systemTheme(): Theme {
-    return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    const isLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+    const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    if (isLight) return "light";
+    if (isDark) return "dark";
+    return "light";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -47,10 +51,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     // Listen for system preference changes
     useEffect(() => {
-        const mq = window.matchMedia("(prefers-color-scheme: light)");
-        const handler = (e: MediaQueryListEvent) => setSystem(e.matches ? "light" : "dark");
-        mq.addEventListener("change", handler);
-        return () => mq.removeEventListener("change", handler);
+        const mqLight = window.matchMedia("(prefers-color-scheme: light)");
+        const mqDark = window.matchMedia("(prefers-color-scheme: dark)");
+        const handler = () => {
+            setSystem(mqLight.matches ? "light" : mqDark.matches ? "dark" : "light");
+        };
+        mqLight.addEventListener("change", handler);
+        mqDark.addEventListener("change", handler);
+        return () => {
+            mqLight.removeEventListener("change", handler);
+            mqDark.removeEventListener("change", handler);
+        };
     }, []);
 
     const theme: Theme = mode === "auto" ? system : mode;
@@ -58,7 +69,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // Sync data-theme attribute
     useEffect(() => {
         document.documentElement.setAttribute("data-theme", theme);
-    }, [theme]);
+    }, [theme, mode, system]);
 
     return (
         <ThemeContext.Provider value={{ theme, mode, setMode }}>{children}</ThemeContext.Provider>

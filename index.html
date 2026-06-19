@@ -1,6 +1,21 @@
 <!doctype html>
 <html lang="en">
     <head>
+        <script>
+            (function () {
+                var theme = localStorage.getItem("instckr_theme");
+                if (theme === "light" || theme === "dark") {
+                    document.documentElement.setAttribute("data-theme", theme);
+                } else {
+                    var light = window.matchMedia("(prefers-color-scheme: light)").matches;
+                    var dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+                    document.documentElement.setAttribute(
+                        "data-theme",
+                        light ? "light" : dark ? "dark" : "light",
+                    );
+                }
+            })();
+        </script>
         <meta charset="UTF-8" />
         <link rel="icon" type="image/png" href="/icon.png" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />

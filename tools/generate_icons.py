@@ -1,16 +1,38 @@
 #!/usr/bin/env python3
-"""Generate ICO and ICNS platform icons from a source PNG."""
+"""Generate ICO and ICNS platform icons from a source 512×512 PNG."""
 
 import argparse
 import os
 from PIL import Image
 
 
+def write_ico(img: Image.Image, dist: str) -> None:
+    """Single-entry 256×256 ICO.
+
+    Tauri's codegen reads only ``ico_dir.entries()[0]``, so a single
+    high-resolution entry guarantees the best source for Windows to
+    downscale from.
+
+    Pillow defaults to 7 sizes (16×16 … 256×256) with 16×16 first.
+    Always pass ``sizes=[(256, 256)]`` to produce exactly one entry.
+    """
+    ico_path = os.path.join(dist, "icon.ico")
+    img.save(ico_path, format="ICO", sizes=[(256, 256)])
+    print(f"  {ico_path}")
+
+
+def write_icns(img: Image.Image, dist: str) -> None:
+    """ICNS — Pillow auto-generates the required sub-sizes."""
+    icns_path = os.path.join(dist, "icon.icns")
+    img.save(icns_path, format="ICNS")
+    print(f"  {icns_path}")
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Generate ICO and ICNS platform icons from a source PNG."
+        description="Generate ICO and ICNS platform icons from a 512×512 PNG."
     )
-    parser.add_argument("icon", help="Path to source PNG")
+    parser.add_argument("icon", help="Path to source 512×512 PNG")
     parser.add_argument(
         "dist",
         nargs="?",
@@ -19,39 +41,16 @@ def main():
     )
     args = parser.parse_args()
 
-    src = args.icon
     if args.dist:
         dist = args.dist
     else:
         dist = os.path.join(os.path.dirname(__file__), "..", "icons")
     os.makedirs(dist, exist_ok=True)
 
-    img = Image.open(src).convert("RGBA")
+    img = Image.open(args.icon).convert("RGBA")
 
-    # Standalone PNGs (used by Tauri conf)
-    for s in [32, 128, 256, 512]:
-        path = os.path.join(dist, f"{s}x{s}.png")
-        img.resize((s, s), Image.LANCZOS).save(path)
-        print(f"  {path}")
-
-    # ICO — explicit sizes from large to small (Tauri reads entries()[0] first,
-    # so putting 256 first gives Windows the best resolution to scale from)
-    ico_path = os.path.join(dist, "icon.ico")
-    sizes = [256, 64, 48, 32, 24, 16]
-    sized = [img.resize((s, s), Image.LANCZOS) for s in sizes]
-    sized[0].save(
-        ico_path,
-        format="ICO",
-        append_images=sized[1:],
-        sizes=[(s, s) for s in sizes],
-    )
-    print(f"  {ico_path}")
-
-    # ICNS — Pillow auto-generates multiple sizes
-    icns_path = os.path.join(dist, "icon.icns")
-    img.resize((512, 512), Image.LANCZOS).save(icns_path, format="ICNS")
-    print(f"  {icns_path}")
-
+    write_ico(img, dist)
+    write_icns(img, dist)
     print("\nDone.")
 
 

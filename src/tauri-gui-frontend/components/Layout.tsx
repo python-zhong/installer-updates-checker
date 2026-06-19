@@ -90,9 +90,14 @@ export default function Layout({ children }: { children: ReactNode }) {
                 }
             }
             // Apply persisted theme/language/font from config
+            // Note: we only persist the raw mode string ("auto"|"light"|"dark") to
+            // localStorage here; ThemeProvider (which already initialized from
+            // localStorage at render time) is the single source of truth for
+            // resolving "auto" → actual system theme and setting data-theme.
+            // Setting data-theme directly here would override ThemeProvider's
+            // resolution and can leave data-theme="auto" (invalid CSS) on startup.
             if (config.theme) {
                 localStorage.setItem("instckr_theme", config.theme as string);
-                document.documentElement.setAttribute("data-theme", config.theme as string);
             }
             if (config.font_mono) {
                 localStorage.setItem("instckr_font_mono", config.font_mono as string);
