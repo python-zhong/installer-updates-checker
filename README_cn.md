@@ -30,7 +30,41 @@ instckr refresh
 cargo build --release
 ```
 
-编译后的二进制文件为 `instckr`（位于 `target/release/`）。
+编译后的 CLI 二进制文件为 `instckr`（位于 `target/release/`）。
+
+### 桌面 GUI（Tauri）
+
+本仓库还附带一个 **Tauri 桌面应用**，提供图形界面来管理配置、运行检查和浏览结果。
+
+**前置要求：** [Rust](https://rustup.rs/) 和 [Node.js](https://nodejs.org/)。
+
+```bash
+# 安装前端依赖
+npm install
+
+# 开发模式（热重载）
+npm run tauri dev
+
+# 生产构建
+npx tauri build
+```
+
+GUI 二进制文件名为 `Installer Updates Checker GUI`（位于
+`target/release/` 或系统特定的打包输出目录）。
+
+**GUI 包含的功能：**
+
+- **仪表盘** — 列出所有已配置软件及更新状态（比较 `current.db` 与 `local.db`）。
+  运行检查、确认刷新、搜索和过滤结果。
+- **管理仓库** — `repo.toml` 的完整可视化编辑器：添加、编辑、删除软件、频道、
+  数据源（带类型参数编辑）、自定义源模板（含参数和条件参数）以及仓库级默认配置。
+- **选择器提取** — 获取任意页面的原始服务端 HTML（不执行 JS），或打开本地 HTML 文件，
+  在语法高亮的源码视图中点击元素，生成兼容 `scraper` 的 CSS 选择器，用于 `webpage-tag`
+  数据源。支持按标签名/属性/文本搜索和键盘导航、侧栏宽度拖拽、中英文切换。
+- **配置编辑器** — 使用 Monaco 编辑器直接编辑 `repo.toml`，支持语法高亮和内建校验。
+- **国际化** — 支持简体中文和英文界面，可随时切换。
+- 深色/浅色主题、自定义等宽字体、窗口状态持久化（大小和位置）以及启动行为配置
+  （恢复上次目录或始终打开默认目录）。
 
 ## 配置
 
@@ -43,9 +77,7 @@ cargo build --release
 id = "7zip.7zip"
 name = "7-Zip"
 
-[[softwares.sources]]
-source = "winget"
-[softwares.sources.params]
+[softwares.sources.winget]
 winget-id = "7zip.7zip"
 
 [[softwares.channels]]
@@ -58,90 +90,31 @@ name = "stable"
 
 | 类型                  | 说明                                            |
 | --------------------- | ----------------------------------------------- |
+| `external-command`    | 执行外部命令并解析 stdout                       |
+| `fixed-link`          | HEAD 请求（文件名或时间戳策略）                 |
 | `github-release`      | GitHub 最新 Release（tag 或 title）             |
 | `github-repo`         | 仓库分支的最新 commit SHA                       |
 | `github-tag`          | GitHub 仓库的最新 git tag                       |
-| `webpage-tag`         | CSS 选择器匹配元素的文本内容                    |
-| `webpage-script`      | 从网页获取 JS 文件并从脚本内容中提取版本        |
-| `webpage-text`        | 整个页面的正则匹配                              |
-| `fixed-link`          | HEAD 请求（文件名或时间戳策略）                 |
-| `external-command`    | 执行外部命令并解析 stdout                       |
 | `json`                | 从 URL 获取 JSON 并提取值                       |
 | `sourceforge-release` | SourceForge 最新发布版本（`best_release.json`） |
+| `webpage-script`      | 从网页获取 JS 文件并从脚本内容中提取版本        |
+| `webpage-tag`         | CSS 选择器匹配元素的文本内容                    |
+| `webpage-text`        | 整个页面的正则匹配                              |
 | `winget`              | Windows 包管理器缓存                            |
 
 ## 命令
 
 完整命令参考（`init`、`check`、`list`、`show`、`refresh`、`repo`）请参见 [doc/commands_cn.md](doc/commands_cn.md)。
 
-## 工具
+## 工具脚本
 
-### fetch_json.py
+`external-command` 数据源的辅助脚本集中在
+[`tools/scripts/`](tools/scripts/README_cn.md) 目录下。将其复制到数据目录的
+`scripts/` 文件夹即可在 `repo.toml` 中使用。
 
-一个 Python 3 脚本，用于从 URL 获取 JSON 并使用点分隔路径提取值。作为编写 `external-command`
-数据源的示例脚本提供。
-
-> **提示：** 如需同样的功能，推荐使用内置的 [`json`](#支持的数据源类型) 来源类型——无需 Python 环境。
-> 详情见 [doc/config-file_cn.md](doc/config-file_cn.md#json)。
-
-```bash
-python3 tools/scripts/fetch_json.py [options] <url> <json-path>
-```
-
-支持 `--method`、`--data`、`-H/--headers`、`--no-browser-ua` 等选项。详情见 `tools/scripts/README.md`。
-
-路径支持字典键和数字数组索引：
-
-```bash
-# 从 GitHub release API 响应中提取 tag_name
-python3 tools/scripts/fetch_json.py \
-  https://api.github.com/repos/owner/repo/releases/latest \
-  tag_name
-
-# 数组索引后再取键
-python3 tools/scripts/fetch_json.py \
-  https://api.github.com/repos/owner/repo/releases \
-  0.tag_name
-
-# 提取深层嵌套字段
-python3 tools/scripts/fetch_json.py \
-  https://example.com/api/version.json \
-  data.results.0.version
-```
-
-本仓库在 `tools/scripts/` 下提供了现成的脚本。将脚本复制（或符号链接）
-到你的数据目录的 `scripts/` 文件夹下，然后在 `repo.toml` 中配置：
-
-```toml
-[[softwares.sources]]
-source = "external-command"
-
-[softwares.sources.params]
-arg0 = "python3"
-arg1 = "fetch_json.py"
-arg2 = "https://api.github.com/repos/wofr06/lessmsi/releases/latest"
-arg3 = "tag_name"
-version-regex = 'v(?P<version>.+)'
-```
-
-### selector-extractor
-
-一个可视化 CSS 选择器提取工具。用 Electron 构建，可从静态 HTML 页面中通过点击元素来生成
-CSS 选择器，兼容 Rust `scraper` crate。
-
-```bash
-cd tools/selector-extractor
-npm install
-npm start
-```
-
-功能：
-
-- 输入 URL 或打开本地 HTML 文件（通过 Node.js 获取，不执行任何 JS — 只拿服务端原始 HTML）
-- 语法高亮的源码视图中点击任意元素，自动生成 CSS 选择器
-- 按标签名、属性或文本内容搜索，支持键盘导航（Enter / Shift+Enter）
-- 侧栏宽度可拖拽调整，中英文切换
-- 用于编写 `repo.toml` 中 `webpage-tag` 数据源的选择器
+- **`fetch_json.py`** — 从 URL 获取 JSON 并使用点分隔路径提取值。
+  支持 `--method`、`--data`、`-H/--headers`、`--no-browser-ua`。
+  如需同样功能且不想依赖 Python，可改用内置的 [`json`](#支持的数据源类型) 来源。
 
 ## 工作原理
 

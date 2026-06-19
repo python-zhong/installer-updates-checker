@@ -7,17 +7,17 @@ use crate::common::{RuntimeError, Void};
 /// The type of a version source.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SourceKind {
-    GitHubRelease,
-    GitHubTag,
-    GitHubRepoArchive,
-    WinGet,
-    WebPageTag,
-    WebPageText,
-    FixedLink,
     ExternalCommand,
+    FixedLink,
+    GitHubRelease,
+    GitHubRepoArchive,
+    GitHubTag,
     Json,
     SourceForgeRelease,
     WebPageScript,
+    WebPageTag,
+    WebPageText,
+    WinGet,
     Costom(String),
 }
 
@@ -25,17 +25,17 @@ impl FromStr for SourceKind {
     type Err = Void;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "github-release" => Ok(Self::GitHubRelease),
-            "github-tag" => Ok(Self::GitHubTag),
-            "github-repo" => Ok(Self::GitHubRepoArchive),
-            "winget" => Ok(Self::WinGet),
-            "webpage-tag" => Ok(Self::WebPageTag),
-            "webpage-text" => Ok(Self::WebPageText),
-            "fixed-link" => Ok(Self::FixedLink),
             "external-command" => Ok(Self::ExternalCommand),
+            "fixed-link" => Ok(Self::FixedLink),
+            "github-release" => Ok(Self::GitHubRelease),
+            "github-repo" => Ok(Self::GitHubRepoArchive),
+            "github-tag" => Ok(Self::GitHubTag),
             "json" => Ok(Self::Json),
             "sourceforge-release" => Ok(Self::SourceForgeRelease),
             "webpage-script" => Ok(Self::WebPageScript),
+            "webpage-tag" => Ok(Self::WebPageTag),
+            "webpage-text" => Ok(Self::WebPageText),
+            "winget" => Ok(Self::WinGet),
             _ => Ok(Self::Costom(s.to_string())),
         }
     }
@@ -44,17 +44,17 @@ impl FromStr for SourceKind {
 impl std::fmt::Display for SourceKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::GitHubRelease => write!(f, "github-release"),
-            Self::GitHubTag => write!(f, "github-tag"),
-            Self::GitHubRepoArchive => write!(f, "github-repo"),
-            Self::WinGet => write!(f, "winget"),
-            Self::WebPageTag => write!(f, "webpage-tag"),
-            Self::WebPageText => write!(f, "webpage-text"),
-            Self::FixedLink => write!(f, "fixed-link"),
             Self::ExternalCommand => write!(f, "external-command"),
+            Self::FixedLink => write!(f, "fixed-link"),
+            Self::GitHubRelease => write!(f, "github-release"),
+            Self::GitHubRepoArchive => write!(f, "github-repo"),
+            Self::GitHubTag => write!(f, "github-tag"),
             Self::Json => write!(f, "json"),
             Self::SourceForgeRelease => write!(f, "sourceforge-release"),
             Self::WebPageScript => write!(f, "webpage-script"),
+            Self::WebPageTag => write!(f, "webpage-tag"),
+            Self::WebPageText => write!(f, "webpage-text"),
+            Self::WinGet => write!(f, "winget"),
             Self::Costom(s) => write!(f, "{s}"),
         }
     }

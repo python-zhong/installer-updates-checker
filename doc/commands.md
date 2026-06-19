@@ -46,12 +46,7 @@ instckr check --retry 3
 | `--exclude-ids <IDS>` | Comma-separated list of items to skip. Use `id:channel` to exclude a specific channel. Channels can be split further with `:` (e.g. `vim.vim:stable:beta` excludes both channels). Plain ids skip all channels of that software — overrides `--include-ids` (exact match, case-insensitive) |
 | `--retry <N>`         | Retry failed checks up to N times (default: 3)                                                                                                                                                                                                                                              |
 
-> **Note on `--include-ids` / `--exclude-ids` token validation:**
->
-> - Empty entries from consecutive commas (e.g. `vim.vim,,other`) are silently ignored.
-> - A bare `:` (no id, no channel) emits a warning and is skipped.
-> - Tokens starting with `:` (e.g. `:stable`) emit a warning and are skipped.
-> - Tokens with an empty channel name (trailing `:` like `vim.vim:stable:beta:`, or double `::` like `vim.vim::stable`) emit a warning and are skipped.
+> See [ID Filter Syntax](#id-filter-syntax) for the token format specification.
 
 ## `list` — List Configured Software
 
@@ -104,6 +99,8 @@ instckr refresh --exclude-ids "7zip.7zip"
 | `--include-ids <IDS>` | Comma-separated list of items to refresh. Use `id:channel` to select a specific channel. |
 | `--exclude-ids <IDS>` | Comma-separated list of items to skip. Use `id:channel` to skip a specific channel.      |
 
+> See [ID Filter Syntax](#id-filter-syntax) for the token format specification.
+
 ## `repo` — Manage Configuration File
 
 Provides a CLI interface for modifying `repo.toml` without editing it by hand. Changes are written using `toml_edit` which preserves comments and formatting of untouched entries.
@@ -124,12 +121,26 @@ instckr repo source-config add json
 # Remove it
 instckr repo source-config remove json
 
-# Set a parameter
-instckr repo source-config set json method=POST
+# Set a parameter (value type: auto)
+instckr repo source-config set json method=POST --value-type string
 
 # Unset a parameter
 instckr repo source-config unset json method
 ```
+
+| Flag                  | Description                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `source_type`         | Source type key (e.g. `json`, `github-release`)                                         |
+| `kv`                  | Key=value parameters to set                                                             |
+| `--value-type <TYPE>` | Value interpretation mode: `auto`, `string`, `bool`, `json`, `number` (default: `auto`) |
+
+> **Value types:**
+>
+> - `auto` — infer type from value (`true`/`false` → bool, numbers → number, others → string)
+> - `string` — always treat as string
+> - `bool` — parse as boolean (`true`/`false`)
+> - `json` — parse as JSON value
+> - `number` — parse as integer or float
 
 ### `repo software` — Software Entries
 
@@ -160,7 +171,7 @@ url = "https://example.com/api.json"
 # Add a source to a software
 instckr repo software source-config add some.id json
 
-# Set a parameter on that source
+# Set a parameter on that source (value type: auto)
 instckr repo software source-config set some.id json url=https://example.com/api.json
 
 # Unset a parameter
@@ -169,6 +180,21 @@ instckr repo software source-config unset some.id json url
 # Remove the entire source
 instckr repo software source-config remove some.id json
 ```
+
+| Flag                  | Description                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `id`                  | Software id                                                                             |
+| `source_type`         | Source type key (e.g. `json`, `github-release`)                                         |
+| `kv`                  | Key=value parameters to set                                                             |
+| `--value-type <TYPE>` | Value interpretation mode: `auto`, `string`, `bool`, `json`, `number` (default: `auto`) |
+
+> **Value types:**
+>
+> - `auto` — infer type from value (`true`/`false` → bool, numbers → number, others → string)
+> - `string` — always treat as string
+> - `bool` — parse as boolean (`true`/`false`)
+> - `json` — parse as JSON value
+> - `number` — parse as integer or float
 
 #### `repo software channel` — Software Channels
 
@@ -196,6 +222,22 @@ instckr repo software channel source set some.id stable json url=https://example
 instckr repo software channel source unset some.id stable json url
 instckr repo software channel source remove some.id stable json
 ```
+
+| Flag                  | Description                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `id`                  | Software id                                                                             |
+| `channel`             | Channel name                                                                            |
+| `source_type`         | Source type key (e.g. `json`, `github-release`)                                         |
+| `kv`                  | Key=value parameters to set                                                             |
+| `--value-type <TYPE>` | Value interpretation mode: `auto`, `string`, `bool`, `json`, `number` (default: `auto`) |
+
+> **Value types:**
+>
+> - `auto` — infer type from value (`true`/`false` → bool, numbers → number, others → string)
+> - `string` — always treat as string
+> - `bool` — parse as boolean (`true`/`false`)
+> - `json` — parse as JSON value
+> - `number` — parse as integer or float
 
 ### `repo costom-source` — Custom Source Templates
 
@@ -234,7 +276,7 @@ Manage the `[sources.params]` table and conditional parameters (`[[sources.param
 
 ```bash
 # Set template parameters (uses {arg_name} substitution)
-instckr repo costom-source params set my-rel repo={repo} token={api-key}
+instckr repo costom-source params set my-rel repo={repo} token={api-key} --value-type string
 
 # Set conditional parameters (injected only when the arg exists)
 instckr repo costom-source params set my-rel no-browser-ua=true \
@@ -252,12 +294,49 @@ instckr repo costom-source params remove my-rel no-browser-ua \
   --condition token exists
 ```
 
+| Flag                     | Description                                                                             |
+| ------------------------ | --------------------------------------------------------------------------------------- |
+| `name`                   | Custom source name                                                                      |
+| `kv`                     | Key=value parameters to set                                                             |
+| `--condition <ARG> <OP>` | Conditional injection: `exists` or `not-exist`                                          |
+| `--value-type <TYPE>`    | Value interpretation mode: `auto`, `string`, `bool`, `json`, `number` (default: `auto`) |
+
+> **Value types:**
+>
+> - `auto` — infer type from value (`true`/`false` → bool, numbers → number, others → string)
+> - `string` — always treat as string
+> - `bool` — parse as boolean (`true`/`false`)
+> - `json` — parse as JSON value
+> - `number` — parse as integer or float
+
 ### How It Works
 
 1. All `repo` commands parse `repo.toml`, modify the in-memory document, and write it back
 2. Entries not touched by the operation keep their original comments and formatting (via `toml_edit`)
 3. The `-y` / `--yes` flag skips the confirmation prompt on destructive operations
 4. Source types are stored as sub-table keys (`[config.json]`, `[softwares.sources.json]`) rather than array entries — this prevents duplicate source types at the same level by construction
+
+## ID Filter Syntax
+
+The `--include-ids` and `--exclude-ids` flags (used by `check`, `refresh`)
+accept a comma-separated list of tokens. Each token has the following syntax:
+
+| Token pattern       | Meaning                                                       |
+| ------------------- | ------------------------------------------------------------- |
+| `id`                | Select all channels of the software matching `id` (exact)     |
+| `id:channel`        | Select a specific channel                                     |
+| `id:ch1:ch2`        | Select multiple channels of the same software                 |
+| `id:ch1:ch2:ch3`    | Any number of channels can be listed after the first `:`      |
+
+**Token validation rules:**
+
+- Empty entries from consecutive commas (e.g. `vim.vim,,other`) are silently ignored.
+- A bare `:` (no id, no channel) emits a warning and is skipped.
+- Tokens starting with `:` (e.g. `:stable`) emit a warning and are skipped.
+- Tokens with an empty channel name (trailing `:` like `vim.vim:stable:beta:`,
+  or double `::` like `vim.vim::stable`) emit a warning and are skipped.
+
+Comparison is **case-insensitive** and **exact-match** (no substring or wildcard).
 
 ## How It Works
 

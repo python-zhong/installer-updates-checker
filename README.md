@@ -31,7 +31,46 @@ instckr refresh
 cargo build --release
 ```
 
-The binary is `instckr` (under `target/release/`).
+The CLI binary is `instckr` (under `target/release/`).
+
+### Desktop GUI (Tauri)
+
+The repository also ships a **Tauri desktop app** with a graphical interface for managing
+configurations, running checks, and browsing results.
+
+**Prerequisites:** [Rust](https://rustup.rs/) and [Node.js](https://nodejs.org/).
+
+```bash
+# Install frontend dependencies
+npm install
+
+# Development mode (hot-reload)
+npm run tauri dev
+
+# Production build
+npx tauri build
+```
+
+The GUI binary is `Installer Updates Checker GUI` (under `target/release/`
+or the system-specific bundle output).
+
+**What's included:**
+
+- **Dashboard** — lists all configured software with update status (compares `current.db`
+  vs `local.db`). Run checks, refresh acknowledgements, search and filter results.
+- **Manage Repository** — full visual editor for `repo.toml`: add, edit and remove
+  softwares, channels, sources (with typed parameter editing), custom source templates
+  (with arguments and conditional params), and repo-level defaults.
+- **Selector Extractor** — fetch raw server-side HTML (no JavaScript execution) or open
+  a local HTML file, then click elements in a syntax-highlighted source view to generate
+  `scraper`-compatible CSS selectors for `webpage-tag` sources. Features include search
+  by tag name/attribute/text content with keyboard navigation, adjustable sidebar width,
+  and language toggle (EN/中文).
+- **Config Editor** — raw `repo.toml` editing with Monaco editor, syntax highlighting
+  and built-in validation.
+- **i18n** — English and Simplified Chinese UI, toggleable at any time.
+- Dark/light theme, custom monospace font, window state persistence (size & position),
+  and startup behavior configuration (restore last directory or always open default).
 
 ## Configuration
 
@@ -44,9 +83,7 @@ If you run into issues, check [doc/faq.md](doc/faq.md).
 id = "7zip.7zip"
 name = "7-Zip"
 
-[[softwares.sources]]
-source = "winget"
-[softwares.sources.params]
+[softwares.sources.winget]
 winget-id = "7zip.7zip"
 
 [[softwares.channels]]
@@ -61,16 +98,16 @@ for details.
 
 | Type                  | Description                                                     |
 | --------------------- | --------------------------------------------------------------- |
+| `external-command`    | Execute an external command and parse stdout                    |
+| `fixed-link`          | HEAD request (filename/date strategy)                           |
 | `github-release`      | Latest GitHub Release (tag or title)                            |
 | `github-repo`         | Latest commit SHA of a repo branch                              |
 | `github-tag`          | Latest git tag from a GitHub repository                         |
-| `webpage-tag`         | CSS selector matched element text                               |
-| `webpage-script`      | Fetches scripts from web page, extracts version from JS content |
-| `webpage-text`        | Full page text regex search                                     |
-| `fixed-link`          | HEAD request (filename/date strategy)                           |
-| `external-command`    | Execute an external command and parse stdout                    |
 | `json`                | Fetch JSON from a URL and extract a value                       |
 | `sourceforge-release` | Latest release from SourceForge (`best_release.json`)           |
+| `webpage-script`      | Fetches scripts from web page, extracts version from JS content |
+| `webpage-tag`         | CSS selector matched element text                               |
+| `webpage-text`        | Full page text regex search                                     |
 | `winget`              | Windows Package Manager cache                                   |
 
 ## Commands
@@ -79,74 +116,13 @@ See [doc/commands.md](doc/commands.md) for the full commands reference (`init`, 
 
 ## Tools
 
-### fetch_json.py
+Helper scripts for use as `external-command` data sources live under
+[`tools/scripts/`](tools/scripts/README.md). Copy them into your data directory's
+`scripts/` folder to use them in `repo.toml`.
 
-A Python 3 script that fetches JSON from a URL and extracts a value using a dot-separated
-path. Designed as a demo for writing `external-command` data sources in `repo.toml`.
-
-> **Tip:** For the same functionality as a built-in source (no Python required), use the
-> [`json`](#source-types) source type — see [doc/config-file.md](doc/config-file.md#json).
-
-```bash
-python3 tools/scripts/fetch_json.py [options] <url> <json-path>
-```
-
-Supports `--method`, `--data`, `-H`/`--headers`, and `--no-browser-ua` options. See `tools/scripts/README.md` for details.
-
-The path supports dictionary keys and numeric array indices:
-
-```bash
-# Extract tag_name from a GitHub release API response
-python3 tools/scripts/fetch_json.py \
-  https://api.github.com/repos/owner/repo/releases/latest \
-  tag_name
-
-# Index into an array, then a key
-python3 tools/scripts/fetch_json.py \
-  https://api.github.com/repos/owner/repo/releases \
-  0.tag_name
-
-# Extract deeply nested field
-python3 tools/scripts/fetch_json.py \
-  https://example.com/api/version.json \
-  data.results.0.version
-```
-
-The repository ships ready-to-use scripts under `tools/scripts/`. Copy one
-(or symlink it) into your data directory's `scripts/` folder, then wire it up
-in `repo.toml`:
-
-```toml
-[[softwares.sources]]
-source = "external-command"
-
-[softwares.sources.params]
-arg0 = "python3"
-arg1 = "fetch_json.py"
-arg2 = "https://api.github.com/repos/wofr06/lessmsi/releases/latest"
-arg3 = "tag_name"
-version-regex = 'v(?P<version>.+)'
-```
-
-### selector-extractor
-
-A GUI tool for visually extracting CSS selectors from static HTML pages. It fetches raw HTML
-(via Node.js, no JS execution) and renders it as a syntax-highlighted source view where you
-can click any element to generate its CSS selector — compatible with the `scraper` Rust crate.
-
-```bash
-cd tools/selector-extractor
-npm install
-npm start
-```
-
-Features:
-
-- Fetch URL or open local HTML file (no JavaScript execution — raw server-side HTML only)
-- Click elements in syntax-highlighted source view to generate `scraper`-compatible CSS selectors
-- Search by tag name, attribute, or text content with keyboard navigation
-- Adjustable sidebar width, language toggle (EN/中文)
-- Ideal for writing `webpage-tag` source selectors in `repo.toml`
+- **`fetch_json.py`** — fetches JSON and extracts a value by dot-separated path.
+  Supports `--method`, `--data`, `-H`/`--headers`, and `--no-browser-ua`.
+  For the same functionality without Python, use the built-in [`json`](#source-types) source.
 
 ## How It Works
 

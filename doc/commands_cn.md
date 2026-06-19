@@ -46,12 +46,7 @@ instckr check --retry 3
 | `--exclude-ids <IDS>` | 逗号分隔的要跳过的条目。使用 `id:channel` 排除特定频道，频道可用 `:` 进一步拆分（如 `vim.vim:stable:beta` 排除两个频道）；纯 id 跳过该软件的所有频道。优先级高于 `--include-ids`（精确匹配，不区分大小写） |
 | `--retry <N>`         | 失败时最多重试 N 次（默认: 3）                                                                                                                                                                             |
 
-> **关于 `--include-ids` / `--exclude-ids` 令牌验证的说明：**
->
-> - 连续逗号产生的空条目（如 `vim.vim,,other`）会被静默忽略。
-> - 单独的 `:`（无 id、无频道）会发出警告并跳过。
-> - 以 `:` 开头的令牌（如 `:stable`）会发出警告并跳过。
-> - 带有空频道名的令牌（尾部 `:` 如 `vim.vim:stable:beta:`，或双 `::` 如 `vim.vim::stable`）会发出警告并跳过。
+> 详细令牌格式规范请参见 [ID 过滤器语法](#id-过滤器语法)。
 
 ## `list` — 列出已配置的软件
 
@@ -104,6 +99,8 @@ instckr refresh --exclude-ids "7zip.7zip"
 | `--include-ids <IDS>` | 逗号分隔的要刷新的条目。使用 `id:channel` 选择特定频道。 |
 | `--exclude-ids <IDS>` | 逗号分隔的要跳过的条目。使用 `id:channel` 跳过特定频道。 |
 
+> 详细令牌格式规范请参见 [ID 过滤器语法](#id-过滤器语法)。
+
 ## `repo` — 管理配置文件
 
 提供 CLI 接口来修改 `repo.toml`，无需手动编辑文件。修改使用 `toml_edit` 库，保留未触及条目的注释和格式。
@@ -124,12 +121,26 @@ instckr repo source-config add json
 # 删除
 instckr repo source-config remove json
 
-# 设置参数
-instckr repo source-config set json method=POST
+# 设置参数（值类型：自动）
+instckr repo source-config set json method=POST --value-type string
 
 # 取消设置参数
 instckr repo source-config unset json method
 ```
+
+| 参数                  | 说明                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `source_type`         | 源类型键（如 `json`、`github-release`）                                |
+| `kv`                  | 要设置的 key=value 参数                                                |
+| `--value-type <TYPE>` | 值解释模式：`auto`、`string`、`bool`、`json`、`number`（默认：`auto`） |
+
+> **值类型说明：**
+>
+> - `auto` — 自动推断（`true`/`false` → 布尔，数字 → 数字，其他 → 字符串）
+> - `string` — 始终作为字符串
+> - `bool` — 解析为布尔值（`true`/`false`）
+> - `json` — 解析为 JSON 值
+> - `number` — 解析为整数或浮点数
 
 ### `repo software` — 软件条目
 
@@ -160,7 +171,7 @@ url = "https://example.com/api.json"
 # 为软件添加源
 instckr repo software source-config add some.id json
 
-# 设置该源的参数
+# 设置该源的参数（值类型：自动）
 instckr repo software source-config set some.id json url=https://example.com/api.json
 
 # 取消设置参数
@@ -169,6 +180,21 @@ instckr repo software source-config unset some.id json url
 # 删除整个源
 instckr repo software source-config remove some.id json
 ```
+
+| 参数                  | 说明                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `id`                  | 软件 id                                                                |
+| `source_type`         | 源类型键（如 `json`、`github-release`）                                |
+| `kv`                  | 要设置的 key=value 参数                                                |
+| `--value-type <TYPE>` | 值解释模式：`auto`、`string`、`bool`、`json`、`number`（默认：`auto`） |
+
+> **值类型说明：**
+>
+> - `auto` — 自动推断（`true`/`false` → 布尔，数字 → 数字，其他 → 字符串）
+> - `string` — 始终作为字符串
+> - `bool` — 解析为布尔值（`true`/`false`）
+> - `json` — 解析为 JSON 值
+> - `number` — 解析为整数或浮点数
 
 #### `repo software channel` — 软件频道
 
@@ -196,6 +222,22 @@ instckr repo software channel source set some.id stable json url=https://example
 instckr repo software channel source unset some.id stable json url
 instckr repo software channel source remove some.id stable json
 ```
+
+| 参数                  | 说明                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `id`                  | 软件 id                                                                |
+| `channel`             | 频道名称                                                               |
+| `source_type`         | 源类型键（如 `json`、`github-release`）                                |
+| `kv`                  | 要设置的 key=value 参数                                                |
+| `--value-type <TYPE>` | 值解释模式：`auto`、`string`、`bool`、`json`、`number`（默认：`auto`） |
+
+> **值类型说明：**
+>
+> - `auto` — 自动推断（`true`/`false` → 布尔，数字 → 数字，其他 → 字符串）
+> - `string` — 始终作为字符串
+> - `bool` — 解析为布尔值（`true`/`false`）
+> - `json` — 解析为 JSON 值
+> - `number` — 解析为整数或浮点数
 
 ### `repo costom-source` — 自定义源模板
 
@@ -234,7 +276,7 @@ instckr repo costom-source args remove my-rel repo
 
 ```bash
 # 设置模板参数（使用 {arg_name} 替换）
-instckr repo costom-source params set my-rel repo={repo} token={api-key}
+instckr repo costom-source params set my-rel repo={repo} token={api-key} --value-type string
 
 # 设置条件参数（仅当参数存在时注入）
 instckr repo costom-source params set my-rel no-browser-ua=true \
@@ -252,12 +294,48 @@ instckr repo costom-source params remove my-rel no-browser-ua \
   --condition token exists
 ```
 
+| 参数                     | 说明                                                                   |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `name`                   | 自定义源名称                                                           |
+| `kv`                     | 要设置的 key=value 参数                                                |
+| `--condition <ARG> <OP>` | 条件注入：`exists` 或 `not-exist`                                      |
+| `--value-type <TYPE>`    | 值解释模式：`auto`、`string`、`bool`、`json`、`number`（默认：`auto`） |
+
+> **值类型说明：**
+>
+> - `auto` — 自动推断（`true`/`false` → 布尔，数字 → 数字，其他 → 字符串）
+> - `string` — 始终作为字符串
+> - `bool` — 解析为布尔值（`true`/`false`）
+> - `json` — 解析为 JSON 值
+> - `number` — 解析为整数或浮点数
+
 ### 工作原理
 
 1. 所有 `repo` 命令解析 `repo.toml`，修改内存中的文档后写回文件
 2. 未被操作触及的条目保留原有注释和格式（通过 `toml_edit`）
 3. 破坏性操作中 `-y` / `--yes` 标志可跳过确认提示
 4. 源类型存储为子表键（`[config.json]`、`[softwares.sources.json]`），而非数组条目——这从结构上杜绝了同一层级的重复源类型
+
+## ID 过滤器语法
+
+`--include-ids` 和 `--exclude-ids` 参数（被 `check`、`refresh` 使用）
+接受逗号分隔的令牌列表。每个令牌的格式如下：
+
+| 令牌格式           | 含义                             |
+| ----------------- | -------------------------------- |
+| `id`              | 选择 `id` 匹配的软件的所有频道（精确匹配） |
+| `id:channel`      | 选择特定频道                     |
+| `id:ch1:ch2`      | 选择同一软件的多个频道           |
+| `id:ch1:ch2:ch3`  | 第一个 `:` 后可列出任意数量的频道 |
+
+**令牌验证规则：**
+
+- 连续逗号产生的空条目（如 `vim.vim,,other`）会被静默忽略。
+- 单独的 `:`（无 id、无频道）会发出警告并跳过。
+- 以 `:` 开头的令牌（如 `:stable`）会发出警告并跳过。
+- 带有空频道名的令牌（尾部 `:` 如 `vim.vim:stable:beta:`，或双 `::` 如 `vim.vim::stable`）会发出警告并跳过。
+
+比较方式为**不区分大小写**的**精确匹配**（不支持子串或通配符）。
 
 ## 工作原理
 

@@ -56,6 +56,62 @@ api-key = "github_pat_..."
 
 所有来源都使用 `(?P<version>...)` 命名捕获组从原始文本中提取版本号。
 
+### `external-command`
+
+执行外部命令，从 stdout 中提取版本。
+
+> **提示：** `tools/scripts/` 目录附带了示例脚本（如 `fetch_json.py`），展示了如何编写自己的外部命令脚本。如果只需要从 JSON API 获取数据，推荐使用内置的 [`json`](#json) 来源——无需外部脚本和 Python 环境。
+
+| 参数            | 必需 | 默认值     | 说明                                        |
+| --------------- | ---- | ---------- | ------------------------------------------- |
+| `arg<n>`        | 是   | —          | 命令及其参数，按 `<n>` 数字排序构建（n>=0） |
+| `version-regex` | 是   | —          | 从 stdout 提取版本的正则                    |
+| `env`           | 否   | —          | 设置环境变量表                              |
+| `cwd`           | 否   | `scripts/` | 工作目录                                    |
+| `timeout`       | 否   | `30`       | 命令执行超时时间（秒）                      |
+
+```toml
+[softwares.sources.external-command]
+arg0 = "python3"
+arg1 = "check_version.py"
+arg2 = "--flag"
+version-regex = '(?P<version>[0-9.]+)'
+
+[softwares.sources.external-command.env]
+PATH = "/usr/local/bin"
+```
+
+### `fixed-link`
+
+对一个固定 URL 发 HEAD 请求，用以下方式之一确定版本：
+
+- 如果配置了 `version-in-url`：从最终 URL（追踪重定向后）中用正则提取版本
+- 如果配置了 `version-in-filename`：从 URL 文件名或 `Content-Disposition` 头中提取版本（同时识别标准 `filename` 和 RFC 5987 `filename*=` 参数，其他参数如 `size` 等会被忽略）
+- 否则：使用 `Last-Modified` 或 `Date` 响应头的时间戳（格式 `YYYY-MM-DD HH:MM:SS`）
+
+`version-in-url` 和 `version-in-filename` 互斥，不能同时使用。
+
+| 参数                  | 必需 | 默认值  | 说明                                                     |
+| --------------------- | ---- | ------- | -------------------------------------------------------- |
+| `url`                 | 是   | —       | 目标文件 URL                                             |
+| `version-in-url`      | 否   | —       | 从最终 URL 提取版本的正则；与 `version-in-filename` 互斥 |
+| `version-in-filename` | 否   | —       | 从文件名提取版本的正则；与 `version-in-url` 互斥         |
+| `headers`             | 否   | —       | 自定义 HTTP 请求头（见下方说明）                         |
+| `no-browser-ua`       | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent                 |
+| `timeout`             | 否   | `30`    | HTTP 请求超时时间（秒）                                  |
+
+```toml
+[softwares.sources.fixed-link]
+url = "https://example.com/app-v1.2.3.zip"
+version-in-filename = 'v(?P<version>[0-9.]+)'
+```
+
+```toml
+[softwares.sources.fixed-link]
+url = "https://dl.example.com/apps/1.2.3/download"
+version-in-url = '/(?P<version>[0-9.]+)/'
+```
+
 ### `github-release`
 
 从 GitHub 最新 Release 中获取版本信息。
@@ -121,104 +177,6 @@ version-regex = 'v(?P<version>[0-9.]+)'
 
 > **说明：** Tags 从 GitHub API 按创建时间排序（最新的在前）。返回第一个匹配 `version-regex` 的 tag。
 
-### `webpage-tag`
-
-抓取网页中 CSS 选择器匹配元素的文本内容，再用正则提取版本。
-
-| 参数            | 必需 | 默认值  | 说明                                                                  |
-| --------------- | ---- | ------- | --------------------------------------------------------------------- |
-| `url`           | 是   | —       | 目标网页 URL                                                          |
-| `selector`      | 是   | —       | CSS 选择器                                                            |
-| `version-regex` | 是   | —       | 从元素纯文本中提取版本的正则                                          |
-| `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）                                      |
-| `entire-tag`    | 否   | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本      |
-| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent（某些源如 SourceForge 需要） |
-| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                                               |
-
-```toml
-[softwares.sources.webpage-tag]
-url = "https://example.com/download"
-selector = ".version-tag"
-version-regex = 'v(?P<version>[0-9.]+)'
-
-[softwares.sources.webpage-tag.headers]
-Referer = "https://example.com"
-```
-
-### `webpage-text`
-
-抓取整个网页的文本内容，用正则全局搜索版本。
-
-| 参数            | 必需 | 默认值  | 说明                                     |
-| --------------- | ---- | ------- | ---------------------------------------- |
-| `url`           | 是   | —       | 目标网页 URL                             |
-| `version-regex` | 是   | —       | 从页面全文匹配版本的正则                 |
-| `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）         |
-| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
-| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                  |
-
-```toml
-[softwares.sources.webpage-text]
-url = "https://example.com/version.txt"
-version-regex = '(?P<version>.+)'
-```
-
-### `fixed-link`
-
-对一个固定 URL 发 HEAD 请求，用以下方式之一确定版本：
-
-- 如果配置了 `version-in-url`：从最终 URL（追踪重定向后）中用正则提取版本
-- 如果配置了 `version-in-filename`：从 URL 文件名或 `Content-Disposition` 头中提取版本（同时识别标准 `filename` 和 RFC 5987 `filename*=` 参数，其他参数如 `size` 等会被忽略）
-- 否则：使用 `Last-Modified` 或 `Date` 响应头的时间戳（格式 `YYYY-MM-DD HH:MM:SS`）
-
-`version-in-url` 和 `version-in-filename` 互斥，不能同时使用。
-
-| 参数                  | 必需 | 默认值  | 说明                                                     |
-| --------------------- | ---- | ------- | -------------------------------------------------------- |
-| `url`                 | 是   | —       | 目标文件 URL                                             |
-| `version-in-url`      | 否   | —       | 从最终 URL 提取版本的正则；与 `version-in-filename` 互斥 |
-| `version-in-filename` | 否   | —       | 从文件名提取版本的正则；与 `version-in-url` 互斥         |
-| `headers`             | 否   | —       | 自定义 HTTP 请求头（见下方说明）                         |
-| `no-browser-ua`       | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent                 |
-| `timeout`             | 否   | `30`    | HTTP 请求超时时间（秒）                                  |
-
-```toml
-[softwares.sources.fixed-link]
-url = "https://example.com/app-v1.2.3.zip"
-version-in-filename = 'v(?P<version>[0-9.]+)'
-```
-
-```toml
-[softwares.sources.fixed-link]
-url = "https://dl.example.com/apps/1.2.3/download"
-version-in-url = '/(?P<version>[0-9.]+)/'
-```
-
-### `external-command`
-
-执行外部命令，从 stdout 中提取版本。
-
-> **提示：** `tools/scripts/` 目录附带了示例脚本（如 `fetch_json.py`），展示了如何编写自己的外部命令脚本。如果只需要从 JSON API 获取数据，推荐使用内置的 [`json`](#json) 来源——无需外部脚本和 Python 环境。
-
-| 参数            | 必需 | 默认值     | 说明                                        |
-| --------------- | ---- | ---------- | ------------------------------------------- |
-| `arg<n>`        | 是   | —          | 命令及其参数，按 `<n>` 数字排序构建（n>=0） |
-| `version-regex` | 是   | —          | 从 stdout 提取版本的正则                    |
-| `env`           | 否   | —          | 设置环境变量表                              |
-| `cwd`           | 否   | `scripts/` | 工作目录                                    |
-| `timeout`       | 否   | `30`       | 命令执行超时时间（秒）                      |
-
-```toml
-[softwares.sources.external-command]
-arg0 = "python3"
-arg1 = "check_version.py"
-arg2 = "--flag"
-version-regex = '(?P<version>[0-9.]+)'
-
-[softwares.sources.external-command.env]
-PATH = "/usr/local/bin"
-```
-
 ### `json`
 
 从 URL 获取 JSON，并使用点分隔路径提取值。这是示例脚本 [`fetch_json.py`](../tools/scripts/README_cn.md) 的内置等价实现。
@@ -281,33 +239,6 @@ project = "winscp"
 version-regex = '(?P<version>[0-9.]+)'
 ```
 
-### `winget`
-
-从 Windows 包管理器（WinGet）Source V2 缓存中查询版本。
-
-| 参数            | 必需 | 默认值                                   | 说明                                                                                                        |
-| --------------- | ---- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `winget-id`     | 是   | —                                        | WinGet 包 ID                                                                                                |
-| `version-regex` | 否   | —                                        | 可选正则表达式，从原始 WinGet 版本串中提取干净版本（例如去除 `v` 前缀）。未设置时直接使用缓存中的原始版本。 |
-| `source-url`    | 否   | `https://cdn.winget.microsoft.com/cache` | 自定义 WinGet 缓存源 URL                                                                                    |
-| `timeout`       | 否   | `30`                                     | HTTP 请求超时时间（秒）                                                                                     |
-
-```toml
-[softwares.sources.winget]
-winget-id = "7zip.7zip"
-```
-
-配合 version-regex 和 version-type：
-
-```toml
-[softwares.sources.winget]
-winget-id = "Some.Package"
-version-regex = 'v(?P<version>[0-9.]+)'
-version-type = "dotted"
-```
-
-WinGet 缓存在 `check` 命令的预扫描阶段自动刷新（每个唯一 `source-url` 只刷新一次）。
-
 ### `webpage-script`
 
 抓取网页，发现外部 `<script src="...">` 标签，获取其内容，并从合并后的 JS 内容中提取版本号。适用于那些使用动态 JS 技术显示版本信息的网站——版本数据在 JS 文件中，每次更新时 JS 文件路径会变化（如 `app.abc123.js` → `app.def456.js`），但 HTML 始终引用最新的文件。
@@ -345,13 +276,82 @@ version-regex = '(?P<version>[0-9.]+)'
 Referer = "https://example.com"
 ```
 
+### `webpage-tag`
+
+抓取网页中 CSS 选择器匹配元素的文本内容，再用正则提取版本。
+
+| 参数            | 必需 | 默认值  | 说明                                                                  |
+| --------------- | ---- | ------- | --------------------------------------------------------------------- |
+| `url`           | 是   | —       | 目标网页 URL                                                          |
+| `selector`      | 是   | —       | CSS 选择器                                                            |
+| `version-regex` | 是   | —       | 从元素纯文本中提取版本的正则                                          |
+| `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）                                      |
+| `entire-tag`    | 否   | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本      |
+| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent（某些源如 SourceForge 需要） |
+| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                                               |
+
+```toml
+[softwares.sources.webpage-tag]
+url = "https://example.com/download"
+selector = ".version-tag"
+version-regex = 'v(?P<version>[0-9.]+)'
+
+[softwares.sources.webpage-tag.headers]
+Referer = "https://example.com"
+```
+
+### `webpage-text`
+
+抓取整个网页的文本内容，用正则全局搜索版本。
+
+| 参数            | 必需 | 默认值  | 说明                                     |
+| --------------- | ---- | ------- | ---------------------------------------- |
+| `url`           | 是   | —       | 目标网页 URL                             |
+| `version-regex` | 是   | —       | 从页面全文匹配版本的正则                 |
+| `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）         |
+| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
+| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                  |
+
+```toml
+[softwares.sources.webpage-text]
+url = "https://example.com/version.txt"
+version-regex = '(?P<version>.+)'
+```
+
+### `winget`
+
+从 Windows 包管理器（WinGet）Source V2 缓存中查询版本。
+
+| 参数            | 必需 | 默认值                                   | 说明                                                                                                        |
+| --------------- | ---- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `winget-id`     | 是   | —                                        | WinGet 包 ID                                                                                                |
+| `version-regex` | 否   | —                                        | 可选正则表达式，从原始 WinGet 版本串中提取干净版本（例如去除 `v` 前缀）。未设置时直接使用缓存中的原始版本。 |
+| `source-url`    | 否   | `https://cdn.winget.microsoft.com/cache` | 自定义 WinGet 缓存源 URL                                                                                    |
+| `timeout`       | 否   | `30`                                     | HTTP 请求超时时间（秒）                                                                                     |
+
+```toml
+[softwares.sources.winget]
+winget-id = "7zip.7zip"
+```
+
+配合 version-regex 和 version-type：
+
+```toml
+[softwares.sources.winget]
+winget-id = "Some.Package"
+version-regex = 'v(?P<version>[0-9.]+)'
+version-type = "dotted"
+```
+
+WinGet 缓存在 `check` 命令的预扫描阶段自动刷新（每个唯一 `source-url` 只刷新一次）。
+
 ---
 
 ## 通用参数
 
 ### 自定义请求头 `headers`
 
-`webpage-tag`、`webpage-text`、`webpage-script`、`fixed-link` 和 `json` 支持通过 `headers` 参数设置自定义 HTTP 请求头。在 TOML 中以子表形式指定：
+`fixed-link`、`json`、`webpage-script`、`webpage-tag`、`webpage-text` 支持通过 `headers` 参数设置自定义 HTTP 请求头。在 TOML 中以子表形式指定：
 
 ```toml
 [softwares.sources.webpage-tag.headers]
@@ -362,7 +362,7 @@ Cookie = "session=abc123"
 
 ### `no-browser-ua`
 
-`webpage-tag`、`webpage-text`、`webpage-script`、`fixed-link` 和 `json` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-browser-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
+`fixed-link`、`json`、`webpage-script`、`webpage-tag`、`webpage-text` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-browser-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -386,11 +386,11 @@ no-browser-ua = true
 
 | 来源类型                          | 默认 `version-type` | 说明                                                                                           |
 | --------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
-| `winget`                          | `dotted`            | `version-regex` 可选。`version-type` 可独立设置。                                              |
-| `fixed-link`（有 `version-in-*`） | `dotted`            | 用户可覆盖为任意类型。                                                                         |
 | `fixed-link`（无 `version-in-*`） | `datetime`          | 回退到 `Last-Modified`/`Date` 头。`version-type` 被忽略（类型始终为 `datetime`）。             |
-| `webpage-script`                  | `dotted`            | `version-regex` 为必填。`script-src-regex` 可选过滤脚本。                                      |
+| `fixed-link`（有 `version-in-*`） | `dotted`            | 用户可覆盖为任意类型。                                                                         |
 | `github-repo`                     | `text`              | 取 commit SHA — 固定为 `text`。不支持 `version-type`。使用 `sha-length` 而非 `version-regex`。 |
+| `webpage-script`                  | `dotted`            | `version-regex` 为必填。`script-src-regex` 可选过滤脚本。                                      |
+| `winget`                          | `dotted`            | `version-regex` 可选。`version-type` 可独立设置。                                              |
 | 其他（github-release、json 等）   | `dotted`            | `version-regex` 是该类来源的必填字段。`version-type` 可选（默认 `dotted`）。                   |
 
 同一 channel 内多个来源若设置了相同的非 `"text"` 类型，`list` 命令会合并显示为最新版本。合并规则：

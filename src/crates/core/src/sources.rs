@@ -62,21 +62,21 @@ pub fn dispatch_source(
     let default_params = TOMLTable::new();
     let params = config.get(kind).unwrap_or(&default_params);
     match kind {
-        SourceKind::GitHubRelease => Ok(Box::new(github::GitHubRelease::new(params)?)),
-        SourceKind::GitHubTag => Ok(Box::new(github::GitHubTag::new(params)?)),
-        SourceKind::GitHubRepoArchive => Ok(Box::new(github::GitHubRepoArchive::new(params)?)),
-        SourceKind::WebPageTag => Ok(Box::new(web_page::WebPageTag::new(params)?)),
-        SourceKind::WebPageText => Ok(Box::new(web_page::WebPageText::new(params)?)),
-        SourceKind::FixedLink => Ok(Box::new(fixed_link::FixedLink::new(params)?)),
         SourceKind::ExternalCommand => {
             Ok(Box::new(external_command::ExternalCommand::new(params)?))
         }
+        SourceKind::FixedLink => Ok(Box::new(fixed_link::FixedLink::new(params)?)),
+        SourceKind::GitHubRelease => Ok(Box::new(github::GitHubRelease::new(params)?)),
+        SourceKind::GitHubRepoArchive => Ok(Box::new(github::GitHubRepoArchive::new(params)?)),
+        SourceKind::GitHubTag => Ok(Box::new(github::GitHubTag::new(params)?)),
         SourceKind::Json => Ok(Box::new(json::Json::new(params)?)),
-        SourceKind::WinGet => Ok(Box::new(winget::WinGet::new(params)?)),
         SourceKind::SourceForgeRelease => {
             Ok(Box::new(sourceforge::SourceForgeRelease::new(params)?))
         }
         SourceKind::WebPageScript => Ok(Box::new(web_page_script::WebPageScript::new(params)?)),
+        SourceKind::WebPageTag => Ok(Box::new(web_page::WebPageTag::new(params)?)),
+        SourceKind::WebPageText => Ok(Box::new(web_page::WebPageText::new(params)?)),
+        SourceKind::WinGet => Ok(Box::new(winget::WinGet::new(params)?)),
         _ => Err(RuntimeError::SourceError(
             kind.clone(),
             format!("unsupported source type: {kind}"),
@@ -88,17 +88,17 @@ pub fn dispatch_source(
 /// Returns `None` for custom/user-defined kinds.
 pub fn param_hints_for(kind: &str) -> Option<&'static [ParamHint]> {
     match kind {
-        "github-release" => Some(github::GitHubReleaseParams::param_hints()),
-        "github-tag" => Some(github::GitHubTagParams::param_hints()),
-        "github-repo" => Some(github::GitHubRepoArchiveParams::param_hints()),
-        "winget" => Some(winget::WinGetParams::param_hints()),
-        "webpage-tag" => Some(web_page::WebPageTagParams::param_hints()),
-        "webpage-text" => Some(web_page::WebPageTextParams::param_hints()),
-        "fixed-link" => Some(fixed_link::FixedLinkParams::param_hints()),
         "external-command" => Some(external_command::ExternalCommandParams::param_hints()),
+        "fixed-link" => Some(fixed_link::FixedLinkParams::param_hints()),
+        "github-release" => Some(github::GitHubReleaseParams::param_hints()),
+        "github-repo" => Some(github::GitHubRepoArchiveParams::param_hints()),
+        "github-tag" => Some(github::GitHubTagParams::param_hints()),
         "json" => Some(json::JsonParams::param_hints()),
         "sourceforge-release" => Some(sourceforge::SourceForgeReleaseParams::param_hints()),
         "webpage-script" => Some(web_page_script::WebPageScriptParams::param_hints()),
+        "webpage-tag" => Some(web_page::WebPageTagParams::param_hints()),
+        "webpage-text" => Some(web_page::WebPageTextParams::param_hints()),
+        "winget" => Some(winget::WinGetParams::param_hints()),
         _ => None,
     }
 }
@@ -106,17 +106,17 @@ pub fn param_hints_for(kind: &str) -> Option<&'static [ParamHint]> {
 /// Return a human-readable description for a built-in source kind.
 pub fn source_description_for(kind: &str) -> &'static str {
     match kind {
-        "github-release" => github::GitHubReleaseParams::source_description(),
-        "github-tag" => github::GitHubTagParams::source_description(),
-        "github-repo" => github::GitHubRepoArchiveParams::source_description(),
-        "winget" => winget::WinGetParams::source_description(),
-        "webpage-tag" => web_page::WebPageTagParams::source_description(),
-        "webpage-text" => web_page::WebPageTextParams::source_description(),
-        "fixed-link" => fixed_link::FixedLinkParams::source_description(),
         "external-command" => external_command::ExternalCommandParams::source_description(),
+        "fixed-link" => fixed_link::FixedLinkParams::source_description(),
+        "github-release" => github::GitHubReleaseParams::source_description(),
+        "github-repo" => github::GitHubRepoArchiveParams::source_description(),
+        "github-tag" => github::GitHubTagParams::source_description(),
         "json" => json::JsonParams::source_description(),
         "sourceforge-release" => sourceforge::SourceForgeReleaseParams::source_description(),
         "webpage-script" => web_page_script::WebPageScriptParams::source_description(),
+        "webpage-tag" => web_page::WebPageTagParams::source_description(),
+        "webpage-text" => web_page::WebPageTextParams::source_description(),
+        "winget" => winget::WinGetParams::source_description(),
         _ => "",
     }
 }
@@ -138,17 +138,17 @@ pub fn required_param_names_for(kind: &str) -> Option<Vec<&'static str>> {
 }
 
 pub static ALL_BUILTIN_KINDS: &[&str] = &[
-    "github-release",
-    "github-tag",
-    "github-repo",
-    "winget",
-    "webpage-tag",
-    "webpage-text",
-    "fixed-link",
     "external-command",
+    "fixed-link",
+    "github-release",
+    "github-repo",
+    "github-tag",
     "json",
     "sourceforge-release",
     "webpage-script",
+    "webpage-tag",
+    "webpage-text",
+    "winget",
 ];
 
 static PARAM_TYPE_MAP: LazyLock<HashMap<&'static str, ParamType>> = LazyLock::new(|| {
