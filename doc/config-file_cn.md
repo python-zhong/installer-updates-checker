@@ -16,6 +16,7 @@
 [[softwares]]
 id = "7zip.7zip"            # 唯一标识符
 name = "7-Zip"              # 显示名称
+description = "File archiver"  # 用户可编辑的描述（可选）
 
 # 软件级别的来源配置（会被 channel 继承和覆盖）
 [softwares.sources.github-release]
@@ -24,11 +25,42 @@ repo = "ip7z/7zip"          # 来源参数（来源类型作为表键）
 # 频道列表
 [[softwares.channels]]
 name = "stable"             # 频道名
+description = "Stable releases"  # 频道描述（可选）
 ```
+
+可选的 `description` 字段用于为软件、频道和来源实例添加人类可读的注释，在 CLI `show` 命令和 GUI Dashboard 中显示。描述可通过 CLI `repo` 子命令或 GUI Manage Repository 编辑器修改。
+
+---
+
+## Description 字段 `description`
+
+`description` 是可选、用户可编辑的字符串字段，可出现在**五**个位置：
+
+| 位置                            | TOML 路径                                                | 示例                                        |
+| ------------------------------- | -------------------------------------------------------- | ------------------------------------------- |
+| 软件                            | `[[softwares]].description`                              | `description = "File archiver"`             |
+| 频道                            | `[[softwares.channels]].description`                     | `description = "Stable releases"`           |
+| 自定义源模板                    | `[[sources]].description`                                | `description = "我的自定义 GitHub 源"`      |
+| 自定义源参数定义 (arg)          | `[[sources.args]].description`                           | `description = "目标项目名"`                |
+| 来源实例                        | `[...sources.<kind>].description`（params 内的保留键）   | `description = "Tags page"`               |
+
+描述可通过以下方式**查看**：
+
+- CLI `show <id>` 命令（文本和 JSON 输出）
+- GUI Dashboard — 点击任意软件行打开只读详情 modal
+
+描述可通过以下方式**编辑**：
+
+- CLI `repo` 子命令（`software add/modify`、`channel add/modify`、`costom-source add/modify`、`costom-source args add/modify`）
+- GUI Manage Repository 编辑器（所有 Add/Edit 对话框）
+
+---
 
 来源的最终配置由 **software 级别** 和 **channel 级别** 合并而成。channel 级别的参数会覆盖 software 级别的同名参数。若使用了自定义来源（`[sources]`），`resolve_sources` 会递归解析并合并。
 
 > **提示：** 当 channel 级别的来源与 software 级别完全相同时，可以省略 `[softwares.channels.sources]` 部分——channel 会自动继承 software 级别的来源。仅当需要为特定 channel 覆盖或新增来源类型时，才需添加 `[softwares.channels.sources]`。
+>
+> `channels` 数组为可选。没有 channel 的软件（或其所有 channel 均未配置来源）会在 `list` 命令、GUI Dashboard 和 Check Updates 中隐藏，但仍可通过 `show` 查看，并通过 CLI `repo` 子命令或 GUI Manage Repository 编辑。
 
 ---
 
@@ -97,7 +129,6 @@ PATH = "/usr/local/bin"
 | `version-in-url`      | 否   | —       | 从最终 URL 提取版本的正则；与 `version-in-filename` 互斥 |
 | `version-in-filename` | 否   | —       | 从文件名提取版本的正则；与 `version-in-url` 互斥         |
 | `headers`             | 否   | —       | 自定义 HTTP 请求头（见下方说明）                         |
-| `no-browser-ua`       | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent                 |
 | `timeout`             | 否   | `30`    | HTTP 请求超时时间（秒）                                  |
 
 ```toml
@@ -189,7 +220,6 @@ version-regex = 'v(?P<version>[0-9.]+)'
 | `method`        | 否   | `GET`   | HTTP 方法。可选值：`"GET"`、`"POST"`。                         |
 | `data`          | 否   | —       | 请求体（未显式设置 `method` 时隐含 POST）                      |
 | `headers`       | 否   | —       | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)）      |
-| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent                       |
 | `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                                        |
 
 ```toml
@@ -249,7 +279,6 @@ version-regex = '(?P<version>[0-9.]+)'
 | `version-regex`    | 是   | —       | 从合并的 JS 内容中提取版本的正则表达式                    |
 | `script-src-regex` | 否   | —       | 过滤 script 标签 src 属性的正则，仅抓取匹配的脚本         |
 | `headers`          | 否   | —       | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)） |
-| `no-browser-ua`    | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent                  |
 | `timeout`          | 否   | `30`    | HTTP 请求超时时间（秒）                                   |
 
 该来源分三步工作：
@@ -287,7 +316,6 @@ Referer = "https://example.com"
 | `version-regex` | 是   | —       | 从元素纯文本中提取版本的正则                                          |
 | `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）                                      |
 | `entire-tag`    | 否   | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本      |
-| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent（某些源如 SourceForge 需要） |
 | `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                                               |
 
 ```toml
@@ -309,7 +337,6 @@ Referer = "https://example.com"
 | `url`           | 是   | —       | 目标网页 URL                             |
 | `version-regex` | 是   | —       | 从页面全文匹配版本的正则                 |
 | `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）         |
-| `no-browser-ua` | 否   | `false` | 若为 `true`，不发送默认浏览器 User-Agent |
 | `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                  |
 
 ```toml
@@ -358,15 +385,6 @@ WinGet 缓存在 `check` 命令的预扫描阶段自动刷新（每个唯一 `so
 User-Agent = "MyCustomAgent/1.0"
 Referer = "https://example.com"
 Cookie = "session=abc123"
-```
-
-### `no-browser-ua`
-
-`fixed-link`、`json`、`webpage-script`、`webpage-tag`、`webpage-text` 默认发送 Chrome 120 浏览器 User-Agent。部分源站（如 SourceForge）对浏览器 UA 返回 Cloudflare 验证页面而非正常内容，此时设置 `no-browser-ua = true` 可让客户端使用 reqwest 默认的 User-Agent，从而绕过验证：
-
-```toml
-[softwares.sources.webpage-tag]
-no-browser-ua = true
 ```
 
 ### 版本类型 `version-type`
@@ -418,15 +436,18 @@ version-type = "dotted"
 [[sources]]
 name = "my-app-github"        # 自定义来源名称
 base = "github-release"       # 基类型：仅限内置来源类型
+description = "我的自定义 GitHub Release 来源"  # 用户可编辑的描述（可选）
 
 # 声明需要的参数（由引用的软件在 params 中提供）
 [[sources.args]]
 name = "project"                 # 参数名
 required = true               # 是否必需
+description = "目标项目名"        # 参数描述（可选）
 
 [[sources.args]]
 name = "token"
 required = false
+description = "GitHub API 令牌"
 
 # 基础参数（可使用 {arg_name} 引用传入的参数值）
 [sources.params]
@@ -465,6 +486,18 @@ api-key = "{token}"
 ```toml
 [softwares.sources.my-app-github]
 project = "my-app"
+```
+
+### 来源实例描述
+
+软件或频道下的每个来源实例可以有自己的 `description` 字段，作为来源参数表内的一个键存储。在 CLI `show` 命令和 GUI Dashboard 中显示。
+
+```toml
+[softwares.channels.sources.github-release]
+description = "Tags page"
+repo = "ip7z/7zip"
+type = "tag"
+version-regex = '(?P<version>.+)'
 ```
 
 ## 配置合并规则

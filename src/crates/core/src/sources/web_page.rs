@@ -107,9 +107,6 @@ pub struct WebPageTagParams {
     /// Custom HTTP headers to send with the request.
     #[param(toml = "headers", type = ParamType::Json)]
     pub headers: Option<Vec<(String, String)>>,
-    /// Disable the browser-style User-Agent header.
-    #[param(toml = "no-browser-ua", type = ParamType::Bool, default = false)]
-    pub no_browser_ua: bool,
     /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
@@ -156,11 +153,7 @@ impl Source for WebPageTag {
 
         let mut client_builder =
             reqwest::Client::builder().timeout(Duration::from_secs(self.params.timeout));
-        if !self.params.no_browser_ua {
-            client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
-        } else {
-            client_builder = client_builder.user_agent(crate::sources::APP_UA);
-        }
+        client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
         client_builder = client_builder.default_headers({
             let mut h = HeaderMap::new();
             h.insert(
@@ -261,9 +254,6 @@ pub struct WebPageTextParams {
     /// Custom HTTP headers to send with the request.
     #[param(toml = "headers", type = ParamType::Json)]
     pub headers: Option<Vec<(String, String)>>,
-    /// Disable the browser-style User-Agent header.
-    #[param(toml = "no-browser-ua", type = ParamType::Bool, default = false)]
-    pub no_browser_ua: bool,
     /// Request timeout in seconds.
     #[param(toml = "timeout", parser = crate::sources::parse_timeout, hint_name = "timeout", hint_type = ParamType::Number)]
     pub timeout: u64,
@@ -301,11 +291,7 @@ impl Source for WebPageText {
 
         let mut client_builder =
             reqwest::Client::builder().timeout(Duration::from_secs(self.params.timeout));
-        if !self.params.no_browser_ua {
-            client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
-        } else {
-            client_builder = client_builder.user_agent(crate::sources::APP_UA);
-        }
+        client_builder = client_builder.user_agent(crate::sources::BROWSER_UA);
         client_builder = client_builder.default_headers({
             let mut h = HeaderMap::new();
             h.insert(

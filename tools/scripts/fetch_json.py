@@ -14,7 +14,6 @@ Options:
     --method <method>       HTTP method (default: GET, or POST when --data is given)
     --data <data>           Request body (implies POST; incompatible with --method GET)
     -H, --headers <hdr>     Custom header, format: "Name: Value" (may be repeated)
-    --no-browser-ua         Do not send the default User-Agent header
 
 Default headers: Accept: application/json, User-Agent: Chrome 120 on Windows
 
@@ -133,12 +132,6 @@ def main():
         default=[],
         help='Custom header, format: "Name: Value" (may be repeated)',
     )
-    parser.add_argument(
-        "--no-browser-ua",
-        action="store_true",
-        help="Do not send the default User-Agent header",
-    )
-
     args = parser.parse_args()
 
     # Validate: --data + --method GET is contradictory
@@ -155,8 +148,6 @@ def main():
 
     # Parse custom headers, overriding defaults
     headers = dict(DEFAULT_HEADERS)
-    if args.no_browser_ua:
-        headers.pop("User-Agent", None)
     for hdr in args.custom_headers:
         if ":" not in hdr:
             print(

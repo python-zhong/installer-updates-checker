@@ -211,6 +211,18 @@ function CostomCard({
                     <span style={{ color: "var(--text-dim)", fontSize: 13, marginLeft: 8 }}>
                         ({t("manage.costomBase")}: {cs.base})
                     </span>
+                    {cs.description && (
+                        <div
+                            style={{
+                                fontSize: 12,
+                                color: "var(--text-dim)",
+                                fontStyle: "italic",
+                                marginTop: 2,
+                            }}
+                        >
+                            {cs.description}
+                        </div>
+                    )}
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
                     <button
@@ -270,6 +282,18 @@ function CostomCard({
                                 {a.required && (
                                     <span style={{ color: "var(--text-dim)", fontSize: 11 }}>
                                         ({t("manage.argRequired")})
+                                    </span>
+                                )}
+                                {a.description && (
+                                    <span
+                                        style={{
+                                            color: "var(--text-dim)",
+                                            fontSize: 11,
+                                            fontStyle: "italic",
+                                            marginLeft: 4,
+                                        }}
+                                    >
+                                        — {a.description}
                                     </span>
                                 )}
                                 <button

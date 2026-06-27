@@ -309,6 +309,22 @@ fn toml_value_to_json(v: &Value) -> serde_json::Value {
     }
 }
 
+/// Apply a three-state description update to a TOML table entry:
+/// `None`   = unchanged
+/// `Some("")` = remove the key
+/// `Some(non-empty)` = set the value
+fn apply_description(entry: &mut Table, key: &str, description: &Option<String>) {
+    match description {
+        Some(d) if !d.is_empty() => {
+            entry[key] = Item::Value(Value::from(d.as_str()));
+        }
+        Some(_) => {
+            entry.remove(key);
+        }
+        None => { /* unchanged */ }
+    }
+}
+
 fn doc_to_json(doc: &DocumentMut) -> serde_json::Value {
     let mut map = serde_json::Map::new();
 
@@ -324,6 +340,12 @@ fn doc_to_json(doc: &DocumentMut) -> serde_json::Value {
                 if let Some(name) = sw.get("name").and_then(|i| i.as_str()) {
                     sw_map.insert("name".into(), serde_json::Value::String(name.to_string()));
                 }
+                if let Some(d) = sw.get("description").and_then(|i| i.as_str()) {
+                    sw_map.insert(
+                        "description".into(),
+                        serde_json::Value::String(d.to_string()),
+                    );
+                }
                 if let Some(chs) = sw.get("channels").and_then(|i| i.as_array_of_tables()) {
                     let ch_list: Vec<serde_json::Value> = chs
                         .iter()
@@ -333,6 +355,12 @@ fn doc_to_json(doc: &DocumentMut) -> serde_json::Value {
                                 ch_map.insert(
                                     "name".into(),
                                     serde_json::Value::String(n.to_string()),
+                                );
+                            }
+                            if let Some(d) = ch.get("description").and_then(|i| i.as_str()) {
+                                ch_map.insert(
+                                    "description".into(),
+                                    serde_json::Value::String(d.to_string()),
                                 );
                             }
                             if let Some(srcs) = ch.get("sources").and_then(|i| i.as_table()) {
@@ -374,6 +402,12 @@ fn doc_to_json(doc: &DocumentMut) -> serde_json::Value {
                 if let Some(b) = cs.get("base").and_then(|i| i.as_str()) {
                     cs_map.insert("base".into(), serde_json::Value::String(b.to_string()));
                 }
+                if let Some(d) = cs.get("description").and_then(|i| i.as_str()) {
+                    cs_map.insert(
+                        "description".into(),
+                        serde_json::Value::String(d.to_string()),
+                    );
+                }
                 if let Some(args) = cs.get("args").and_then(|i| i.as_array_of_tables()) {
                     let args_list: Vec<serde_json::Value> = args
                         .iter()
@@ -389,6 +423,12 @@ fn doc_to_json(doc: &DocumentMut) -> serde_json::Value {
                                 a_map.insert("required".into(), serde_json::Value::Bool(r));
                             } else {
                                 a_map.insert("required".into(), serde_json::Value::Bool(false));
+                            }
+                            if let Some(d) = a.get("description").and_then(|i| i.as_str()) {
+                                a_map.insert(
+                                    "description".into(),
+                                    serde_json::Value::String(d.to_string()),
+                                );
                             }
                             serde_json::Value::Object(a_map)
                         })
@@ -452,6 +492,7 @@ pub async fn add_software(
     state: State<'_, AppState>,
     sw_id: String,
     sw_name: String,
+    description: Option<String>,
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
@@ -464,6 +505,11 @@ pub async fn add_software(
     let mut entry = Table::new();
     entry["id"] = Item::Value(Value::from(sw_id.as_str()));
     entry["name"] = Item::Value(Value::from(sw_name.as_str()));
+    if let Some(ref d) = description
+        && !d.is_empty()
+    {
+        entry["description"] = Item::Value(Value::from(d.as_str()));
+    }
     let mut channel = Table::new();
     channel["name"] = Item::Value(Value::from("stable"));
     let mut channels = ArrayOfTables::new();
@@ -489,6 +535,7 @@ pub async fn add_channel(
     state: State<'_, AppState>,
     sw_id: String,
     channel_name: String,
+    description: Option<String>,
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
@@ -506,6 +553,11 @@ pub async fn add_channel(
 
     let mut ch = Table::new();
     ch["name"] = Item::Value(Value::from(channel_name.as_str()));
+    if let Some(ref d) = description
+        && !d.is_empty()
+    {
+        ch["description"] = Item::Value(Value::from(d.as_str()));
+    }
     channels.push(ch);
     write_doc(&rt, &doc)
 }
@@ -596,11 +648,13 @@ pub async fn update_software(
     state: State<'_, AppState>,
     sw_id: String,
     sw_name: String,
+    description: Option<String>,
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
     let entry = find_software_mut(softwares_mut(&mut doc), &sw_id)?;
     entry["name"] = Item::Value(Value::from(sw_name.as_str()));
+    apply_description(entry, "description", &description);
     write_doc(&rt, &doc)
 }
 
@@ -610,6 +664,7 @@ pub async fn update_channel(
     sw_id: String,
     channel_name: String,
     new_name: String,
+    description: Option<String>,
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
@@ -617,6 +672,7 @@ pub async fn update_channel(
     let channels = channels_mut(entry);
     let ch = find_channel_mut(channels, &channel_name)?;
     ch["name"] = Item::Value(Value::from(new_name.as_str()));
+    apply_description(ch, "description", &description);
     write_doc(&rt, &doc)
 }
 
@@ -657,6 +713,7 @@ pub async fn add_costom_source(
     state: State<'_, AppState>,
     name: String,
     base: String,
+    description: Option<String>,
     args_json: String,
     params_json: String,
 ) -> Result<(), String> {
@@ -675,6 +732,11 @@ pub async fn add_costom_source(
     let mut entry = Table::new();
     entry["name"] = Item::Value(Value::from(name.as_str()));
     entry["base"] = Item::Value(Value::from(base.as_str()));
+    if let Some(ref d) = description
+        && !d.is_empty()
+    {
+        entry["description"] = Item::Value(Value::from(d.as_str()));
+    }
 
     // Parse and add args
     let args: Vec<serde_json::Value> =
@@ -691,6 +753,11 @@ pub async fn add_costom_source(
                     .and_then(|v| v.as_bool())
                     .unwrap_or(false),
             ));
+            if let Some(d) = arg.get("description").and_then(|v| v.as_str())
+                && !d.is_empty()
+            {
+                a["description"] = Item::Value(Value::from(d));
+            }
             args_aot.push(a);
         }
         entry["args"] = Item::ArrayOfTables(args_aot);
@@ -736,6 +803,7 @@ pub async fn update_costom_source(
     name: String,
     new_name: Option<String>,
     base: String,
+    description: Option<String>,
     args_json: String,
     params_json: String,
 ) -> Result<(), String> {
@@ -777,6 +845,7 @@ pub async fn update_costom_source(
         };
 
         entry["base"] = Item::Value(Value::from(base.as_str()));
+        apply_description(entry, "description", &description);
 
         // Update args
         if entry.contains_key("args") {
@@ -796,6 +865,11 @@ pub async fn update_costom_source(
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false),
                 ));
+                if let Some(d) = arg.get("description").and_then(|v| v.as_str())
+                    && !d.is_empty()
+                {
+                    a["description"] = Item::Value(Value::from(d));
+                }
                 args_aot.push(a);
             }
             entry["args"] = Item::ArrayOfTables(args_aot);
@@ -836,6 +910,7 @@ pub async fn add_costom_arg(
     name: String,
     arg_name: String,
     required: bool,
+    description: Option<String>,
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
@@ -848,6 +923,11 @@ pub async fn add_costom_arg(
     let mut a = Table::new();
     a["name"] = Item::Value(Value::from(arg_name.as_str()));
     a["required"] = Item::Value(Value::from(required));
+    if let Some(ref d) = description
+        && !d.is_empty()
+    {
+        a["description"] = Item::Value(Value::from(d.as_str()));
+    }
     args.push(a);
     write_doc(&rt, &doc)
 }
@@ -1122,6 +1202,7 @@ pub async fn get_source_params_info(
     struct SourceParamsInfo {
         kind: String,
         base: String,
+        description: Option<String>,
         params: Vec<String>,
         is_custom: bool,
         /// Params defined by the custom source itself (not inherited from base).
@@ -1130,6 +1211,8 @@ pub async fn get_source_params_info(
         defaults: std::collections::HashMap<String, String>,
         /// Custom source arg names (from [[sources.args]]), required by convention.
         args: Vec<String>,
+        /// Descriptions for custom source args (arg name -> description).
+        arg_descriptions: std::collections::HashMap<String, String>,
         /// Conditional injection rules: when an arg meets the condition, these params are auto-filled.
         conditionals: Vec<ConditionalRule>,
     }
@@ -1138,6 +1221,11 @@ pub async fn get_source_params_info(
     if let Some(sources) = doc.get("sources").and_then(|i| i.as_array_of_tables()) {
         for cs in sources {
             if cs.get("name").and_then(|i| i.as_str()) == Some(&kind) {
+                let description = cs
+                    .get("description")
+                    .and_then(|i| i.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(String::from);
                 let base = cs
                     .get("base")
                     .and_then(|i| i.as_str())
@@ -1152,6 +1240,7 @@ pub async fn get_source_params_info(
                 let mut defaults = std::collections::HashMap::new();
                 let mut conditionals = Vec::new();
                 let mut args = Vec::new();
+                let mut arg_descriptions = std::collections::HashMap::new();
                 // Collect args (required params that the user must fill when using this custom source)
                 if let Some(arr) = cs.get("args").and_then(|i| i.as_array_of_tables()) {
                     for arg in arr.iter() {
@@ -1161,12 +1250,20 @@ pub async fn get_source_params_info(
                                 params.push(name.to_string());
                                 custom_params.push(name.to_string());
                             }
+                            if let Some(d) = arg.get("description").and_then(|i| i.as_str())
+                                && !d.is_empty()
+                            {
+                                arg_descriptions.insert(name.to_string(), d.to_string());
+                            }
                         }
                     }
                 }
                 // Add custom source's own params and default values
                 if let Some(p) = cs.get("params").and_then(|i| i.as_table()) {
                     for (k, v) in p.iter() {
+                        if k == "description" {
+                            continue;
+                        }
                         if k == "if" {
                             // Conditional params — record both flat defaults (for unfilled check)
                             // and structured rules (so frontend can evaluate conditions dynamically)
@@ -1210,11 +1307,13 @@ pub async fn get_source_params_info(
                 return serde_json::to_string(&SourceParamsInfo {
                     kind,
                     base,
+                    description,
                     params,
                     is_custom: true,
                     custom_params,
                     defaults,
                     args,
+                    arg_descriptions,
                     conditionals,
                 })
                 .map_err(|e| e.to_string());
@@ -1234,11 +1333,13 @@ pub async fn get_source_params_info(
     serde_json::to_string(&SourceParamsInfo {
         kind: kind.clone(),
         base: kind,
+        description: None,
         params,
         is_custom: false,
         custom_params: vec![],
         defaults: std::collections::HashMap::new(),
         args: vec![],
+        arg_descriptions: std::collections::HashMap::new(),
         conditionals: vec![],
     })
     .map_err(|e| e.to_string())
@@ -1284,6 +1385,10 @@ pub async fn get_resolved_source_params(
                       key: &str,
                       value: Option<&str>,
                       source: &str| {
+        // "description" is a reserved meta key, not a real parameter
+        if key == "description" {
+            return;
+        }
         if seen.insert(key.to_string()) {
             resolved.push(ResolvedParam {
                 key: key.to_string(),
@@ -1397,6 +1502,9 @@ pub async fn get_resolved_source_params(
                     }
                     if let Some(p) = cs.get("params").and_then(|i| i.as_table()) {
                         for (k, _) in p.iter() {
+                            if k == "description" {
+                                continue;
+                            }
                             if !params.contains(&k.to_string()) {
                                 params.push(k.to_string());
                             }

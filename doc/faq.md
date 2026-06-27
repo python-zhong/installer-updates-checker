@@ -13,13 +13,7 @@ User-Agent:
 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
 ```
 
-When the `no-browser-ua = true` option is set, they send:
-
-```
-instckr/0.0.1
-```
-
-If a site blocks both, try overriding the `User-Agent` via the `headers` option:
+If a site blocks the default UA, try overriding the `User-Agent` via the `headers` option:
 
 ```toml
 [softwares.sources.webpage-tag.headers]
@@ -29,9 +23,6 @@ User-Agent = "curl/8.19.0"
 This works cross-platform because only the header value changes — the TLS stack
 is platform-native (schannel on Windows, SecureTransport on macOS, OpenSSL on
 Linux), which matches what tools like `curl` use on each platform.
-
-**Why not always use a curl-like User-Agent?** Some sites block non-browser
-User-Agents, so the default browser UA is the best compromise.
 
 ## What TLS library does instckr use?
 
@@ -48,18 +39,7 @@ This is generally preferred over `rustls` because:
   flag
 - rustls has a single, globally-identical fingerprint that is easily identified
 
-## Should I set `no-browser-ua = true`?
-
-Only if a site specifically rejects the browser User-Agent. In most cases the
-default (browser UA) works better because:
-
-- Many CDNs and WAFs expect a `Mozilla/5.0` prefix
-- The `instckr/0.0.1` User-Agent is easily blocked
-
-The option exists for sites that serve different content to browsers vs. other
-clients.
-
-## My CSS selector doesn't match anything — how do I debug?
+## How do I check whether a selector works before putting it in repo.toml?
 
 The error message now identifies which sub-part of a compound selector (split
 by `>`) failed. For example:
@@ -74,7 +54,7 @@ This tells you exactly where the chain broke. Use the
 built-in **Selector Extractor** in the GUI to visually
 explore the page's HTML structure and generate valid selectors.
 
-## How do I check whether a selector works before putting it in repo.toml?
+## How do I verify a selector from the command line before adding it to repo.toml?
 
 Use a temp software entry in `repo.toml` and run `instckr check --include-ids <id>`
 to verify. The error message now identifies which sub-part of a compound selector

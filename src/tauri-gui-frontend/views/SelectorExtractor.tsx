@@ -21,7 +21,6 @@ export default function SelectorExtractor() {
     const [urlInput, setUrlInput] = useState("");
     const [status, setStatus] = useState(t("selector.statusReady"));
     const [customHeaders, setCustomHeaders] = useState<{ key: string; value: string }[]>([]);
-    const [noBrowserUA, setNoBrowserUA] = useState(false);
     const [onlyBody, setOnlyBody] = useState(false);
     const [selected, setSelected] = useState<SelectedInfo | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
@@ -47,8 +46,8 @@ export default function SelectorExtractor() {
         }
         const hdrs = Object.keys(headers).length > 0 ? headers : undefined;
         setStatus(t("selector.fetching", { url }));
-        await fetchHtml(url, hdrs, noBrowserUA);
-    }, [urlInput, fetchHtml, customHeaders, noBrowserUA, t]);
+        await fetchHtml(url, hdrs);
+    }, [urlInput, fetchHtml, customHeaders, t]);
 
     /* ── Status sync ── */
     useEffect(() => {
@@ -312,16 +311,6 @@ export default function SelectorExtractor() {
                         <button className="sel-btn sel-add-header-btn" onClick={addHeader}>
                             {t("selector.addHeader")}
                         </button>
-                    </div>
-                    <div className="sel-advanced-row">
-                        <label>
-                            <input
-                                type="checkbox"
-                                checked={noBrowserUA}
-                                onChange={(e) => setNoBrowserUA(e.target.checked)}
-                            />
-                            <span>{t("selector.noBrowserUA")}</span>
-                        </label>
                     </div>
                     <div className="sel-advanced-row">
                         <label>

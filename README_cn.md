@@ -3,7 +3,8 @@
 [English](README.md)
 
 一个 CLI 工具，用于检查软件安装程序的更新。支持多种数据源（GitHub Release、网页、WinGet 等），
-结果缓存在 SQLite 数据库中，支持离线查阅和增量检查。
+结果缓存在 SQLite 数据库中，支持离线查阅和增量检查。可为软件、频道、自定义源和
+来源实例添加用户可编辑的描述。
 
 ## 快速开始
 
@@ -76,12 +77,14 @@ GUI 二进制文件名为 `Installer Updates Checker GUI`（位于
 [[softwares]]
 id = "7zip.7zip"
 name = "7-Zip"
+description = "文件压缩工具"
 
 [softwares.sources.winget]
 winget-id = "7zip.7zip"
 
 [[softwares.channels]]
 name = "stable"
+description = "稳定版"
 ```
 
 可通过 `[[sources]]` 定义自定义来源模板，避免重复配置——详情见 [doc/config-file_cn.md](doc/config-file_cn.md#自定义来源)。
@@ -113,7 +116,7 @@ name = "stable"
 `scripts/` 文件夹即可在 `repo.toml` 中使用。
 
 - **`fetch_json.py`** — 从 URL 获取 JSON 并使用点分隔路径提取值。
-  支持 `--method`、`--data`、`-H/--headers`、`--no-browser-ua`。
+  支持 `--method`、`--data`、`-H/--headers`。
   如需同样功能且不想依赖 Python，可改用内置的 [`json`](#支持的数据源类型) 来源。
 
 ## 工作原理

@@ -88,6 +88,7 @@ pub type SourceConfig = HashMap<SourceKind, TOMLTable>;
 #[derive(Debug, Clone)]
 pub struct Channel {
     pub name: String,
+    pub description: Option<String>,
     pub sources: SourceConfig,
 }
 
@@ -103,16 +104,25 @@ pub struct ConditionalParam {
 pub struct Software {
     pub id: String,
     pub name: String,
+    pub description: Option<String>,
     pub channels: Vec<Channel>,
     pub source_configs: SourceConfig,
+}
+
+/// An argument definition for a custom source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArgDef {
+    pub required: bool,
+    pub description: Option<String>,
 }
 
 /// A custom source template defined in `[[sources]]`.
 #[derive(Debug, Clone)]
 pub struct CostomSource {
     pub name: String,
+    pub description: Option<String>,
     pub base: SourceKind,
-    pub args: HashMap<String, bool>,
+    pub args: HashMap<String, ArgDef>,
     pub params: HashMap<String, toml::Value>,
     pub conditional_params: HashMap<ConditionalParam, TOMLTable>,
 }

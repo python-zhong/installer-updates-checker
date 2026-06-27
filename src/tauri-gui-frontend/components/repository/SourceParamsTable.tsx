@@ -3,7 +3,8 @@
 export interface CostomSourceData {
     name: string;
     base: string;
-    args?: { name: string; required: boolean }[];
+    description?: string;
+    args?: { name: string; required: boolean; description?: string }[];
     params?: Record<string, unknown>;
 }
 
@@ -13,12 +14,14 @@ export interface SourceMap {
 
 export interface ChannelData {
     name: string;
+    description?: string;
     sources?: SourceMap;
 }
 
 export interface SoftwareData {
     id: string;
     name: string;
+    description?: string;
     channels?: ChannelData[];
     sources?: SourceMap;
 }
@@ -40,7 +43,8 @@ function SourceParamsTable({
     t: (key: string, vars?: Record<string, string | number>) => string;
     compact?: boolean;
 }) {
-    const entries = Object.entries(params);
+    const entries = Object.entries(params).filter(([k]) => k !== "description");
+    const sourceDescription = params.description as string | undefined;
     return (
         <div style={{ marginTop: compact ? 2 : 4 }}>
             <div
@@ -77,6 +81,20 @@ function SourceParamsTable({
                     ×
                 </button>
             </div>
+            {sourceDescription && (
+                <div
+                    style={{
+                        fontSize: 12,
+                        color: "var(--text-dim)",
+                        fontStyle: "italic",
+                        marginLeft: compact ? 32 : 56,
+                        marginBottom: 4,
+                        lineHeight: 1.3,
+                    }}
+                >
+                    {sourceDescription}
+                </div>
+            )}
             {entries.length > 0 && (
                 <table
                     style={{

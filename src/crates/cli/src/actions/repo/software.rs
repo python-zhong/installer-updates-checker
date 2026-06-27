@@ -1,11 +1,17 @@
 use anstream::println;
+use colored::Colorize;
 use instckr_core::Runtime;
 use instckr_core::RuntimeError;
 use toml_edit::{Table, value};
 
 use super::helpers;
 
-pub fn add(runtime: &Runtime, id: &str, name: &str) -> Result<(), RuntimeError> {
+pub fn add(
+    runtime: &Runtime,
+    id: &str,
+    name: &str,
+    description: Option<&str>,
+) -> Result<(), RuntimeError> {
     let mut doc = helpers::read_doc(runtime)?;
     let softwares = helpers::softwares_mut(&mut doc);
 
@@ -18,16 +24,19 @@ pub fn add(runtime: &Runtime, id: &str, name: &str) -> Result<(), RuntimeError> 
     let mut entry = Table::new();
     entry["id"] = value(id);
     entry["name"] = value(name);
-
-    let mut channel = Table::new();
-    channel["name"] = value("stable");
-    let mut channels = toml_edit::ArrayOfTables::new();
-    channels.push(channel);
-    entry["channels"] = toml_edit::Item::ArrayOfTables(channels);
+    if let Some(d) = description
+        && !d.is_empty()
+    {
+        entry["description"] = value(d);
+    }
 
     softwares.push(entry);
     helpers::write_doc(runtime, &doc)?;
-    println!("  Added software '{id}' ('{name}') with channel 'stable'");
+    println!("{} software '{id}' ('{name}')", "Added".green().bold());
+    println!(
+        "{} use 'repo software channel add' to add a channel",
+        "hint:".bold().cyan()
+    );
     Ok(())
 }
 
@@ -36,10 +45,11 @@ pub fn modify(
     id: &str,
     new_id: Option<&str>,
     new_name: Option<&str>,
+    new_description: Option<&str>,
 ) -> Result<(), RuntimeError> {
-    if new_id.is_none() && new_name.is_none() {
+    if new_id.is_none() && new_name.is_none() && new_description.is_none() {
         return Err(RuntimeError::RepoDirError(
-            "at least one of --new-id or --new-name must be provided".to_string(),
+            "at least one of --new-id, --new-name, or --description must be provided".to_string(),
         ));
     }
 
@@ -66,6 +76,15 @@ pub fn modify(
     if let Some(nm) = new_name {
         entry["name"] = value(nm);
     }
+    match new_description {
+        Some(d) if !d.is_empty() => {
+            entry["description"] = value(d);
+        }
+        Some(_) => {
+            entry.remove("description");
+        }
+        None => {}
+    }
 
     helpers::write_doc(runtime, &doc)
 }
@@ -80,6 +99,6 @@ pub fn remove(runtime: &Runtime, id: &str) -> Result<(), RuntimeError> {
         )));
     }
     helpers::write_doc(runtime, &doc)?;
-    println!("  Removed software '{id}'");
+    println!("{} software '{id}'", "Removed".green().bold());
     Ok(())
 }

@@ -41,7 +41,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 try {
                     await invoke("set_data_dir", { path });
                 } catch (e) {
-                    await message(String(e), { title: "Error", kind: "error" });
+                    await message(String(e), { title: t("common.error"), kind: "error" });
                     import("@tauri-apps/api/core").then(({ invoke }) => {
                         invoke("close_repo").catch(() => {});
                         invoke("set_menu_item_enabled", { id: "close_dir", enabled: false }).catch(
@@ -119,7 +119,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 listen("dir-error", (event) => {
                     const payload = event.payload as { msg: string };
                     import("@tauri-apps/plugin-dialog").then(({ message }) => {
-                        message(payload.msg, { title: "Startup Error", kind: "error" }).catch(
+                        message(payload.msg, { title: t("common.error"), kind: "error" }).catch(
                             () => {},
                         );
                     });

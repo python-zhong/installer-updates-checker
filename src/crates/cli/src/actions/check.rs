@@ -327,18 +327,20 @@ impl Action for Check {
                     let sw = Software {
                         id: item.sw_id,
                         name: item.sw_name,
+                        description: None,
                         channels: vec![],
                         source_configs: Default::default(),
                     };
                     let ch = Channel {
                         name: item.ch_name,
+                        description: None,
                         sources: Default::default(),
                     };
                     db.update_info(&sw, &ch, &item.sk, &version, &now)?;
                     if !self.quiet {
                         println!(
                             "{} {} ... {}",
-                            "Checking".green().bold(),
+                            "Checked".green().bold(),
                             item.label,
                             version.magenta(),
                         );
@@ -395,11 +397,13 @@ impl Action for Check {
                     let sw = Software {
                         id: item.sw_id,
                         name: item.sw_name,
+                        description: None,
                         channels: vec![],
                         source_configs: Default::default(),
                     };
                     let ch = Channel {
                         name: item.ch_name,
+                        description: None,
                         sources: Default::default(),
                     };
                     let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
@@ -407,7 +411,7 @@ impl Action for Check {
                     if !self.quiet {
                         println!(
                             "{} {} ... {}",
-                            "Checking".green().bold(),
+                            "Checked".green().bold(),
                             item.label,
                             version.magenta(),
                         );
@@ -489,8 +493,10 @@ mod tests {
         let sw = Software {
             id: "curl.curl".into(),
             name: "curl".into(),
+            description: None,
             channels: vec![Channel {
                 name: "latest/stable".into(),
+                description: None,
                 sources: Default::default(),
             }],
             source_configs: Default::default(),
@@ -521,8 +527,10 @@ mod tests {
         let sw = Software {
             id: "curl.curl".into(),
             name: "curl".into(),
+            description: None,
             channels: vec![Channel {
                 name: "latest/stable".into(),
+                description: None,
                 sources: Default::default(),
             }],
             source_configs: Default::default(),
@@ -546,6 +554,7 @@ mod tests {
         let other_sw = Software {
             id: "other.app".into(),
             name: "Other".into(),
+            description: None,
             channels: vec![],
             source_configs: Default::default(),
         };

@@ -159,6 +159,7 @@ pub fn run() {
             commands::check::run_check_filtered,
             commands::check::cancel_check,
             commands::list::list_software,
+            commands::list::list_software_raw,
             commands::config::read_config,
             commands::config::write_config,
             commands::config::validate_config,

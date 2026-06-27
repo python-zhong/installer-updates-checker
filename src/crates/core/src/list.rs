@@ -65,7 +65,23 @@ fn collect_entries(
         if !should_include(sw, filters) {
             continue;
         }
+        // Skip software with no channels at all
+        if sw.channels.is_empty() {
+            continue;
+        }
+        // Skip software where every channel has no sources configured
+        let has_any_source = sw
+            .channels
+            .iter()
+            .any(|ch| !ch.sources.is_empty() || !sw.source_configs.is_empty());
+        if !has_any_source {
+            continue;
+        }
         for ch in &sw.channels {
+            // Skip channels that have no sources (neither own nor software-level)
+            if ch.sources.is_empty() && sw.source_configs.is_empty() {
+                continue;
+            }
             let mut seen = HashSet::new();
             for sk in ch.sources.keys().chain(sw.source_configs.keys()) {
                 if !seen.insert(sk) {
@@ -205,6 +221,31 @@ pub fn collect_list_entries(
     } else {
         Ok(merged)
     }
+}
+
+/// Collect raw (un-merged) list entries — one row per source.
+pub fn collect_list_entries_raw(
+    current_db: &SoftwareInfoDB,
+    local_db: &SoftwareInfoDB,
+    softwares: &[Software],
+    filters: &ListFilters,
+) -> Result<Vec<ListEntry>, RuntimeError> {
+    let entries = collect_entries(current_db, local_db, softwares, filters)?;
+    let raw: Vec<ListEntry> = entries
+        .into_iter()
+        .map(|e| ListEntry {
+            sw_name: e.sw_name,
+            sw_id: e.sw_id,
+            channel_name: e.channel_name,
+            source_label: e.source_name,
+            version_type: e.version_type,
+            version_info: e.version_info,
+            last_check: e.last_check,
+            local_version: e.local_version,
+            position: e.position,
+        })
+        .collect();
+    Ok(raw)
 }
 
 /// Re-export is_update_available for convenience.

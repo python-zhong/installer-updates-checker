@@ -14,7 +14,8 @@ function AddCostomDialog({
     onSave: (
         name: string,
         base: string,
-        args: { name: string; required: boolean }[],
+        description: string,
+        args: { name: string; required: boolean; description?: string }[],
         params: Record<string, unknown>,
         newName?: string,
     ) => void;
@@ -33,8 +34,11 @@ function AddCostomDialog({
     } = useSourceKinds();
     const originalName = initial?.name ?? "";
     const [name, setName] = useState(originalName);
+    const [description, setDescription] = useState(initial?.description ?? "");
     const [base, setBase] = useState(initial?.base ?? kinds[0]);
-    const [args, setArgs] = useState<{ name: string; required: boolean }[]>(initial?.args ?? []);
+    const [args, setArgs] = useState<{ name: string; required: boolean; description?: string }[]>(
+        initial?.args ?? [],
+    );
 
     // Sync base when kinds finish loading after mount
     useEffect(() => {
@@ -93,8 +97,12 @@ function AddCostomDialog({
         setBase(newBase);
     };
 
-    const addArg = () => setArgs([...args, { name: "", required: false }]);
-    const updateArg = (i: number, field: "name" | "required", val: string | boolean) => {
+    const addArg = () => setArgs([...args, { name: "", required: false, description: "" }]);
+    const updateArg = (
+        i: number,
+        field: "name" | "required" | "description",
+        val: string | boolean,
+    ) => {
         const next = [...args];
         next[i] = { ...next[i], [field]: val as never };
         setArgs(next);
@@ -194,11 +202,6 @@ function AddCostomDialog({
                             </option>
                         ))}
                     </select>
-                    {sourceParams[base] && (
-                        <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
-                            {t("manage.validParams")}: {sourceParams[base].join(", ")}
-                        </div>
-                    )}
                     {kindDescriptions?.[base] && (
                         <div
                             style={{
@@ -212,6 +215,26 @@ function AddCostomDialog({
                             {kindDescriptions[base]}
                         </div>
                     )}
+                </div>
+                <div>
+                    <label
+                        style={{
+                            fontSize: 13,
+                            color: "var(--text-dim)",
+                            display: "block",
+                            marginBottom: 4,
+                        }}
+                    >
+                        {t("manage.description")}
+                    </label>
+                    <textarea
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder={t("dashboard.noDescription")}
+                        className="input-sans"
+                        rows={2}
+                        style={{ fontSize: 13, padding: "4px 8px" }}
+                    />
                 </div>
                 <div>
                     <div
@@ -261,6 +284,18 @@ function AddCostomDialog({
                                 />
                                 {t("manage.argRequired")}
                             </label>
+                            <textarea
+                                value={a.description ?? ""}
+                                onChange={(e) => updateArg(i, "description", e.target.value)}
+                                placeholder={t("manage.argDescription")}
+                                rows={2}
+                                style={{
+                                    flex: 1,
+                                    fontSize: 12,
+                                    padding: "3px 6px",
+                                    resize: "vertical",
+                                }}
+                            />
                             <button
                                 onClick={() => removeArg(i)}
                                 style={{
@@ -386,6 +421,7 @@ function AddCostomDialog({
                             await onSave(
                                 originalName || name.trim(),
                                 base,
+                                description.trim(),
                                 argsData,
                                 paramObj,
                                 newName,

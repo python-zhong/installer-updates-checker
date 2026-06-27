@@ -102,11 +102,6 @@ export function AddConfigDialog({
                             </option>
                         ))}
                     </select>
-                    {sourceParams[kind] && (
-                        <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
-                            {t("manage.validParams")}: {sourceParams[kind].join(", ")}
-                        </div>
-                    )}
                     {kindDescriptions?.[kind] && (
                         <div
                             style={{
@@ -321,11 +316,6 @@ export function EditConfigDialog({
                         {t("manage.configSourceType")}:{" "}
                         <strong style={{ color: "var(--accent)" }}>{sourceType}</strong>
                     </span>
-                    {sourceParams[sourceType] && (
-                        <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
-                            {t("manage.validParams")}: {sourceParams[sourceType].join(", ")}
-                        </div>
-                    )}
                     {kindDescriptions?.[sourceType] && (
                         <div
                             style={{

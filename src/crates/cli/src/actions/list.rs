@@ -77,6 +77,7 @@ impl List {
     ) -> Result<SourceInfo, RuntimeError> {
         let ch = Channel {
             name: channel_name.to_string(),
+            description: None,
             sources: Default::default(),
         };
         let current = current_db.fetch_info(sw, &ch, sk)?;

@@ -16,6 +16,7 @@ The configuration file is named `repo.toml` in the instance directory, which def
 [[softwares]]
 id = "7zip.7zip"            # Unique identifier
 name = "7-Zip"              # Display name
+description = "File archiver"  # User-editable description (optional)
 
 # Software-level source configuration (inherited and overridable by channels)
 [softwares.sources.github-release]
@@ -24,11 +25,42 @@ repo = "ip7z/7zip"          # Source parameters (source type is the table key)
 # Channel list
 [[softwares.channels]]
 name = "stable"             # Channel name
+description = "Stable releases"  # Channel description (optional)
 ```
+
+The optional `description` fields on softwares, channels, and source instances provide human-readable notes that are displayed in the CLI `show` command and the GUI Dashboard. Descriptions can be edited through the CLI `repo` subcommands or the GUI Manage Repository editor.
+
+---
+
+## Description Field `description`
+
+The `description` field is an optional, user-editable string that can appear in **five** places:
+
+| Location                        | TOML path                                                | Example                                     |
+| ------------------------------- | -------------------------------------------------------- | ------------------------------------------- |
+| Software                        | `[[softwares]].description`                              | `description = "File archiver"`             |
+| Channel                         | `[[softwares.channels]].description`                     | `description = "Stable releases"`           |
+| Custom source template          | `[[sources]].description`                                | `description = "My custom GitHub source"`   |
+| Custom source arg (param def)   | `[[sources.args]].description`                           | `description = "Target project name"`       |
+| Source instance                 | `[...sources.<kind>].description` (reserved key in params) | `description = "Tags page"`               |
+
+Descriptions are **displayed** in:
+
+- CLI `show <id>` command (text and JSON output)
+- GUI Dashboard — click any software row to open a read-only detail modal
+
+Descriptions are **edited** in:
+
+- CLI `repo` subcommands (`software add/modify`, `channel add/modify`, `costom-source add/modify`, `costom-source args add/modify`)
+- GUI Manage Repository editor (all Add/Edit dialogs)
+
+---
 
 The final source configuration is merged from the **software level** and **channel level**. Channel-level parameters override software-level ones with the same key. When using custom sources (`[[sources]]`), `resolve_sources` recursively resolves and merges them.
 
 > **Tip:** When channel-level sources are identical to software-level ones, you can omit the `[softwares.channels.sources]` section entirely — the channel inherits the software-level sources automatically. Only add `[softwares.channels.sources]` when you need to override or add source types for a specific channel.
+>
+> The `channels` array is optional. A software without channels (or whose every channel has no sources) is hidden from the `list` command, the GUI Dashboard, and the Check Updates modal, but can still be viewed with `show` and edited via CLI `repo` subcommands or the GUI Manage Repository.
 
 ---
 
@@ -97,7 +129,6 @@ Sends a HEAD request to a fixed URL and determines the version by one of the fol
 | `version-in-url`      | No       | —       | Regex to extract version from the final URL; mutually exclusive with `version-in-filename` |
 | `version-in-filename` | No       | —       | Regex to extract version from the filename; mutually exclusive with `version-in-url`       |
 | `headers`             | No       | —       | Custom HTTP request headers (see note below)                                               |
-| `no-browser-ua`       | No       | `false` | If `true`, do not send the default browser User-Agent                                      |
 | `timeout`             | No       | `30`    | Timeout in seconds for HTTP requests                                                       |
 
 ```toml
@@ -189,7 +220,6 @@ Fetches JSON from a URL and extracts a value using a dot-separated path. This is
 | `method`        | No       | `GET`   | HTTP method. Allowed: `"GET"`, `"POST"`.                                               |
 | `data`          | No       | —       | Request body (implies POST when `method` is not explicitly set)                        |
 | `headers`       | No       | —       | Custom HTTP request headers (see [common parameters](#custom-request-headers-headers)) |
-| `no-browser-ua` | No       | `false` | If `true`, do not send the default browser User-Agent                                  |
 | `timeout`       | No       | `30`    | Timeout in seconds for HTTP requests                                                   |
 
 ```toml
@@ -250,7 +280,6 @@ Fetches a web page, discovers external `<script src="...">` tags, fetches their 
 | `version-regex`    | Yes      | —       | Regex to extract version from combined script content                                  |
 | `script-src-regex` | No       | —       | Regex to filter which script src attributes to follow                                  |
 | `headers`          | No       | —       | Custom HTTP request headers (see [common parameters](#custom-request-headers-headers)) |
-| `no-browser-ua`    | No       | `false` | If `true`, do not send the default browser User-Agent                                  |
 | `timeout`          | No       | `30`    | Timeout in seconds for HTTP requests                                                   |
 
 The source works in three steps:
@@ -288,7 +317,6 @@ Scrapes the text content of an element matched by a CSS selector from a web page
 | `version-regex` | Yes      | —       | Regex to extract version from the element's text                                                    |
 | `headers`       | No       | —       | Custom HTTP request headers (see note below)                                                        |
 | `entire-tag`    | No       | `false` | If `true`, regex searches the entire element HTML (including attributes) instead of just inner text |
-| `no-browser-ua` | No       | `false` | If `true`, do not send the default browser User-Agent (needed for some hosts like SourceForge)      |
 | `timeout`       | No       | `30`    | Timeout in seconds for HTTP requests                                                                |
 
 ```toml
@@ -310,7 +338,6 @@ Fetches the full text content of a web page and searches for a version pattern u
 | `url`           | Yes      | —       | Target web page URL                                   |
 | `version-regex` | Yes      | —       | Regex to extract version from the entire page         |
 | `headers`       | No       | —       | Custom HTTP request headers (see note below)          |
-| `no-browser-ua` | No       | `false` | If `true`, do not send the default browser User-Agent |
 | `timeout`       | No       | `30`    | Timeout in seconds for HTTP requests                  |
 
 ```toml
@@ -359,15 +386,6 @@ The WinGet cache is automatically refreshed during the `check` command's pre-sca
 User-Agent = "MyCustomAgent/1.0"
 Referer = "https://example.com"
 Cookie = "session=abc123"
-```
-
-### `no-browser-ua`
-
-`fixed-link`, `json`, `webpage-script`, `webpage-tag`, `webpage-text` send a Chrome 120 browser User-Agent by default. Some hosts (e.g. SourceForge) respond with a Cloudflare challenge page when they see a browser UA, instead of the expected content. Set `no-browser-ua = true` to use reqwest's default User-Agent instead, which bypasses the check:
-
-```toml
-[softwares.sources.webpage-tag]
-no-browser-ua = true
 ```
 
 ### Version Type `version-type`
@@ -419,15 +437,18 @@ Custom sources allow you to define parameter templates based on an existing sour
 [[sources]]
 name = "my-app-github"        # Custom source name
 base = "github-release"       # Base type: a built-in source type only
+description = "My custom GitHub release source"  # User-editable description (optional)
 
 # Declare expected parameters (supplied by the referencing software in params)
 [[sources.args]]
 name = "project"              # Parameter name
 required = true               # Whether it is required
+description = "Target project name"  # Arg description (optional)
 
 [[sources.args]]
 name = "token"
 required = false
+description = "GitHub API token"
 
 # Base parameters (use `{arg_name}` to reference supplied parameter values)
 [sources.params]
@@ -466,6 +487,18 @@ Reference a custom source by its `name` as the source table key in your software
 ```toml
 [softwares.sources.my-app-github]
 project = "my-app"
+```
+
+### Source Instance Descriptions
+
+Each source instance under a software or channel can have its own `description` field, stored as a key inside the source's parameter table. It is displayed in the CLI `show` command and the GUI Dashboard.
+
+```toml
+[softwares.channels.sources.github-release]
+description = "Tags page"
+repo = "ip7z/7zip"
+type = "tag"
+version-regex = '(?P<version>.+)'
 ```
 
 ## Configuration Merge Rules

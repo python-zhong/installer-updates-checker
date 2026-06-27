@@ -37,15 +37,22 @@ export default function ManageRepository() {
     );
     const [showAddCostom, setShowAddCostom] = useState(false);
     const [showEditCostom, setShowEditCostom] = useState<CostomSourceData | null>(null);
-    const [showEditSw, setShowEditSw] = useState<{ swId: string; name: string } | null>(null);
-    const [showEditChan, setShowEditChan] = useState<{ swId: string; channelName: string } | null>(
-        null,
-    );
+    const [showEditSw, setShowEditSw] = useState<{
+        swId: string;
+        name: string;
+        description?: string;
+    } | null>(null);
+    const [showEditChan, setShowEditChan] = useState<{
+        swId: string;
+        channelName: string;
+        description?: string;
+    } | null>(null);
     const [showEditSrc, setShowEditSrc] = useState<{
         swId: string;
         channelName: string;
         kind: string;
         params: Record<string, unknown>;
+        swSources?: Record<string, Record<string, unknown>>;
     } | null>(null);
     const [showAddConfig, setShowAddConfig] = useState(false);
     const [showEditConfig, setShowEditConfig] = useState<string | null>(null);
@@ -94,7 +101,7 @@ export default function ManageRepository() {
             if (!errorShown.current) {
                 errorShown.current = true;
                 import("@tauri-apps/plugin-dialog").then(({ message }) => {
-                    message(msg, { title: "Error", kind: "error" }).catch(() => {});
+                    message(msg, { title: t("common.error"), kind: "error" }).catch(() => {});
                 });
             }
         } finally {
@@ -249,7 +256,13 @@ export default function ManageRepository() {
                                             direction: "down",
                                         })
                                     }
-                                    onEdit={() => setShowEditSw({ swId: sw.id, name: sw.name })}
+                                    onEdit={() =>
+                                        setShowEditSw({
+                                            swId: sw.id,
+                                            name: sw.name,
+                                            description: sw.description,
+                                        })
+                                    }
                                     onDelete={() => {
                                         if (
                                             confirmDelete(
@@ -264,12 +277,25 @@ export default function ManageRepository() {
                                         setShowAddSrc({ swId: sw.id, channelName })
                                     }
                                     onEditSource={(channelName, kind, params) =>
-                                        setShowEditSrc({ swId: sw.id, channelName, kind, params })
+                                        setShowEditSrc({
+                                            swId: sw.id,
+                                            channelName,
+                                            kind,
+                                            params,
+                                            swSources: sw.sources as
+                                                | Record<string, Record<string, unknown>>
+                                                | undefined,
+                                        })
                                     }
                                     onDeleteSource={(channelName, kind) => {
                                         if (
                                             confirmDelete(
-                                                `Delete source '${kind}' ${channelName ? "in channel '" + channelName + "'" : ""}?`,
+                                                channelName
+                                                    ? t("manage.confirmDeleteSourceInChannel", {
+                                                          kind,
+                                                          channelName,
+                                                      })
+                                                    : t("manage.confirmDeleteSource", { kind }),
                                             )
                                         ) {
                                             callCmd("remove_source", {
@@ -279,9 +305,14 @@ export default function ManageRepository() {
                                             });
                                         }
                                     }}
-                                    onEditChannel={(channelName) =>
-                                        setShowEditChan({ swId: sw.id, channelName })
-                                    }
+                                    onEditChannel={(channelName) => {
+                                        const ch = sw.channels?.find((c) => c.name === channelName);
+                                        setShowEditChan({
+                                            swId: sw.id,
+                                            channelName,
+                                            description: ch?.description,
+                                        });
+                                    }}
                                     t={t}
                                 />
                             ))}
@@ -488,7 +519,9 @@ export default function ManageRepository() {
             )}
             {showAddSw && (
                 <AddSoftwareDialog
-                    onSave={(id, name) => callCmd("add_software", { swId: id, swName: name })}
+                    onSave={(id, name, description) =>
+                        callCmd("add_software", { swId: id, swName: name, description })
+                    }
                     onClose={() => setShowAddSw(false)}
                     t={t}
                 />
@@ -496,8 +529,12 @@ export default function ManageRepository() {
             {showAddChan && (
                 <AddChannelDialog
                     swId={showAddChan.swId}
-                    onSave={(name) =>
-                        callCmd("add_channel", { swId: showAddChan.swId, channelName: name })
+                    onSave={(name, description) =>
+                        callCmd("add_channel", {
+                            swId: showAddChan.swId,
+                            channelName: name,
+                            description,
+                        })
                     }
                     onClose={() => setShowAddChan(null)}
                     t={t}
@@ -522,10 +559,11 @@ export default function ManageRepository() {
             )}
             {showAddCostom && (
                 <AddCostomDialog
-                    onSave={(name, base, args, params) =>
+                    onSave={(name, base, description, args, params) =>
                         callCmd("add_costom_source", {
                             name,
                             base,
+                            description,
                             argsJson: JSON.stringify(args),
                             paramsJson: JSON.stringify(params),
                         })
@@ -537,10 +575,11 @@ export default function ManageRepository() {
             {showEditCostom && (
                 <AddCostomDialog
                     initial={showEditCostom}
-                    onSave={(name, base, args, params, newName) => {
+                    onSave={(name, base, description, args, params, newName) => {
                         const cmdArgs: Record<string, unknown> = {
                             name,
                             base,
+                            description,
                             argsJson: JSON.stringify(args),
                             paramsJson: JSON.stringify(params),
                         };
@@ -555,8 +594,13 @@ export default function ManageRepository() {
                 <EditSoftwareDialog
                     swId={showEditSw.swId}
                     initialName={showEditSw.name}
-                    onSave={(name) =>
-                        callCmd("update_software", { swId: showEditSw.swId, swName: name })
+                    initialDescription={showEditSw.description}
+                    onSave={(name, description) =>
+                        callCmd("update_software", {
+                            swId: showEditSw.swId,
+                            swName: name,
+                            description,
+                        })
                     }
                     onClose={() => setShowEditSw(null)}
                     t={t}
@@ -566,11 +610,13 @@ export default function ManageRepository() {
                 <EditChannelDialog
                     swId={showEditChan.swId}
                     initialName={showEditChan.channelName}
-                    onSave={(newName) =>
+                    initialDescription={showEditChan.description}
+                    onSave={(newName, description) =>
                         callCmd("update_channel", {
                             swId: showEditChan.swId,
                             channelName: showEditChan.channelName,
                             newName,
+                            description,
                         })
                     }
                     onClose={() => setShowEditChan(null)}
@@ -583,6 +629,7 @@ export default function ManageRepository() {
                     channelName={showEditSrc.channelName}
                     kind={showEditSrc.kind}
                     params={showEditSrc.params}
+                    swSources={showEditSrc.swSources}
                     configDefaults={repoData?.config}
                     onSave={(kind, params) =>
                         callCmd("update_source", {

@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::Serialize;
 
+use instckr_core::BROWSER_UA;
+
 #[derive(Serialize)]
 pub struct FetchHtmlResult {
     pub html: String,
@@ -19,23 +21,13 @@ pub struct OpenFileResult {
 pub async fn fetch_html(
     url: String,
     custom_headers: Option<HashMap<String, String>>,
-    no_browser_ua: Option<bool>,
 ) -> Result<FetchHtmlResult, String> {
-    let default_ua = if no_browser_ua.unwrap_or(false) {
-        "instckr/0.0.1"
-    } else {
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    };
-
     let mut headers = HeaderMap::new();
     headers.insert(
         "Accept",
         HeaderValue::from_static("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"),
     );
-    headers.insert(
-        "User-Agent",
-        HeaderValue::from_str(default_ua).map_err(|e| format!("Invalid UA: {e}"))?,
-    );
+    headers.insert("User-Agent", HeaderValue::from_static(BROWSER_UA));
 
     if let Some(ch) = custom_headers {
         for (k, v) in ch {

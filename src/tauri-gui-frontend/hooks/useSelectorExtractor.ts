@@ -19,7 +19,7 @@ export function useSelectorExtractor() {
     const [httpError, setHttpError] = useState<string | null>(null);
 
     const fetchHtml = useCallback(
-        async (pageUrl: string, customHeaders?: Record<string, string>, noBrowserUA?: boolean) => {
+        async (pageUrl: string, customHeaders?: Record<string, string>) => {
             if (!pageUrl) {
                 setError("Please enter a valid URL");
                 return;
@@ -40,7 +40,6 @@ export function useSelectorExtractor() {
                 const result = await invoke<FetchHtmlResult>("fetch_html", {
                     url: pageUrl,
                     customHeaders: headers,
-                    noBrowserUa: noBrowserUA ?? false,
                 });
                 setHtml(result.html);
                 setUrl(pageUrl);

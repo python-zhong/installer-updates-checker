@@ -55,6 +55,11 @@ export function ChannelRow({
                     ↓
                 </button>
                 <span style={{ fontWeight: 500 }}>{ch.name}</span>
+                {ch.description && (
+                    <span style={{ color: "var(--text-dim)", fontSize: 12, fontStyle: "italic" }}>
+                        {ch.description}
+                    </span>
+                )}
                 <button
                     onClick={onEdit}
                     style={{
@@ -139,6 +144,18 @@ function SoftwareCard({
                     <span style={{ color: "var(--text-dim)", fontSize: 13, marginLeft: 8 }}>
                         ({t("manage.softwareId")}: {sw.id})
                     </span>
+                    {sw.description && (
+                        <div
+                            style={{
+                                fontSize: 12,
+                                color: "var(--text-dim)",
+                                fontStyle: "italic",
+                                marginTop: 4,
+                            }}
+                        >
+                            {sw.description}
+                        </div>
+                    )}
                 </div>
                 <div style={{ display: "flex", gap: 6 }}>
                     <button

@@ -33,7 +33,7 @@ pub enum ValueType {
 
 #[derive(Debug, clap::Subcommand)]
 pub enum RepoCommand {
-    /// Manage repo-level [[config]] defaults
+    /// Manage repo-level [config] defaults
     #[command(styles = CLAP_STYLING)]
     SourceConfig {
         #[command(subcommand)]
@@ -53,7 +53,7 @@ pub enum RepoCommand {
     },
 }
 
-// -- [[config]] subcommands --------------------------------------------------
+// -- [config] subcommands --------------------------------------------------
 
 #[derive(Debug, clap::Subcommand)]
 pub enum SourceConfigCmd {
@@ -78,7 +78,12 @@ pub enum SourceConfigCmd {
 #[derive(Debug, clap::Subcommand)]
 pub enum SoftwareCmd {
     /// Add a new software entry
-    Add { id: String, name: String },
+    Add {
+        id: String,
+        name: String,
+        #[arg(long)]
+        description: Option<String>,
+    },
     /// Modify an existing software entry
     Modify {
         id: String,
@@ -86,6 +91,8 @@ pub enum SoftwareCmd {
         new_id: Option<String>,
         #[arg(long)]
         new_name: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
     },
     /// Remove a software entry
     Remove {
@@ -137,13 +144,20 @@ pub enum SoftwareSourceCmd {
 #[derive(Debug, clap::Subcommand)]
 pub enum ChannelCmd {
     /// Add a channel to a software
-    Add { id: String, channel_name: String },
+    Add {
+        id: String,
+        channel_name: String,
+        #[arg(long)]
+        description: Option<String>,
+    },
     /// Modify a channel
     Modify {
         id: String,
         channel_name: String,
         #[arg(long)]
         new_name: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
     },
     /// Remove a channel from a software
     Remove {
@@ -204,6 +218,8 @@ pub enum CostomCmd {
         name: String,
         #[arg(long)]
         base: String,
+        #[arg(long)]
+        description: Option<String>,
     },
     /// Modify a custom source definition
     Modify {
@@ -212,6 +228,8 @@ pub enum CostomCmd {
         new_name: Option<String>,
         #[arg(long)]
         new_base: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
     },
     /// Remove a custom source definition
     Remove {
@@ -241,6 +259,17 @@ pub enum CostomArgsCmd {
         arg_name: String,
         #[arg(long)]
         required: bool,
+        #[arg(long)]
+        description: Option<String>,
+    },
+    /// Modify an argument definition
+    Modify {
+        name: String,
+        arg_name: String,
+        #[arg(long)]
+        required: Option<bool>,
+        #[arg(long)]
+        description: Option<String>,
     },
     /// Remove an argument definition
     Remove { name: String, arg_name: String },
@@ -290,7 +319,7 @@ impl Action for Repo {
                     source_config::add(runtime, source_type)?;
                     println!(
                         "  {} repo-level config for '{source_type}'",
-                        "Added".green()
+                        "Added".green().bold()
                     );
                 }
                 SourceConfigCmd::Remove { source_type } => {
@@ -321,16 +350,27 @@ impl Action for Repo {
             },
 
             RepoCommand::Software { command } => match command {
-                SoftwareCmd::Add { id, name } => {
-                    software::add(runtime, id, name)?;
+                SoftwareCmd::Add {
+                    id,
+                    name,
+                    description,
+                } => {
+                    software::add(runtime, id, name, description.as_deref())?;
                 }
                 SoftwareCmd::Modify {
                     id,
                     new_id,
                     new_name,
+                    description,
                 } => {
-                    software::modify(runtime, id, new_id.as_deref(), new_name.as_deref())?;
-                    println!("  {} software '{id}'", "Modified".green());
+                    software::modify(
+                        runtime,
+                        id,
+                        new_id.as_deref(),
+                        new_name.as_deref(),
+                        description.as_deref(),
+                    )?;
+                    println!("{} software '{id}'", "Modified".green());
                 }
                 SoftwareCmd::Remove { id, yes } => {
                     if !yes {
@@ -340,7 +380,7 @@ impl Action for Repo {
                         let mut input = String::new();
                         std::io::stdin().read_line(&mut input).ok();
                         if !input.trim().eq_ignore_ascii_case("y") {
-                            println!("  Cancelled.");
+                            println!("Cancelled.");
                             return Ok(());
                         }
                     }
@@ -349,7 +389,10 @@ impl Action for Repo {
                 SoftwareCmd::SourceConfig { command } => match command {
                     SoftwareSourceCmd::Add { id, source_type } => {
                         source::software_add(runtime, id, source_type)?;
-                        println!("  Added source '{source_type}' to '{id}'");
+                        println!(
+                            "{} source '{source_type}' to '{id}'",
+                            "Added".green().bold()
+                        );
                     }
                     SoftwareSourceCmd::Set {
                         id,
@@ -358,7 +401,7 @@ impl Action for Repo {
                         value_type,
                     } => {
                         source::software_set(runtime, id, source_type, kv, *value_type)?;
-                        println!("  Set param on '{source_type}' for '{id}'");
+                        println!("Set param on '{source_type}' for '{id}'");
                     }
                     SoftwareSourceCmd::Unset {
                         id,
@@ -366,25 +409,39 @@ impl Action for Repo {
                         key,
                     } => {
                         source::software_unset(runtime, id, source_type, key)?;
-                        println!("  Unset param on '{source_type}' for '{id}'");
+                        println!("Unset param on '{source_type}' for '{id}'");
                     }
                     SoftwareSourceCmd::Remove { id, source_type } => {
                         source::software_remove(runtime, id, source_type)?;
-                        println!("  Removed source '{source_type}' from '{id}'");
+                        println!("Removed source '{source_type}' from '{id}'");
                     }
                 },
                 SoftwareCmd::Channel { command } => match command {
-                    ChannelCmd::Add { id, channel_name } => {
-                        channel::add(runtime, id, channel_name)?;
-                        println!("  Added channel '{channel_name}' to '{id}'");
+                    ChannelCmd::Add {
+                        id,
+                        channel_name,
+                        description,
+                    } => {
+                        channel::add(runtime, id, channel_name, description.as_deref())?;
+                        println!(
+                            "{} channel '{channel_name}' to '{id}'",
+                            "Added".green().bold()
+                        );
                     }
                     ChannelCmd::Modify {
                         id,
                         channel_name,
                         new_name,
+                        description,
                     } => {
-                        channel::modify(runtime, id, channel_name, new_name.as_deref())?;
-                        println!("  Modified channel '{channel_name}' for '{id}'");
+                        channel::modify(
+                            runtime,
+                            id,
+                            channel_name,
+                            new_name.as_deref(),
+                            description.as_deref(),
+                        )?;
+                        println!("Modified channel '{channel_name}' for '{id}'");
                     }
                     ChannelCmd::Remove {
                         id,
@@ -398,7 +455,7 @@ impl Action for Repo {
                             let mut input = String::new();
                             std::io::stdin().read_line(&mut input).ok();
                             if !input.trim().eq_ignore_ascii_case("y") {
-                                println!("  Cancelled.");
+                                println!("Cancelled.");
                                 return Ok(());
                             }
                         }
@@ -412,7 +469,8 @@ impl Action for Repo {
                         } => {
                             source::channel_add(runtime, id, channel_name, source_type)?;
                             println!(
-                                "  Added source '{source_type}' to '{id}' channel '{channel_name}'"
+                                "{} source '{source_type}' to '{id}' channel '{channel_name}'",
+                                "Added".green().bold()
                             );
                         }
                         ChannelSourceCmd::Set {
@@ -460,16 +518,27 @@ impl Action for Repo {
             },
 
             RepoCommand::CostomSource { command } => match command {
-                CostomCmd::Add { name, base } => {
-                    costom::add(runtime, name, base)?;
+                CostomCmd::Add {
+                    name,
+                    base,
+                    description,
+                } => {
+                    costom::add(runtime, name, base, description.as_deref())?;
                 }
                 CostomCmd::Modify {
                     name,
                     new_name,
                     new_base,
+                    description,
                 } => {
-                    costom::modify(runtime, name, new_name.as_deref(), new_base.as_deref())?;
-                    println!("  {} custom source '{name}'", "Modified".green());
+                    costom::modify(
+                        runtime,
+                        name,
+                        new_name.as_deref(),
+                        new_base.as_deref(),
+                        description.as_deref(),
+                    )?;
+                    println!("{} custom source '{name}'", "Modified".green());
                 }
                 CostomCmd::Remove { name, yes } => {
                     if !yes {
@@ -479,7 +548,7 @@ impl Action for Repo {
                         let mut input = String::new();
                         std::io::stdin().read_line(&mut input).ok();
                         if !input.trim().eq_ignore_ascii_case("y") {
-                            println!("  Cancelled.");
+                            println!("Cancelled.");
                             return Ok(());
                         }
                     }
@@ -490,13 +559,38 @@ impl Action for Repo {
                         name,
                         arg_name,
                         required,
+                        description,
                     } => {
-                        costom::args_add(runtime, name, arg_name, *required)?;
-                        println!("  Added arg '{arg_name}' to custom source '{name}'");
+                        costom::args_add(
+                            runtime,
+                            name,
+                            arg_name,
+                            *required,
+                            description.as_deref(),
+                        )?;
+                        println!(
+                            "{} arg '{arg_name}' to custom source '{name}'",
+                            "Added".green().bold()
+                        );
+                    }
+                    CostomArgsCmd::Modify {
+                        name,
+                        arg_name,
+                        required,
+                        description,
+                    } => {
+                        costom::args_modify(
+                            runtime,
+                            name,
+                            arg_name,
+                            *required,
+                            description.as_deref(),
+                        )?;
+                        println!("Modified arg '{arg_name}' in custom source '{name}'");
                     }
                     CostomArgsCmd::Remove { name, arg_name } => {
                         costom::args_remove(runtime, name, arg_name)?;
-                        println!("  Removed arg '{arg_name}' from custom source '{name}'");
+                        println!("Removed arg '{arg_name}' from custom source '{name}'");
                     }
                 },
                 CostomCmd::Params { command } => match command {
@@ -516,7 +610,7 @@ impl Action for Repo {
                             ));
                         }
                         costom::params_set(runtime, name, kvs, *value_type, cond)?;
-                        println!("  Set params on custom source '{name}'");
+                        println!("Set params on custom source '{name}'");
                     }
                     CostomParamsCmd::Remove {
                         name,
@@ -533,7 +627,7 @@ impl Action for Repo {
                             ));
                         }
                         costom::params_remove(runtime, name, key, cond)?;
-                        println!("  Removed param from custom source '{name}'");
+                        println!("Removed param from custom source '{name}'");
                     }
                 },
             },

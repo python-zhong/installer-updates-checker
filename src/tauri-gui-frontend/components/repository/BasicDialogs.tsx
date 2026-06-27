@@ -2,7 +2,15 @@ import { useState } from "react";
 
 // ── Modal ─────────────────────────────────────────────────────────────────
 
-export function Modal({ title, children }: { title: string; children: React.ReactNode }) {
+export function Modal({
+    title,
+    onClose,
+    children,
+}: {
+    title: string;
+    onClose?: () => void;
+    children: React.ReactNode;
+}) {
     return (
         <div
             style={{
@@ -14,6 +22,7 @@ export function Modal({ title, children }: { title: string; children: React.Reac
                 justifyContent: "center",
                 zIndex: 999,
             }}
+            onClick={onClose}
         >
             <div
                 style={{
@@ -25,6 +34,7 @@ export function Modal({ title, children }: { title: string; children: React.Reac
                     overflow: "auto",
                     maxHeight: "90vh",
                 }}
+                onClick={(e) => e.stopPropagation()}
             >
                 <div
                     style={{
@@ -49,12 +59,13 @@ export function AddSoftwareDialog({
     onClose,
     t,
 }: {
-    onSave: (id: string, name: string) => void;
+    onSave: (id: string, name: string, description: string) => void;
     onClose: () => void;
     t: (key: string) => string;
 }) {
     const [id, setId] = useState("");
     const [name, setName] = useState("");
+    const [description, setDescription] = useState("");
     const [saving, setSaving] = useState(false);
 
     return (
@@ -95,6 +106,25 @@ export function AddSoftwareDialog({
                         className="input-sans"
                     />
                 </div>
+                <div>
+                    <label
+                        style={{
+                            fontSize: 13,
+                            color: "var(--text-dim)",
+                            display: "block",
+                            marginBottom: 4,
+                        }}
+                    >
+                        {t("manage.description")}
+                    </label>
+                    <textarea
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder={t("dashboard.noDescription")}
+                        className="input-sans"
+                        rows={2}
+                    />
+                </div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
                     <button onClick={onClose} style={{ fontSize: 13 }}>
                         {t("common.cancel")}
@@ -104,7 +134,7 @@ export function AddSoftwareDialog({
                         disabled={!id.trim() || !name.trim() || saving}
                         onClick={async () => {
                             setSaving(true);
-                            await onSave(id.trim(), name.trim());
+                            await onSave(id.trim(), name.trim(), description.trim());
                             onClose();
                         }}
                     >
@@ -125,11 +155,12 @@ export function AddChannelDialog({
     t,
 }: {
     swId: string;
-    onSave: (name: string) => void;
+    onSave: (name: string, description: string) => void;
     onClose: () => void;
     t: (key: string) => string;
 }) {
     const [name, setName] = useState("");
+    const [description, setDescription] = useState("");
     const [saving, setSaving] = useState(false);
 
     return (
@@ -152,6 +183,25 @@ export function AddChannelDialog({
                         placeholder="e.g. stable"
                     />
                 </div>
+                <div>
+                    <label
+                        style={{
+                            fontSize: 13,
+                            color: "var(--text-dim)",
+                            display: "block",
+                            marginBottom: 4,
+                        }}
+                    >
+                        {t("manage.description")}
+                    </label>
+                    <textarea
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder={t("dashboard.noDescription")}
+                        className="input-sans"
+                        rows={2}
+                    />
+                </div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
                     <button onClick={onClose} style={{ fontSize: 13 }}>
                         {t("common.cancel")}
@@ -161,7 +211,7 @@ export function AddChannelDialog({
                         disabled={!name.trim() || saving}
                         onClick={async () => {
                             setSaving(true);
-                            await onSave(name.trim());
+                            await onSave(name.trim(), description.trim());
                             onClose();
                         }}
                     >
@@ -178,17 +228,20 @@ export function AddChannelDialog({
 export function EditSoftwareDialog({
     swId,
     initialName,
+    initialDescription,
     onSave,
     onClose,
     t,
 }: {
     swId: string;
     initialName: string;
-    onSave: (name: string) => void;
+    initialDescription?: string;
+    onSave: (name: string, description: string) => void;
     onClose: () => void;
     t: (key: string) => string;
 }) {
     const [name, setName] = useState(initialName);
+    const [description, setDescription] = useState(initialDescription ?? "");
     const [saving, setSaving] = useState(false);
 
     return (
@@ -212,6 +265,25 @@ export function EditSoftwareDialog({
                         className="input-sans"
                     />
                 </div>
+                <div>
+                    <label
+                        style={{
+                            fontSize: 13,
+                            color: "var(--text-dim)",
+                            display: "block",
+                            marginBottom: 4,
+                        }}
+                    >
+                        {t("manage.description")}
+                    </label>
+                    <textarea
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder={t("dashboard.noDescription")}
+                        className="input-sans"
+                        rows={2}
+                    />
+                </div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
                     <button onClick={onClose} style={{ fontSize: 13 }}>
                         {t("common.cancel")}
@@ -221,7 +293,7 @@ export function EditSoftwareDialog({
                         disabled={!name.trim() || saving}
                         onClick={async () => {
                             setSaving(true);
-                            await onSave(name.trim());
+                            await onSave(name.trim(), description.trim());
                             onClose();
                         }}
                     >
@@ -238,17 +310,20 @@ export function EditSoftwareDialog({
 export function EditChannelDialog({
     swId,
     initialName,
+    initialDescription,
     onSave,
     onClose,
     t,
 }: {
     swId: string;
     initialName: string;
-    onSave: (newName: string) => void;
+    initialDescription?: string;
+    onSave: (newName: string, description: string) => void;
     onClose: () => void;
     t: (key: string) => string;
 }) {
     const [name, setName] = useState(initialName);
+    const [description, setDescription] = useState(initialDescription ?? "");
     const [saving, setSaving] = useState(false);
 
     return (
@@ -271,6 +346,25 @@ export function EditChannelDialog({
                         placeholder="e.g. stable"
                     />
                 </div>
+                <div>
+                    <label
+                        style={{
+                            fontSize: 13,
+                            color: "var(--text-dim)",
+                            display: "block",
+                            marginBottom: 4,
+                        }}
+                    >
+                        {t("manage.description")}
+                    </label>
+                    <textarea
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        placeholder={t("dashboard.noDescription")}
+                        className="input-sans"
+                        rows={2}
+                    />
+                </div>
                 <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
                     <button onClick={onClose} style={{ fontSize: 13 }}>
                         {t("common.cancel")}
@@ -280,7 +374,7 @@ export function EditChannelDialog({
                         disabled={!name.trim() || saving}
                         onClick={async () => {
                             setSaving(true);
-                            await onSave(name.trim());
+                            await onSave(name.trim(), description.trim());
                             onClose();
                         }}
                     >

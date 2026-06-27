@@ -214,6 +214,7 @@ impl Action for Refresh {
                     {
                         let ch_obj = instckr_core::Channel {
                             name: ch.name.clone(),
+                            description: None,
                             sources: Default::default(),
                         };
                         local_db.update_info(

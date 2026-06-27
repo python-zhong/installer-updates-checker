@@ -12,12 +12,27 @@ interface Props<T> {
     data: T[];
     rowKey: (item: T) => string;
     rowStyle?: (item: T) => CSSProperties | undefined;
+    onRowClick?: (item: T) => void;
 }
 
-export default function ScrollableTable<T>({ columns, data, rowKey, rowStyle }: Props<T>) {
+export default function ScrollableTable<T>({
+    columns,
+    data,
+    rowKey,
+    rowStyle,
+    onRowClick,
+}: Props<T>) {
     return (
         <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
-            <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
+            <style>{`
+                .scroll-table tbody tr:hover td {
+                    background: var(--surface);
+                }
+            `}</style>
+            <table
+                className="scroll-table"
+                style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}
+            >
                 <thead>
                     <tr>
                         {columns.map((col) => (
@@ -37,7 +52,14 @@ export default function ScrollableTable<T>({ columns, data, rowKey, rowStyle }: 
                 </thead>
                 <tbody>
                     {data.map((item) => (
-                        <tr key={rowKey(item)} style={rowStyle?.(item)}>
+                        <tr
+                            key={rowKey(item)}
+                            style={{
+                                ...(rowStyle?.(item) ?? {}),
+                                ...(onRowClick ? { cursor: "pointer" } : {}),
+                            }}
+                            onClick={() => onRowClick?.(item)}
+                        >
                             {columns.map((col) => (
                                 <td key={col.key}>{col.render(item)}</td>
                             ))}

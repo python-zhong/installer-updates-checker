@@ -7,7 +7,7 @@ use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
-use crate::sources::Source;
+use crate::sources::{APP_UA, Source};
 
 /// Typed parameters for SourceForgeRelease.
 #[derive(Param)]
@@ -68,9 +68,14 @@ impl Source for SourceForgeRelease {
                 RuntimeError::RepoDirError(format!("failed to create HTTP client: {e}"))
             })?;
 
-        let response = client.get(&url).send().await.map_err(|e| {
-            RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
-        })?;
+        let response = client
+            .get(&url)
+            .header("User-Agent", APP_UA)
+            .send()
+            .await
+            .map_err(|e| {
+                RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
+            })?;
         if !response.status().is_success() {
             return Err(RuntimeError::TransientError(
                 kind.clone(),

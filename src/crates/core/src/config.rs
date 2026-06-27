@@ -22,6 +22,8 @@ struct RawSourceDefinition {
     #[serde(rename = "base")]
     source_base: String,
     #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
     args: Vec<RawSourceDefinitionArgs>,
     params: RawSourceDefinitionParams,
 }
@@ -30,6 +32,8 @@ struct RawSourceDefinition {
 struct RawSourceDefinitionArgs {
     name: String,
     required: bool,
+    #[serde(default)]
+    description: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -53,13 +57,18 @@ struct RawSoftware {
     name: String,
     id: String,
     #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
     sources: HashMap<String, TOMLTable>,
+    #[serde(default)]
     channels: Vec<RawChannel>,
 }
 
 #[derive(Deserialize)]
 struct RawChannel {
     name: String,
+    #[serde(default)]
+    description: Option<String>,
     #[serde(default)]
     sources: HashMap<String, TOMLTable>,
 }
@@ -136,11 +145,20 @@ fn parse_costom_sources(
         }
         sources.push(CostomSource {
             name: costom_source.source_name,
+            description: costom_source.description,
             base,
             args: costom_source
                 .args
                 .drain(..)
-                .map(|i| (i.name, i.required))
+                .map(|i| {
+                    (
+                        i.name,
+                        ArgDef {
+                            required: i.required,
+                            description: i.description,
+                        },
+                    )
+                })
                 .collect(),
             params: costom_source.params.params,
             conditional_params,
@@ -202,12 +220,14 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
         softwares.push(Software {
             id: sw.id,
             name: sw.name,
+            description: sw.description,
             channels: sw
                 .channels
                 .into_iter()
                 .map(|i| -> Result<Channel, RuntimeError> {
                     Ok(Channel {
                         name: i.name,
+                        description: i.description,
                         sources: i
                             .sources
                             .into_iter()

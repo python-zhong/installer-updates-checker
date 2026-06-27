@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import ScrollableTable from "./ScrollableTable";
 import { useMenuBlocker } from "../hooks/useMenuBlocker";
@@ -30,40 +30,39 @@ function enumerateItems(repo: Record<string, unknown>): PendingItem[] {
     const softwares = (repo as any).softwares || [];
     for (const sw of softwares) {
         const channels = sw.channels || [];
-        if (channels.length === 0) {
-            if (sw.sources) {
-                for (const kind of Object.keys(sw.sources)) {
-                    items.push({
-                        sw_name: sw.name,
-                        sw_id: sw.id,
-                        channel_name: "",
-                        source_kind: kind,
-                    });
-                }
+        // Skip software with no channels (same as `list` behaviour)
+        if (channels.length === 0) continue;
+        // Skip software where every channel has no sources
+        const hasAnySource = channels.some(
+            (ch: any) =>
+                Object.keys(ch.sources || {}).length > 0 ||
+                Object.keys(sw.sources || {}).length > 0,
+        );
+        if (!hasAnySource) continue;
+        for (const ch of channels) {
+            const chSources = ch.sources || {};
+            const swSources = sw.sources || {};
+            // Skip channel with no sources of its own (sw-level handled below)
+            if (Object.keys(chSources).length === 0 && Object.keys(swSources).length === 0)
+                continue;
+            const seen = new Set<string>();
+            for (const kind of Object.keys(chSources)) {
+                seen.add(kind);
+                items.push({
+                    sw_name: sw.name,
+                    sw_id: sw.id,
+                    channel_name: ch.name,
+                    source_kind: kind,
+                });
             }
-        } else {
-            for (const ch of channels) {
-                const chSources = ch.sources || {};
-                const swSources = sw.sources || {};
-                const seen = new Set<string>();
-                for (const kind of Object.keys(chSources)) {
-                    seen.add(kind);
+            for (const kind of Object.keys(swSources)) {
+                if (!seen.has(kind)) {
                     items.push({
                         sw_name: sw.name,
                         sw_id: sw.id,
                         channel_name: ch.name,
                         source_kind: kind,
                     });
-                }
-                for (const kind of Object.keys(swSources)) {
-                    if (!seen.has(kind)) {
-                        items.push({
-                            sw_name: sw.name,
-                            sw_id: sw.id,
-                            channel_name: ch.name,
-                            source_kind: kind,
-                        });
-                    }
                 }
             }
         }
@@ -132,6 +131,7 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
     const [wingetFetching, setWingetFetching] = useState(false);
     const [wasCancelled, setWasCancelled] = useState(false);
     const [showFailedModal, setShowFailedModal] = useState(false);
+    const [collapsedSw, setCollapsedSw] = useState<Set<string>>(new Set());
     const cancelledRef = useRef(false);
     const checkedRef = useRef<Set<string>>(new Set());
     const unlistenRef = useRef<(() => void) | null>(null);
@@ -227,34 +227,6 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
             }
         })();
     }, [open, reset]);
-
-    const toggleChannel = useCallback(
-        (sw_id: string, channel_name: string) => {
-            setCheckedSet((prev) => {
-                const itemsInChannel = pendingItems.filter(
-                    (i) => i.sw_id === sw_id && i.channel_name === channel_name,
-                );
-                const allChecked = itemsInChannel.every((i) => prev.has(itemKey(i)));
-                const next = new Set(prev);
-                for (const item of itemsInChannel) {
-                    if (allChecked) next.delete(itemKey(item));
-                    else next.add(itemKey(item));
-                }
-                return next;
-            });
-        },
-        [pendingItems],
-    );
-
-    const toggleItem = useCallback((item: PendingItem) => {
-        setCheckedSet((prev) => {
-            const key = itemKey(item);
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            return next;
-        });
-    }, []);
 
     const toggleAll = useCallback(() => {
         setCheckedSet((prev) =>
@@ -523,170 +495,594 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
                         </div>
                     )}
 
-                    {/* Pending items */}
-                    {!result && loaded && !noConfig && pendingItems.length > 0 && (
-                        <div
-                            style={{
-                                display: "flex",
-                                flexDirection: "column",
-                                flex: 1,
-                                minHeight: 0,
-                            }}
-                        >
-                            <div
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 8,
-                                    marginBottom: 8,
-                                    flexShrink: 0,
-                                }}
-                            >
-                                <label
+                    {/* Pending items — grouped by software -> channel */}
+                    {!result &&
+                        loaded &&
+                        !noConfig &&
+                        pendingItems.length > 0 &&
+                        (() => {
+                            // Group by software -> channel (channel is the selection granularity)
+                            type GroupChannel = { name: string; items: PendingItem[] };
+                            type GroupSw = { id: string; name: string; channels: GroupChannel[] };
+                            const swMap = new Map<string, GroupSw>();
+                            for (const item of pendingItems) {
+                                let sw = swMap.get(item.sw_id);
+                                if (!sw) {
+                                    sw = { id: item.sw_id, name: item.sw_name, channels: [] };
+                                    swMap.set(item.sw_id, sw);
+                                }
+                                let ch = sw.channels.find((c) => c.name === item.channel_name);
+                                if (!ch) {
+                                    ch = { name: item.channel_name, items: [] };
+                                    sw.channels.push(ch);
+                                }
+                                ch.items.push(item);
+                            }
+                            const swList = [...swMap.values()];
+
+                            // Check state helpers (channel is the atomic unit)
+                            const chChecked = (ch: GroupChannel) =>
+                                ch.items.every((i) => checkedSet.has(itemKey(i)));
+                            const swChecked = (sw: GroupSw) => sw.channels.every(chChecked);
+                            const swPartial = (sw: GroupSw) =>
+                                sw.channels.some((ch) =>
+                                    ch.items.some((i) => checkedSet.has(itemKey(i))),
+                                ) && !swChecked(sw);
+
+                            const toggleCh = (ch: GroupChannel) => {
+                                const all = chChecked(ch);
+                                const next = new Set(checkedSet);
+                                for (const i of ch.items) {
+                                    if (all) next.delete(itemKey(i));
+                                    else next.add(itemKey(i));
+                                }
+                                setCheckedSet(next);
+                            };
+                            const toggleSw = (sw: GroupSw) => {
+                                const all = swChecked(sw);
+                                const next = new Set(checkedSet);
+                                for (const ch of sw.channels)
+                                    for (const i of ch.items) {
+                                        if (all) next.delete(itemKey(i));
+                                        else next.add(itemKey(i));
+                                    }
+                                setCheckedSet(next);
+                            };
+
+                            return (
+                                <div
                                     style={{
-                                        fontSize: 13,
                                         display: "flex",
-                                        alignItems: "center",
-                                        gap: 8,
-                                        cursor: running ? "default" : "pointer",
-                                        padding: "4px 0",
+                                        flexDirection: "column",
+                                        flex: 1,
+                                        minHeight: 0,
                                     }}
                                 >
-                                    <input
-                                        type="checkbox"
-                                        checked={
-                                            checkedSet.size === pendingItems.length &&
-                                            pendingItems.length > 0
-                                        }
-                                        onChange={toggleAll}
-                                        disabled={running}
+                                    <div
                                         style={{
-                                            width: 16,
-                                            height: 16,
-                                            cursor: running ? "default" : "pointer",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            gap: 8,
+                                            marginBottom: 8,
+                                            flexShrink: 0,
                                         }}
-                                    />
-                                    {t("check.selectAll")}
-                                </label>
-                                <span style={{ color: "var(--text-dim)", fontSize: 12 }}>
-                                    {checkedSet.size} / {pendingItems.length} {t("check.selected")}
-                                </span>
-                            </div>
-
-                            <ScrollableTable<PendingItem>
-                                columns={[
-                                    {
-                                        key: "check",
-                                        label: "",
-                                        width: "3%",
-                                        render: (item) => (
+                                    >
+                                        <label
+                                            style={{
+                                                fontSize: 13,
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: 8,
+                                                cursor: running ? "default" : "pointer",
+                                                padding: "4px 0",
+                                            }}
+                                        >
                                             <input
                                                 type="checkbox"
-                                                checked={checkedSet.has(itemKey(item))}
-                                                onChange={() => toggleItem(item)}
-                                                disabled={running}
-                                            />
-                                        ),
-                                    },
-                                    {
-                                        key: "name",
-                                        label: t("check.software"),
-                                        width: "40%",
-                                        render: (item) => (
-                                            <span style={{ fontWeight: 600 }}>{item.sw_name}</span>
-                                        ),
-                                    },
-                                    {
-                                        key: "channel",
-                                        label: t("dashboard.channel"),
-                                        width: "22%",
-                                        render: (item) => (
-                                            <span
-                                                onClick={() =>
-                                                    !running &&
-                                                    toggleChannel(item.sw_id, item.channel_name)
+                                                checked={
+                                                    checkedSet.size === pendingItems.length &&
+                                                    pendingItems.length > 0
                                                 }
-                                                style={{
-                                                    color: "var(--text-dim)",
-                                                    fontSize: 13,
-                                                    cursor: running ? "default" : "pointer",
-                                                    borderBottom: running
-                                                        ? "none"
-                                                        : "1px dashed var(--text-dim)",
+                                                ref={(el) => {
+                                                    if (el)
+                                                        el.indeterminate =
+                                                            checkedSet.size > 0 &&
+                                                            checkedSet.size < pendingItems.length;
                                                 }}
-                                            >
-                                                {item.channel_name || "—"}
-                                            </span>
-                                        ),
-                                    },
-                                    {
-                                        key: "source",
-                                        label: t("manage.sourceKind"),
-                                        width: running ? "25%" : "35%",
-                                        render: (item) => (
-                                            <span style={{ color: "var(--accent)", fontSize: 13 }}>
-                                                {item.source_kind}
-                                            </span>
-                                        ),
-                                    },
-                                    ...(running
-                                        ? [
-                                              {
-                                                  key: "status",
-                                                  label: t("check.status") as string,
-                                                  width: "10%",
-                                                  render: (item: PendingItem) => {
-                                                      const status = itemStatus[itemKey(item)];
-                                                      if (status === "checking")
-                                                          return (
-                                                              <span
-                                                                  style={{ color: "var(--accent)" }}
-                                                              >
-                                                                  ⟳
-                                                              </span>
-                                                          );
-                                                      if (status === "success")
-                                                          return (
-                                                              <span
-                                                                  style={{
-                                                                      color: "var(--green)",
-                                                                      fontWeight: 600,
-                                                                  }}
-                                                              >
-                                                                  {t("check.success")}
-                                                              </span>
-                                                          );
-                                                      if (status === "failed")
-                                                          return (
-                                                              <span
-                                                                  style={{
-                                                                      color: "var(--red)",
-                                                                      fontWeight: 600,
-                                                                  }}
-                                                              >
-                                                                  {t("common.error")}
-                                                              </span>
-                                                          );
-                                                      return (
-                                                          <span
-                                                              style={{ color: "var(--text-dim)" }}
-                                                          >
-                                                              —
-                                                          </span>
-                                                      );
-                                                  },
-                                              },
-                                          ]
-                                        : []),
-                                ]}
-                                data={pendingItems}
-                                rowKey={itemKey}
-                                rowStyle={(item) =>
-                                    !checkedSet.has(itemKey(item)) ? { opacity: 0.5 } : undefined
-                                }
-                            />
-                        </div>
-                    )}
+                                                onChange={toggleAll}
+                                                disabled={running}
+                                                style={{
+                                                    width: 16,
+                                                    height: 16,
+                                                    cursor: running ? "default" : "pointer",
+                                                }}
+                                            />
+                                            {t("check.selectAll")}
+                                        </label>
+                                        <span style={{ color: "var(--text-dim)", fontSize: 12 }}>
+                                            {checkedSet.size} / {pendingItems.length}{" "}
+                                            {t("check.selected")}
+                                        </span>
+                                    </div>
+                                    <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
+                                        <table
+                                            style={{
+                                                width: "100%",
+                                                borderCollapse: "separate",
+                                                borderSpacing: 0,
+                                            }}
+                                        >
+                                            <thead>
+                                                <tr>
+                                                    <th
+                                                        style={{
+                                                            position: "sticky",
+                                                            top: 0,
+                                                            zIndex: 1,
+                                                            background: "var(--bg)",
+                                                            padding: "4px 8px",
+                                                            textAlign: "left",
+                                                            fontSize: 13,
+                                                            width: "40%",
+                                                        }}
+                                                    >
+                                                        {t("check.software")}
+                                                    </th>
+                                                    <th
+                                                        style={{
+                                                            position: "sticky",
+                                                            top: 0,
+                                                            zIndex: 1,
+                                                            background: "var(--bg)",
+                                                            padding: "4px 8px",
+                                                            textAlign: "left",
+                                                            fontSize: 13,
+                                                            width: "20%",
+                                                        }}
+                                                    >
+                                                        {t("manage.softwareId")}
+                                                    </th>
+                                                    <th
+                                                        style={{
+                                                            position: "sticky",
+                                                            top: 0,
+                                                            zIndex: 1,
+                                                            background: "var(--bg)",
+                                                            padding: "4px 8px",
+                                                            textAlign: "left",
+                                                            fontSize: 13,
+                                                            width: "25%",
+                                                        }}
+                                                    >
+                                                        {t("dashboard.channel")}
+                                                    </th>
+                                                    {running && (
+                                                        <th
+                                                            style={{
+                                                                position: "sticky",
+                                                                top: 0,
+                                                                zIndex: 1,
+                                                                background: "var(--bg)",
+                                                                padding: "4px 8px",
+                                                                textAlign: "left",
+                                                                fontSize: 13,
+                                                                width: "15%",
+                                                            }}
+                                                        >
+                                                            {t("check.status")}
+                                                        </th>
+                                                    )}
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {swList.map((sw) => {
+                                                    const swKey = sw.id;
+                                                    const multiCh = sw.channels.length > 1;
+                                                    const swCol = multiCh && collapsedSw.has(swKey);
+                                                    return (
+                                                        <React.Fragment key={swKey}>
+                                                            {multiCh ? (
+                                                                <tr
+                                                                    onClick={() => {
+                                                                        if (!running)
+                                                                            setCollapsedSw(
+                                                                                (prev) => {
+                                                                                    const n =
+                                                                                        new Set(
+                                                                                            prev,
+                                                                                        );
+                                                                                    if (
+                                                                                        n.has(swKey)
+                                                                                    )
+                                                                                        n.delete(
+                                                                                            swKey,
+                                                                                        );
+                                                                                    else
+                                                                                        n.add(
+                                                                                            swKey,
+                                                                                        );
+                                                                                    return n;
+                                                                                },
+                                                                            );
+                                                                    }}
+                                                                    style={{
+                                                                        cursor: running
+                                                                            ? "default"
+                                                                            : "pointer",
+                                                                    }}
+                                                                >
+                                                                    <td
+                                                                        style={{
+                                                                            padding: "4px 8px",
+                                                                        }}
+                                                                    >
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={swChecked(sw)}
+                                                                            ref={(el) => {
+                                                                                if (el)
+                                                                                    el.indeterminate =
+                                                                                        swPartial(
+                                                                                            sw,
+                                                                                        );
+                                                                            }}
+                                                                            onChange={() =>
+                                                                                toggleSw(sw)
+                                                                            }
+                                                                            onClick={(e) =>
+                                                                                e.stopPropagation()
+                                                                            }
+                                                                            disabled={running}
+                                                                            style={{
+                                                                                width: 14,
+                                                                                height: 14,
+                                                                                cursor: running
+                                                                                    ? "default"
+                                                                                    : "pointer",
+                                                                                marginRight: 6,
+                                                                            }}
+                                                                        />
+                                                                        <span
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                setCollapsedSw(
+                                                                                    (prev) => {
+                                                                                        const n =
+                                                                                            new Set(
+                                                                                                prev,
+                                                                                            );
+                                                                                        if (
+                                                                                            n.has(
+                                                                                                swKey,
+                                                                                            )
+                                                                                        )
+                                                                                            n.delete(
+                                                                                                swKey,
+                                                                                            );
+                                                                                        else
+                                                                                            n.add(
+                                                                                                swKey,
+                                                                                            );
+                                                                                        return n;
+                                                                                    },
+                                                                                );
+                                                                            }}
+                                                                            style={{
+                                                                                cursor: "pointer",
+                                                                                marginRight: 6,
+                                                                            }}
+                                                                        >
+                                                                            {swCol ? "▸" : "▾"}
+                                                                        </span>
+                                                                        <span
+                                                                            style={{
+                                                                                fontWeight: 600,
+                                                                                fontSize: 14,
+                                                                            }}
+                                                                        >
+                                                                            {sw.name}
+                                                                        </span>
+                                                                    </td>
+                                                                    <td
+                                                                        style={{
+                                                                            padding: "4px 8px",
+                                                                        }}
+                                                                    >
+                                                                        <span
+                                                                            style={{
+                                                                                color: "var(--text-dim)",
+                                                                                fontSize: 12,
+                                                                                fontFamily:
+                                                                                    "var(--font-mono)",
+                                                                            }}
+                                                                        >
+                                                                            {sw.id}
+                                                                        </span>
+                                                                    </td>
+                                                                    <td
+                                                                        style={{
+                                                                            padding: "4px 8px",
+                                                                        }}
+                                                                    ></td>
+                                                                    {running && (
+                                                                        <td
+                                                                            style={{
+                                                                                padding: "4px 8px",
+                                                                            }}
+                                                                        ></td>
+                                                                    )}
+                                                                </tr>
+                                                            ) : null}
+                                                            {(sw.channels.length === 1 || !swCol) &&
+                                                                sw.channels.map((ch) => (
+                                                                    <tr
+                                                                        key={`${swKey}\x00${ch.name}`}
+                                                                        onClick={() => {
+                                                                            if (!running)
+                                                                                toggleCh(ch);
+                                                                        }}
+                                                                        style={{
+                                                                            cursor: running
+                                                                                ? "default"
+                                                                                : "pointer",
+                                                                            opacity: chChecked(ch)
+                                                                                ? 1
+                                                                                : 0.5,
+                                                                        }}
+                                                                    >
+                                                                        {multiCh ? (
+                                                                            <>
+                                                                                <td
+                                                                                    style={{
+                                                                                        padding:
+                                                                                            "4px 8px",
+                                                                                        paddingLeft: 26,
+                                                                                    }}
+                                                                                >
+                                                                                    <input
+                                                                                        type="checkbox"
+                                                                                        checked={chChecked(
+                                                                                            ch,
+                                                                                        )}
+                                                                                        onChange={() =>
+                                                                                            toggleCh(
+                                                                                                ch,
+                                                                                            )
+                                                                                        }
+                                                                                        onClick={(
+                                                                                            e,
+                                                                                        ) =>
+                                                                                            e.stopPropagation()
+                                                                                        }
+                                                                                        disabled={
+                                                                                            running
+                                                                                        }
+                                                                                        style={{
+                                                                                            width: 14,
+                                                                                            height: 14,
+                                                                                            cursor: running
+                                                                                                ? "default"
+                                                                                                : "pointer",
+                                                                                            marginRight: 6,
+                                                                                        }}
+                                                                                    />
+                                                                                    <span
+                                                                                        style={{
+                                                                                            fontWeight: 500,
+                                                                                            fontSize: 13,
+                                                                                            color: "var(--text-dim)",
+                                                                                        }}
+                                                                                    >
+                                                                                        {sw.name}
+                                                                                    </span>
+                                                                                </td>
+                                                                                <td
+                                                                                    style={{
+                                                                                        padding:
+                                                                                            "4px 8px",
+                                                                                    }}
+                                                                                >
+                                                                                    <span
+                                                                                        style={{
+                                                                                            color: "var(--text-dim)",
+                                                                                            fontSize: 11,
+                                                                                            fontFamily:
+                                                                                                "var(--font-mono)",
+                                                                                        }}
+                                                                                    >
+                                                                                        {sw.id}
+                                                                                    </span>
+                                                                                </td>
+                                                                                <td
+                                                                                    style={{
+                                                                                        padding:
+                                                                                            "4px 8px",
+                                                                                    }}
+                                                                                >
+                                                                                    <span
+                                                                                        style={{
+                                                                                            color: "var(--text-dim)",
+                                                                                            fontSize: 13,
+                                                                                        }}
+                                                                                    >
+                                                                                        {ch.name ||
+                                                                                            "—"}
+                                                                                    </span>
+                                                                                </td>
+                                                                            </>
+                                                                        ) : (
+                                                                            <>
+                                                                                <td
+                                                                                    style={{
+                                                                                        padding:
+                                                                                            "4px 8px",
+                                                                                    }}
+                                                                                >
+                                                                                    <input
+                                                                                        type="checkbox"
+                                                                                        checked={chChecked(
+                                                                                            ch,
+                                                                                        )}
+                                                                                        onChange={() =>
+                                                                                            toggleCh(
+                                                                                                ch,
+                                                                                            )
+                                                                                        }
+                                                                                        onClick={(
+                                                                                            e,
+                                                                                        ) =>
+                                                                                            e.stopPropagation()
+                                                                                        }
+                                                                                        disabled={
+                                                                                            running
+                                                                                        }
+                                                                                        style={{
+                                                                                            width: 14,
+                                                                                            height: 14,
+                                                                                            cursor: running
+                                                                                                ? "default"
+                                                                                                : "pointer",
+                                                                                            marginRight: 6,
+                                                                                        }}
+                                                                                    />
+                                                                                    <span
+                                                                                        style={{
+                                                                                            fontWeight: 600,
+                                                                                            fontSize: 14,
+                                                                                        }}
+                                                                                    >
+                                                                                        {sw.name}
+                                                                                    </span>
+                                                                                </td>
+                                                                                <td
+                                                                                    style={{
+                                                                                        padding:
+                                                                                            "4px 8px",
+                                                                                    }}
+                                                                                >
+                                                                                    <span
+                                                                                        style={{
+                                                                                            color: "var(--text-dim)",
+                                                                                            fontSize: 12,
+                                                                                            fontFamily:
+                                                                                                "var(--font-mono)",
+                                                                                        }}
+                                                                                    >
+                                                                                        {sw.id}
+                                                                                    </span>
+                                                                                </td>
+                                                                                <td
+                                                                                    style={{
+                                                                                        padding:
+                                                                                            "4px 8px",
+                                                                                    }}
+                                                                                >
+                                                                                    <span
+                                                                                        style={{
+                                                                                            color: "var(--text-dim)",
+                                                                                            fontSize: 13,
+                                                                                        }}
+                                                                                    >
+                                                                                        {ch.name ||
+                                                                                            "—"}
+                                                                                    </span>
+                                                                                </td>
+                                                                            </>
+                                                                        )}
+                                                                        {running && (
+                                                                            <td
+                                                                                style={{
+                                                                                    padding:
+                                                                                        "4px 8px",
+                                                                                }}
+                                                                            >
+                                                                                {(() => {
+                                                                                    const statuses =
+                                                                                        ch.items.map(
+                                                                                            (i) =>
+                                                                                                itemStatus[
+                                                                                                    itemKey(
+                                                                                                        i,
+                                                                                                    )
+                                                                                                ],
+                                                                                        );
+                                                                                    if (
+                                                                                        statuses.every(
+                                                                                            (s) =>
+                                                                                                s ===
+                                                                                                "success",
+                                                                                        )
+                                                                                    )
+                                                                                        return (
+                                                                                            <span
+                                                                                                style={{
+                                                                                                    color: "var(--green)",
+                                                                                                    fontWeight: 600,
+                                                                                                }}
+                                                                                            >
+                                                                                                {t(
+                                                                                                    "check.success",
+                                                                                                )}
+                                                                                            </span>
+                                                                                        );
+                                                                                    if (
+                                                                                        statuses.some(
+                                                                                            (s) =>
+                                                                                                s ===
+                                                                                                "checking",
+                                                                                        )
+                                                                                    )
+                                                                                        return (
+                                                                                            <span
+                                                                                                style={{
+                                                                                                    color: "var(--accent)",
+                                                                                                }}
+                                                                                            >
+                                                                                                ⟳
+                                                                                            </span>
+                                                                                        );
+                                                                                    if (
+                                                                                        statuses.some(
+                                                                                            (s) =>
+                                                                                                s ===
+                                                                                                "failed",
+                                                                                        )
+                                                                                    )
+                                                                                        return (
+                                                                                            <span
+                                                                                                style={{
+                                                                                                    color: "var(--red)",
+                                                                                                    fontWeight: 600,
+                                                                                                }}
+                                                                                            >
+                                                                                                {t(
+                                                                                                    "common.error",
+                                                                                                )}
+                                                                                            </span>
+                                                                                        );
+                                                                                    return (
+                                                                                        <span
+                                                                                            style={{
+                                                                                                color: "var(--text-dim)",
+                                                                                            }}
+                                                                                        >
+                                                                                            —
+                                                                                        </span>
+                                                                                    );
+                                                                                })()}
+                                                                            </td>
+                                                                        )}
+                                                                    </tr>
+                                                                ))}
+                                                        </React.Fragment>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            );
+                        })()}
 
                     {/* Empty state */}
                     {loaded &&

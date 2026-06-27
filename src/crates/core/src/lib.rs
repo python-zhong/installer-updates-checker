@@ -19,8 +19,8 @@ pub use config::parse_config;
 pub use database::{LastCheckInfo, SoftwareInfoDB};
 pub use params::{Param, ParamHint, ParamType};
 pub use repo::{
-    Channel, ConditionalParam, CostomSource, ParamCondition, Repository, Software, SourceConfig,
-    SourceKind, TOMLTable, resolve_kind, resolve_sources,
+    ArgDef, Channel, ConditionalParam, CostomSource, ParamCondition, Repository, Software,
+    SourceConfig, SourceKind, TOMLTable, resolve_kind, resolve_sources,
 };
 pub use runtime::Runtime;
 pub use sources::{

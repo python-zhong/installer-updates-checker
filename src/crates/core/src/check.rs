@@ -327,11 +327,13 @@ pub async fn perform_check(
                 let sw = Software {
                     id: item.sw_id,
                     name: item.sw_name,
+                    description: None,
                     channels: vec![],
                     source_configs: Default::default(),
                 };
                 let ch = Channel {
                     name: item.ch_name,
+                    description: None,
                     sources: Default::default(),
                 };
                 db.update_info(&sw, &ch, &item.sk, &version, &now())?;
@@ -461,11 +463,13 @@ pub async fn perform_check(
                 let sw = Software {
                     id: item.sw_id,
                     name: item.sw_name,
+                    description: None,
                     channels: vec![],
                     source_configs: Default::default(),
                 };
                 let ch = Channel {
                     name: item.ch_name,
+                    description: None,
                     sources: Default::default(),
                 };
                 db.update_info(&sw, &ch, &item.sk, &version, &now())?;

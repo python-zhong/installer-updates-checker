@@ -149,9 +149,12 @@ instckr repo source-config unset json method
 ```bash
 # 添加新软件（自动创建 stable 频道）
 instckr repo software add some.id "Some App"
+instckr repo software add some.id "Some App" --description "文件压缩工具"
 
-# 修改 id 和/或显示名称
+# 修改 id、显示名称和/或描述
 instckr repo software modify some.id --new-id other.id --new-name "Other App"
+instckr repo software modify some.id --description "更新后的描述"
+instckr repo software modify some.id --description ""  # 清除描述
 
 # 删除软件
 instckr repo software remove other.id
@@ -203,9 +206,12 @@ instckr repo software source-config remove some.id json
 ```bash
 # 添加频道
 instckr repo software channel add some.id beta
+instckr repo software channel add some.id beta --description "Beta 测试版"
 
-# 重命名频道
+# 重命名频道和/或更新描述
 instckr repo software channel modify some.id beta --new-name preview
+instckr repo software channel modify some.id beta --description "更新后的描述"
+instckr repo software channel modify some.id beta --description ""  # 清除描述
 
 # 删除频道
 instckr repo software channel remove some.id preview
@@ -246,9 +252,12 @@ instckr repo software channel source remove some.id stable json
 ```bash
 # 定义基于 github-release 的新自定义源
 instckr repo costom-source add my-rel --base github-release
+instckr repo costom-source add my-rel --base github-release --description "我的自定义源"
 
-# 修改名称或基础类型
+# 修改名称、基础类型和/或描述
 instckr repo costom-source modify my-rel --new-name my-rel2 --new-base json
+instckr repo costom-source modify my-rel --description "更新后的描述"
+instckr repo costom-source modify my-rel --description ""  # 清除描述
 
 # 删除自定义源
 instckr repo costom-source remove my-rel
@@ -262,9 +271,14 @@ instckr repo costom-source remove my-rel -y
 ```bash
 # 添加必需参数
 instckr repo costom-source args add my-rel repo --required
+instckr repo costom-source args add my-rel repo --required --description "仓库名"
 
 # 添加可选参数
 instckr repo costom-source args add my-rel token --required false
+
+# 修改已有参数的必需标志或描述
+instckr repo costom-source args modify my-rel token --description "API 令牌"
+instckr repo costom-source args modify my-rel token --required true
 
 # 删除参数定义
 instckr repo costom-source args remove my-rel repo
@@ -278,20 +292,11 @@ instckr repo costom-source args remove my-rel repo
 # 设置模板参数（使用 {arg_name} 替换）
 instckr repo costom-source params set my-rel repo={repo} token={api-key} --value-type string
 
-# 设置条件参数（仅当参数存在时注入）
-instckr repo costom-source params set my-rel no-browser-ua=true \
-  --condition token exists
-
 # 或仅当参数不存在时注入
 instckr repo costom-source params set my-rel use-default=true \
   --condition token not-exist
 
 # 删除普通参数
-instckr repo costom-source params remove my-rel no-browser-ua
-
-# 删除条件参数
-instckr repo costom-source params remove my-rel no-browser-ua \
-  --condition token exists
 ```
 
 | 参数                     | 说明                                                                   |

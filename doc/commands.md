@@ -149,9 +149,12 @@ Manages the `[[softwares]]` section: add, modify, or remove software entries.
 ```bash
 # Add a new software (creates a stable channel automatically)
 instckr repo software add some.id "Some App"
+instckr repo software add some.id "Some App" --description "File archiver"
 
-# Modify id and/or display name
+# Modify id, display name, and/or description
 instckr repo software modify some.id --new-id other.id --new-name "Other App"
+instckr repo software modify some.id --description "Updated description"
+instckr repo software modify some.id --description ""  # clear description
 
 # Remove a software
 instckr repo software remove other.id
@@ -203,9 +206,12 @@ Manage the `[[softwares.channels]]` array.
 ```bash
 # Add a channel
 instckr repo software channel add some.id beta
+instckr repo software channel add some.id beta --description "Beta releases"
 
-# Rename a channel
+# Rename a channel and/or update description
 instckr repo software channel modify some.id beta --new-name preview
+instckr repo software channel modify some.id beta --description "Updated desc"
+instckr repo software channel modify some.id beta --description ""  # clear description
 
 # Remove a channel
 instckr repo software channel remove some.id preview
@@ -246,9 +252,12 @@ Manages the `[[sources]]` section where reusable source templates are defined.
 ```bash
 # Define a new custom source based on github-release
 instckr repo costom-source add my-rel --base github-release
+instckr repo costom-source add my-rel --base github-release --description "My custom source"
 
-# Modify name or base type
+# Modify name, base type, and/or description
 instckr repo costom-source modify my-rel --new-name my-rel2 --new-base json
+instckr repo costom-source modify my-rel --description "Updated description"
+instckr repo costom-source modify my-rel --description ""  # clear description
 
 # Remove a custom source
 instckr repo costom-source remove my-rel
@@ -262,9 +271,14 @@ Manage the `[[sources.args]]` array that declares required and optional argument
 ```bash
 # Add a required argument
 instckr repo costom-source args add my-rel repo --required
+instckr repo costom-source args add my-rel repo --required --description "Repository name"
 
 # Add an optional argument
 instckr repo costom-source args add my-rel token --required false
+
+# Modify an existing argument's required flag or description
+instckr repo costom-source args modify my-rel token --description "API token"
+instckr repo costom-source args modify my-rel token --required true
 
 # Remove an argument definition
 instckr repo costom-source args remove my-rel repo
@@ -278,20 +292,11 @@ Manage the `[sources.params]` table and conditional parameters (`[[sources.param
 # Set template parameters (uses {arg_name} substitution)
 instckr repo costom-source params set my-rel repo={repo} token={api-key} --value-type string
 
-# Set conditional parameters (injected only when the arg exists)
-instckr repo costom-source params set my-rel no-browser-ua=true \
-  --condition token exists
-
 # Or only when the arg does not exist
 instckr repo costom-source params set my-rel use-default=true \
   --condition token not-exist
 
 # Remove a plain parameter
-instckr repo costom-source params remove my-rel no-browser-ua
-
-# Remove a conditional parameter
-instckr repo costom-source params remove my-rel no-browser-ua \
-  --condition token exists
 ```
 
 | Flag                     | Description                                                                             |

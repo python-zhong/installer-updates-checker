@@ -37,6 +37,8 @@ export function AddSourceDialog({
     const [customParams, setCustomParams] = useState<string[]>([]);
     const [customDefaults, setCustomDefaults] = useState<Record<string, string>>({});
     const [customArgs, setCustomArgs] = useState<string[]>([]);
+    const [argDescriptions, setArgDescriptions] = useState<Record<string, string>>({});
+    const [customSourceDesc, setCustomSourceDesc] = useState<string | null>(null);
     const [conditionals, setConditionals] = useState<
         Array<{ condition: string; arg: string; params: Record<string, string> }>
     >([]);
@@ -69,6 +71,8 @@ export function AddSourceDialog({
             setCustomParams([]);
             setCustomDefaults({});
             setCustomArgs([]);
+            setArgDescriptions({});
+            setCustomSourceDesc(null);
             setConditionals([]);
             return;
         }
@@ -80,6 +84,8 @@ export function AddSourceDialog({
                 setCustomParams(info.custom_params || []);
                 setCustomDefaults(info.defaults || {});
                 setCustomArgs(info.args || []);
+                setArgDescriptions(info.arg_descriptions || {});
+                setCustomSourceDesc(info.description || null);
                 setConditionals(info.conditionals || []);
             } catch {}
         });
@@ -95,6 +101,7 @@ export function AddSourceDialog({
     const [extraParams, setExtraParams] = useState<
         { key: string; value: string; subEntries?: { key: string; value: string }[] }[]
     >([]);
+    const [sourceDesc, setSourceDesc] = useState("");
     const [saving, setSaving] = useState(false);
 
     const kindDefaults = configDefaults?.[kind] ?? {};
@@ -167,12 +174,7 @@ export function AddSourceDialog({
                             </option>
                         ))}
                     </select>
-                    {sourceParams[kind] && (
-                        <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
-                            {t("manage.validParams")}: {sourceParams[kind].join(", ")}
-                        </div>
-                    )}
-                    {kindDescriptions?.[kind] && (
+                    {(kindDescriptions?.[kind] || customSourceDesc) && (
                         <div
                             style={{
                                 fontSize: 12,
@@ -182,9 +184,29 @@ export function AddSourceDialog({
                                 lineHeight: 1.4,
                             }}
                         >
-                            {kindDescriptions[kind]}
+                            {kindDescriptions[kind] || customSourceDesc}
                         </div>
                     )}
+                </div>
+                <div>
+                    <label
+                        style={{
+                            fontSize: 13,
+                            color: "var(--text-dim)",
+                            display: "block",
+                            marginBottom: 4,
+                        }}
+                    >
+                        {t("manage.description")}
+                    </label>
+                    <textarea
+                        value={sourceDesc}
+                        onChange={(e) => setSourceDesc(e.target.value)}
+                        placeholder={t("dashboard.noDescription")}
+                        className="input-sans"
+                        rows={2}
+                        style={{ fontSize: 13, padding: "4px 8px" }}
+                    />
                 </div>
                 <div>
                     <div
@@ -210,7 +232,10 @@ export function AddSourceDialog({
                                     booleanParams={booleanParams}
                                     numberParams={numberParams}
                                     choiceParams={choiceParams?.[effectiveKind]}
-                                    paramDescriptions={paramDescriptions?.[effectiveKind]}
+                                    paramDescriptions={{
+                                        ...(paramDescriptions?.[effectiveKind] ?? {}),
+                                        ...argDescriptions,
+                                    }}
                                     kindDefaults={kindDefaults}
                                     onChange={(idx, field, val) => {
                                         const next = [...params];
@@ -278,7 +303,7 @@ export function AddSourceDialog({
                     </button>
                     <button
                         className="primary"
-                        disabled={saving}
+                        disabled={saving || unfilled.length > 0}
                         onClick={async () => {
                             setSaving(true);
                             const paramObj: Record<string, string | Record<string, string>> = {};
@@ -312,6 +337,9 @@ export function AddSourceDialog({
                                     }
                                 }
                             });
+                            if (sourceDesc.trim()) {
+                                paramObj.description = sourceDesc.trim();
+                            }
                             await onSave(kind, paramObj as any);
                             onClose();
                         }}
@@ -330,6 +358,7 @@ export function EditSourceDialog({
     channelName,
     kind,
     params,
+    swSources,
     onSave,
     onClose,
     t,
@@ -339,6 +368,7 @@ export function EditSourceDialog({
     channelName: string;
     kind: string;
     params: Record<string, unknown>;
+    swSources?: Record<string, Record<string, unknown>>;
     onSave: (kind: string, params: Record<string, string | Record<string, string>>) => void;
     onClose: () => void;
     t: (key: string, vars?: Record<string, string>) => string;
@@ -359,11 +389,17 @@ export function EditSourceDialog({
     const [customParams, setCustomParams] = useState<string[]>([]);
     const [customDefaults, setCustomDefaults] = useState<Record<string, string>>({});
     const [customArgs, setCustomArgs] = useState<string[]>([]);
+    const [argDescriptions, setArgDescriptions] = useState<Record<string, string>>({});
+    const [customSourceDesc, setCustomSourceDesc] = useState<string | null>(null);
     const [conditionals, setConditionals] = useState<
         Array<{ condition: string; arg: string; params: Record<string, string> }>
     >([]);
     const kindDefaults = configDefaults?.[kind] ?? {};
+    const [sourceDescription, setSourceDescription] = useState<string>(() =>
+        typeof params.description === "string" ? params.description : "",
+    );
     // Initialize: known params (with existing values) + extra params not in known list
+    // Skip "description" — it's a reserved meta key handled separately above
     const [paramList, setParamList] = useState<
         { key: string; value: string; subEntries?: { key: string; value: string }[] }[]
     >(() => {
@@ -400,6 +436,7 @@ export function EditSourceDialog({
             seen.add(k);
         }
         for (const [k, v] of Object.entries(params)) {
+            if (k === "description") continue;
             if (!seen.has(k)) {
                 if (typeof v === "object" && v !== null && !Array.isArray(v)) {
                     entries.push({
@@ -427,6 +464,8 @@ export function EditSourceDialog({
             setCustomParams([]);
             setCustomDefaults({});
             setCustomArgs([]);
+            setArgDescriptions({});
+            setCustomSourceDesc(null);
             setConditionals([]);
             return;
         }
@@ -439,38 +478,43 @@ export function EditSourceDialog({
                 setCustomParams(info.custom_params || []);
                 setCustomDefaults(info.defaults || {});
                 setCustomArgs(info.args || []);
+                setArgDescriptions(info.arg_descriptions || {});
+                setCustomSourceDesc(info.description || null);
                 setConditionals(info.conditionals || []);
             } catch {}
         })();
     }, [kind, sourceParams]);
 
-    // Sync paramList when sourceParams loads after mount (initial state may be empty)
+    // Sync paramList when sourceParams loads after mount — rebuild with known first
     useEffect(() => {
         const known =
             sourceParams[kind] ?? (customSourceBase ? sourceParams[customSourceBase] : undefined);
-        if (!known) return;
+        if (!known || known.length === 0) return;
         setParamList((prev) => {
-            const existingKeys = new Set(prev.map((p) => p.key));
-            const missing = known.filter((k) => !existingKeys.has(k) && k !== "if");
-            if (missing.length === 0) return prev;
-            const entries = missing.map((k) => {
-                const v = params[k];
-                if (objectParams.has(k)) {
-                    return {
-                        key: k,
-                        value: "",
-                        subEntries:
-                            typeof v === "object" && v !== null && !Array.isArray(v)
-                                ? Object.entries(v).map(([sk, sv]) => ({
-                                      key: sk,
-                                      value: String(sv),
-                                  }))
-                                : [],
-                    };
-                }
-                return { key: k, value: k in params ? String(params[k]) : "" };
-            });
-            return [...prev, ...entries];
+            const knownSet = new Set(known.filter((k) => k !== "if"));
+            const extra = prev.filter((p) => !knownSet.has(p.key));
+            const knownEntries = known
+                .filter((k) => k !== "if")
+                .map((k) => {
+                    const existing = prev.find((p) => p.key === k);
+                    if (existing) return existing;
+                    const v = params[k];
+                    if (objectParams.has(k)) {
+                        return {
+                            key: k,
+                            value: "",
+                            subEntries:
+                                typeof v === "object" && v !== null && !Array.isArray(v)
+                                    ? Object.entries(v).map(([sk, sv]) => ({
+                                          key: sk,
+                                          value: String(sv),
+                                      }))
+                                    : [],
+                        };
+                    }
+                    return { key: k, value: k in params ? String(params[k]) : "" };
+                });
+            return [...knownEntries, ...extra];
         });
     }, [kind, sourceParams, params, objectParams, customSourceBase]);
 
@@ -496,13 +540,27 @@ export function EditSourceDialog({
         }
     }
 
+    // Values inherited from software-level sources (for unfilled check)
+    const swKindParams = (swSources?.[kind] ?? {}) as Record<string, unknown>;
+
     const unfilled = [
         ...paramList
             .filter((p) => (requiredParams[effectiveKind] ?? []).includes(p.key) && !p.value.trim())
             .filter((p) => !customDefaults[p.key])
             .filter((p) => !activeConditionalParams.has(p.key))
+            .filter(
+                (p) =>
+                    !(
+                        typeof swKindParams[p.key] === "string" &&
+                        (swKindParams[p.key] as string).trim()
+                    ),
+            )
             .map((p) => p.key),
-        ...customArgs.filter((a) => !paramList.find((p) => p.key === a)?.value.trim()),
+        ...customArgs.filter(
+            (a) =>
+                !paramList.find((p) => p.key === a)?.value.trim() &&
+                !(typeof swKindParams[a] === "string" && (swKindParams[a] as string).trim()),
+        ),
     ];
 
     return (
@@ -515,12 +573,7 @@ export function EditSourceDialog({
                         {t("manage.sourceKind")}:{" "}
                         <strong style={{ color: "var(--accent)" }}>{kind}</strong>
                     </span>
-                    {sourceParams[kind] && (
-                        <div style={{ fontSize: 11, color: "var(--text-dim)", marginTop: 2 }}>
-                            {t("manage.validParams")}: {sourceParams[kind].join(", ")}
-                        </div>
-                    )}
-                    {kindDescriptions?.[kind] && (
+                    {(kindDescriptions?.[kind] || customSourceDesc) && (
                         <div
                             style={{
                                 fontSize: 12,
@@ -530,9 +583,29 @@ export function EditSourceDialog({
                                 lineHeight: 1.4,
                             }}
                         >
-                            {kindDescriptions[kind]}
+                            {kindDescriptions[kind] || customSourceDesc}
                         </div>
                     )}
+                </div>
+                <div>
+                    <label
+                        style={{
+                            fontSize: 13,
+                            color: "var(--text-dim)",
+                            display: "block",
+                            marginBottom: 4,
+                        }}
+                    >
+                        {t("manage.description")}
+                    </label>
+                    <textarea
+                        value={sourceDescription}
+                        onChange={(e) => setSourceDescription(e.target.value)}
+                        placeholder={t("dashboard.noDescription")}
+                        className="input-sans"
+                        rows={2}
+                        style={{ fontSize: 13, padding: "4px 8px" }}
+                    />
                 </div>
                 <div>
                     <div
@@ -556,7 +629,10 @@ export function EditSourceDialog({
                             booleanParams={booleanParams}
                             numberParams={numberParams}
                             choiceParams={choiceParams?.[effectiveKind]}
-                            paramDescriptions={paramDescriptions?.[effectiveKind]}
+                            paramDescriptions={{
+                                ...(paramDescriptions?.[effectiveKind] ?? {}),
+                                ...argDescriptions,
+                            }}
                             kindDefaults={kindDefaults}
                             onChange={updateParam}
                             onChangeSubEntry={(idx, si, field, val) => {
@@ -617,7 +693,7 @@ export function EditSourceDialog({
                     </button>
                     <button
                         className="primary"
-                        disabled={saving}
+                        disabled={saving || unfilled.length > 0}
                         onClick={async () => {
                             setSaving(true);
                             const paramObj: Record<string, string | Record<string, string>> = {};
@@ -636,6 +712,9 @@ export function EditSourceDialog({
                                     }
                                 }
                             });
+                            if (sourceDescription.trim()) {
+                                paramObj.description = sourceDescription.trim();
+                            }
                             await onSave(kind, paramObj);
                             onClose();
                         }}

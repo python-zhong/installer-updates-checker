@@ -4,7 +4,8 @@
 
 A CLI tool that checks for updates of software installers by querying multiple sources
 (GitHub releases, web pages, WinGet, etc.). Results are cached in SQLite databases for
-offline reference and incremental checking.
+offline reference and incremental checking. Supports user-editable descriptions on
+software, channels, custom sources, and individual source instances.
 
 ## Quick Start
 
@@ -82,12 +83,14 @@ If you run into issues, check [doc/faq.md](doc/faq.md).
 [[softwares]]
 id = "7zip.7zip"
 name = "7-Zip"
+description = "File archiver"
 
 [softwares.sources.winget]
 winget-id = "7zip.7zip"
 
 [[softwares.channels]]
 name = "stable"
+description = "Stable releases"
 ```
 
 Custom source templates can be defined via `[[sources]]` to avoid repeating
@@ -121,7 +124,7 @@ Helper scripts for use as `external-command` data sources live under
 `scripts/` folder to use them in `repo.toml`.
 
 - **`fetch_json.py`** — fetches JSON and extracts a value by dot-separated path.
-  Supports `--method`, `--data`, `-H`/`--headers`, and `--no-browser-ua`.
+  Supports `--method`, `--data`, `-H`/`--headers`.
   For the same functionality without Python, use the built-in [`json`](#source-types) source.
 
 ## How It Works

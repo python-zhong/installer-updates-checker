@@ -1,9 +1,11 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useMenuBlocker } from "../hooks/useMenuBlocker";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import CheckUpdatesModal from "../components/CheckUpdatesModal";
 import RefreshStatusModal from "../components/RefreshStatusModal";
+import SoftwareDetailsModal from "../components/dashboard/SoftwareDetailsModal";
 import ScrollableTable from "../components/ScrollableTable";
 
 interface ListEntry {
@@ -36,7 +38,11 @@ export default function Dashboard() {
     const [searchQuery, setSearchQuery] = useState("");
     const [checkModalOpen, setCheckModalOpen] = useState(false);
     const [refreshModalOpen, setRefreshModalOpen] = useState(false);
+    const [detailsSwId, setDetailsSwId] = useState<string | null>(null);
+    const [detailKey, setDetailKey] = useState(0);
     const errorShown = useRef(false);
+
+    useMenuBlocker(!!detailsSwId);
 
     const load = useCallback(async () => {
         errorShown.current = false;
@@ -69,7 +75,7 @@ export default function Dashboard() {
             if (!errorShown.current) {
                 errorShown.current = true;
                 import("@tauri-apps/plugin-dialog").then(({ message }) => {
-                    message(msg, { title: "Error", kind: "error" }).catch(() => {});
+                    message(msg, { title: t("common.error"), kind: "error" }).catch(() => {});
                 });
             }
         } finally {
@@ -100,7 +106,13 @@ export default function Dashboard() {
                 load();
             }
         } catch (err) {
-            setError(String(err));
+            const msg = String(err);
+            if (msg.includes("repo.lock")) {
+                const { message } = await import("@tauri-apps/plugin-dialog");
+                await message(msg, { title: t("common.error"), kind: "error" });
+            } else {
+                setError(String(err));
+            }
         }
     }, [load]);
 
@@ -335,7 +347,11 @@ export default function Dashboard() {
                         },
                     ]}
                     data={displayed}
-                    rowKey={(e) => `${e.sw_id}-${e.channel_name}`}
+                    rowKey={(e) => `${e.sw_id}-${e.channel_name}-${e.source_label}`}
+                    onRowClick={(e) => {
+                        setDetailsSwId(e.sw_id);
+                        setDetailKey((k) => k + 1);
+                    }}
                 />
             )}
 
@@ -352,6 +368,13 @@ export default function Dashboard() {
                     setRefreshModalOpen(false);
                     load();
                 }}
+            />
+            <SoftwareDetailsModal
+                key={detailKey}
+                swId={detailsSwId ?? ""}
+                open={!!detailsSwId}
+                onClose={() => setDetailsSwId(null)}
+                t={t}
             />
         </div>
     );

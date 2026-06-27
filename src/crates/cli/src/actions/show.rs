@@ -24,6 +24,7 @@ struct SourceEntry {
     last_check: Option<String>,
     local_version: Option<String>,
     version_type: String,
+    instance_description: Option<String>,
 }
 
 impl Show {
@@ -37,6 +38,22 @@ impl Show {
         local_db: &instckr_core::SoftwareInfoDB,
         sw: &Software,
     ) -> Result<Vec<SourceEntry>, RuntimeError> {
+        fn desc_from_params(
+            ch_sources: &instckr_core::SourceConfig,
+            sw_sources: &instckr_core::SourceConfig,
+            sk: &instckr_core::SourceKind,
+        ) -> Option<String> {
+            // Channel-level description takes priority over software-level
+            let lookup = |sc: &instckr_core::SourceConfig| {
+                sc.get(sk)
+                    .and_then(|p| p.get("description"))
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string())
+            };
+            lookup(ch_sources).or_else(|| lookup(sw_sources))
+        }
+
         let mut entries = Vec::new();
         for ch in &sw.channels {
             let mut seen = HashSet::new();
@@ -55,121 +72,138 @@ impl Show {
                     last_check,
                     local_version,
                     version_type,
+                    instance_description: desc_from_params(&ch.sources, &sw.source_configs, sk),
                 });
             }
         }
         Ok(entries)
     }
 
-    /// Build a merge summary string for a channel given its source entries.
-    fn channel_summary(ch_name: &str, entries: &[SourceEntry]) -> Option<String> {
-        // Collect non-text entries, group by type, pick latest per type
-        let mut by_type: Vec<(&str, &str)> = Vec::new(); // (version, type)
-        let mut has_update = false;
-        for e in entries {
-            if e.channel_name != ch_name {
-                continue;
-            }
-            if e.version_type == version::TYPE_TEXT {
-                continue;
-            }
-            let v = match e.version_info.as_deref() {
-                Some(v) => v,
-                None => continue,
-            };
-
-            if !has_update {
-                has_update = instckr_core::is_update_available(
-                    Some(v),
-                    e.local_version.as_deref(),
-                    &e.version_type,
-                );
-            }
-
-            // Update or insert in by_type
-            let pos = by_type.iter().position(|(_, t)| *t == e.version_type);
-            if let Some(pos) = pos {
-                let (existing, _) = by_type[pos];
-                if version::is_greater(v, existing, &e.version_type) {
-                    by_type[pos] = (v, &e.version_type);
-                }
-            } else {
-                by_type.push((v, &e.version_type));
-            }
-        }
-
-        if by_type.is_empty() {
-            None
-        } else {
-            let parts: Vec<String> = by_type
-                .iter()
-                .map(|(v, t)| format!("[{}] {}", t, v.magenta()))
-                .collect();
-            let mut result = parts.join(", ");
-            if has_update {
-                result = format!("{} {}", result, "(update available)".bright_black());
-            }
-            Some(result)
-        }
-    }
-
     /// Render output as colored human-readable text.
     fn output_text(&self, sw: &Software, entries: &[SourceEntry]) {
         println!("{} {} [{}]", "Name:".bold(), sw.name, sw.id.cyan());
+        if let Some(ref d) = sw.description
+            && !d.is_empty()
+        {
+            println!("{} {}", "Description:".bold(), d);
+        }
 
         println!("{}", "Channels:".bold());
+
+        if sw.channels.is_empty() {
+            println!("    {}", "(no channel configured)".bright_black());
+            return;
+        }
+
+        // Build a map of channel name → description for quick lookup
+        let ch_desc: std::collections::HashMap<&str, &str> = sw
+            .channels
+            .iter()
+            .filter_map(|ch| {
+                ch.description
+                    .as_deref()
+                    .filter(|d| !d.is_empty())
+                    .map(|d| (ch.name.as_str(), d))
+            })
+            .collect();
+
+        // Build a set of channel names that have runtime entries
+        let active_channels: std::collections::HashSet<&str> =
+            entries.iter().map(|e| e.channel_name.as_str()).collect();
 
         let mut i = 0;
         while i < entries.len() {
             let ch_name = &entries[i].channel_name;
-            println!("    {}", ch_name.green());
 
-            // Merge summary line
-            if let Some(summary) = Self::channel_summary(ch_name, entries) {
-                println!("        -> {summary}");
+            // Channel header line
+            if let Some(d) = ch_desc.get(ch_name.as_str()) {
+                println!(
+                    "    {} {}",
+                    ch_name.green(),
+                    format!("- {d}").bright_black()
+                );
+            } else {
+                println!("    {}", ch_name.green());
+            }
+
+            // Check if any source in this channel has an update available
+            let mut ch_has_update = false;
+            let mut j = i;
+            while j < entries.len() && entries[j].channel_name == *ch_name {
+                if instckr_core::is_update_available(
+                    entries[j].version_info.as_deref(),
+                    entries[j].local_version.as_deref(),
+                    &entries[j].version_type,
+                ) {
+                    ch_has_update = true;
+                    break;
+                }
+                j += 1;
+            }
+            if ch_has_update {
+                println!("        {}", "(update available)".bright_black());
             }
 
             while i < entries.len() && entries[i].channel_name == *ch_name {
                 let src_name = entries[i].source_name.green();
-                match &entries[i].version_info {
-                    Some(ver) => {
-                        let check = entries[i].last_check.as_deref().unwrap_or("unknown");
-                        let update_available = instckr_core::is_update_available(
-                            Some(ver.as_str()),
-                            entries[i].local_version.as_deref(),
-                            &entries[i].version_type,
-                        );
-                        let ty_label = Self::type_label(&entries[i].version_type);
-                        if update_available {
-                            println!(
-                                "        {} ({}) {} {} {}",
-                                src_name,
-                                ty_label,
-                                "(update available)".bright_black(),
-                                ver.magenta().bold(),
-                                format!("(checked at {check})").bright_black()
-                            );
-                        } else {
-                            println!(
-                                "        {} ({}): {} {}",
-                                src_name,
-                                ty_label,
-                                ver.magenta(),
-                                format!("(checked at {check})").bright_black()
-                            );
-                        }
-                    }
-                    None => {
-                        let ty_label = Self::type_label(&entries[i].version_type);
-                        println!(
-                            "        {} ({}): {}",
-                            src_name,
-                            ty_label,
-                            "-".bright_black()
-                        );
-                    }
+                let has_ver = entries[i].version_info.is_some();
+                let has_local = entries[i].local_version.is_some();
+
+                // Source line: name + optional inline description
+                if let Some(ref d) = entries[i].instance_description
+                    && !d.is_empty()
+                {
+                    println!("        {} {}", src_name, format!("- {d}").bright_black());
+                } else {
+                    println!("        {}", src_name);
                 }
+
+                println!(
+                    "            {} {}",
+                    "Version Type:".bold(),
+                    Self::type_label(&entries[i].version_type)
+                );
+
+                if let Some(ref ver) = entries[i].version_info {
+                    println!("            {} {}", "Latest Version:".bold(), ver.magenta());
+                }
+
+                if let Some(ref local) = entries[i].local_version {
+                    println!("            {} {}", "Local Version:".bold(), local);
+                }
+
+                if let Some(ref check) = entries[i].last_check {
+                    println!(
+                        "            {} {}",
+                        "Checked at:".bold(),
+                        check.as_str().bright_black()
+                    );
+                }
+
+                if !has_ver && !has_local {
+                    println!(
+                        "            {}",
+                        "(version info not available)".bright_black()
+                    );
+                }
+
                 i += 1;
+            }
+        }
+
+        // Channels without any source configured
+        for ch in &sw.channels {
+            if !active_channels.contains(ch.name.as_str()) {
+                if let Some(d) = ch_desc.get(ch.name.as_str()) {
+                    println!(
+                        "    {} {}",
+                        ch.name.green(),
+                        format!("- {d}").bright_black()
+                    );
+                } else {
+                    println!("    {}", ch.name.green());
+                }
+                println!("        {}", "(no source configured)".bright_black());
             }
         }
     }
@@ -186,6 +220,12 @@ impl Show {
 
     /// Render output as a JSON object.
     fn output_json(&self, sw: &Software, entries: &[SourceEntry]) {
+        let ch_desc: std::collections::HashMap<&str, &str> = sw
+            .channels
+            .iter()
+            .filter_map(|ch| ch.description.as_deref().map(|d| (ch.name.as_str(), d)))
+            .collect();
+
         let mut channels: Vec<serde_json::Value> = Vec::new();
 
         let mut i = 0;
@@ -199,27 +239,38 @@ impl Show {
                     entries[i].local_version.as_deref(),
                     &entries[i].version_type,
                 );
-                sources.push(serde_json::json!({
+                let mut source_obj = serde_json::json!({
                     "name": entries[i].source_name,
                     "type": entries[i].version_type,
                     "version_info": entries[i].version_info,
                     "last_check": entries[i].last_check,
                     "update_available": update_available,
-                }));
+                });
+                if let Some(ref d) = entries[i].instance_description {
+                    source_obj["description"] = serde_json::Value::String(d.clone());
+                }
+                sources.push(source_obj);
                 i += 1;
             }
 
-            channels.push(serde_json::json!({
+            let mut ch_obj = serde_json::json!({
                 "name": ch_name,
                 "sources": sources,
-            }));
+            });
+            if let Some(d) = ch_desc.get(ch_name.as_str()) {
+                ch_obj["description"] = serde_json::Value::String(d.to_string());
+            }
+            channels.push(ch_obj);
         }
 
-        let output = serde_json::json!({
+        let mut output = serde_json::json!({
             "name": sw.name,
             "id": sw.id,
             "channels": channels,
         });
+        if let Some(ref d) = sw.description {
+            output["description"] = serde_json::Value::String(d.clone());
+        }
 
         println!(
             "{}",

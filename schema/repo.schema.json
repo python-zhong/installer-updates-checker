@@ -26,6 +26,10 @@
                         "description": "Base source type: a built-in type (github-release, winget, etc.) or another custom source name.",
                         "type": "string"
                     },
+                    "description": {
+                        "description": "User-editable description for this custom source template.",
+                        "type": "string"
+                    },
                     "args": {
                         "description": "Parameters that must be supplied when using this custom source in a software definition.",
                         "type": "array",
@@ -39,6 +43,10 @@
                                 "required": {
                                     "description": "Whether this parameter is required.",
                                     "type": "boolean"
+                                },
+                                "description": {
+                                    "description": "User-editable description for this argument.",
+                                    "type": "string"
                                 }
                             },
                             "required": ["name", "required"],
@@ -101,6 +109,10 @@
                         "type": "string",
                         "examples": ["7-Zip"]
                     },
+                    "description": {
+                        "description": "User-editable description for this software entry.",
+                        "type": "string"
+                    },
                     "sources": {
                         "description": "Software-level source configurations. Inherited by channels; can be overridden per channel.",
                         "type": "object",
@@ -117,6 +129,10 @@
                                     "type": "string",
                                     "examples": ["stable", "beta", "nightly"]
                                 },
+                                "description": {
+                                    "description": "User-editable description for this channel.",
+                                    "type": "string"
+                                },
                                 "sources": {
                                     "description": "Channel-level source configurations. If omitted, the channel inherits software-level sources.",
                                     "type": "object",
@@ -128,7 +144,7 @@
                         }
                     }
                 },
-                "required": ["id", "name", "channels"],
+                "required": ["id", "name"],
                 "additionalProperties": false
             }
         }
@@ -170,6 +186,7 @@
                 "description": "Fetches the latest release from a GitHub repository and extracts the version from the tag name or release title.\n\nIf version-regex does not match the latest release, falls back to listing all releases and returns the newest match. Pre-releases are skipped during fallback unless include-prerelease is true.",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "repo": {
                         "type": "string",
                         "description": "GitHub repository in owner/repo format.",
@@ -216,6 +233,7 @@
                 "description": "Fetches git tags from a GitHub repository and extracts the version from the tag name. Useful when a project tags their repo but does not use GitHub Releases.",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "repo": {
                         "type": "string",
                         "description": "GitHub repository in owner/repo format.",
@@ -252,6 +270,7 @@
                 "description": "Retrieves the latest commit SHA from a GitHub repository branch. Useful for tracking development builds.",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "repo": {
                         "type": "string",
                         "description": "GitHub repository in owner/repo format.",
@@ -293,6 +312,7 @@
                 "description": "Scrapes the text content of an element matched by a CSS selector from a web page, then extracts the version via regex.",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "url": {
                         "type": "string",
                         "description": "Target web page URL.",
@@ -313,11 +333,6 @@
                         "type": "boolean",
                         "description": "If true, regex searches the entire element HTML (including attributes) instead of just inner text.",
                         "default": false
-                    },
-                    "no-browser-ua": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
                     },
                     "headers": {
                         "type": "object",
@@ -341,6 +356,7 @@
                 "description": "Fetches the full text of a web page and searches for the version pattern.",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "url": {
                         "type": "string",
                         "description": "Target web page URL.",
@@ -352,11 +368,6 @@
                         "examples": ["(?P<version>[0-9.]+)"]
                     },
                     "version-type": { "$ref": "#/$defs/version-type-def" },
-                    "no-browser-ua": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
-                    },
                     "headers": {
                         "type": "object",
                         "additionalProperties": { "type": "string" },
@@ -378,6 +389,7 @@
                 "description": "Sends a HEAD request to a fixed URL. Determines the version from:\n- version-in-url: extract from final URL after redirects\n- version-in-filename: extract from filename (URL path or Content-Disposition header)\n- otherwise: use Last-Modified or Date response header (formatted as YYYY-MM-DD HH:MM:SS)",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "url": {
                         "type": "string",
                         "description": "Target file URL.",
@@ -392,11 +404,6 @@
                         "type": "string",
                         "description": "Regex with (?P<version>...) to extract version from final URL. Mutually exclusive with version-in-filename.",
                         "examples": ["/(?P<version>[0-9.]+)/"]
-                    },
-                    "no-browser-ua": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
                     },
                     "version-type": { "$ref": "#/$defs/version-type-def" },
                     "headers": {
@@ -420,6 +427,7 @@
                 "description": "Executes an external command and extracts the version from its standard output.",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "version-regex": {
                         "type": "string",
                         "description": "Regex with (?P<version>...) to extract version from stdout.",
@@ -459,6 +467,7 @@
                 "description": "Fetches JSON from a URL and extracts a value using a dot-separated path.",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "url": {
                         "type": "string",
                         "description": "Target URL returning JSON.",
@@ -485,11 +494,6 @@
                         "type": "string",
                         "description": "Request body. Implies POST when method is not explicitly set."
                     },
-                    "no-browser-ua": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
-                    },
                     "headers": {
                         "type": "object",
                         "additionalProperties": { "type": "string" },
@@ -512,6 +516,7 @@
                 "description": "Queries the Windows Package Manager (WinGet) cache for the latest version. Uses WinGet Source V2 index (source2.msix).",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "winget-id": {
                         "type": "string",
                         "description": "WinGet package identifier.",
@@ -543,6 +548,7 @@
                 "description": "Fetches the best release for a SourceForge project using the best_release.json API and extracts the version from the filename.",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "project": {
                         "type": "string",
                         "description": "SourceForge project name.",
@@ -575,6 +581,7 @@
                 "description": "Fetches a web page, discovers <script src=\"...\"> tags, fetches the matching scripts, and extracts the version from the combined JavaScript content.",
                 "type": "object",
                 "properties": {
+                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
                     "url": {
                         "type": "string",
                         "description": "Target web page URL.",
@@ -591,11 +598,6 @@
                         "examples": ["myAppVersion\\s*=\\s*\"(?P<version>[\\d.]+)\""]
                     },
                     "version-type": { "$ref": "#/$defs/version-type-def" },
-                    "no-browser-ua": {
-                        "type": "boolean",
-                        "default": false,
-                        "description": "Send instckr/0.0.1 User-Agent instead of a browser-like one."
-                    },
                     "headers": {
                         "type": "object",
                         "additionalProperties": { "type": "string" },

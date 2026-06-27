@@ -76,7 +76,15 @@
         "refreshVersionStatusDesc": "Copy cached version data from current.db to local.db for selected items",
         "refreshed": "Refreshed",
         "refreshNotChecked": "{{count}} entries have no cached data yet (run Check Updates first)",
-        "noOutdatedToRefresh": "No entries with pending updates — run Check Updates first"
+        "noOutdatedToRefresh": "No entries with pending updates — run Check Updates first",
+        "details": "Details",
+        "detailsTitle": "Software Details",
+        "noDescription": "No description",
+        "detailsLatest": "Latest:",
+        "localVersion": "Local:",
+        "checked": "Checked:",
+        "updateAvailable": "Update available",
+        "upToDate": "Up to date"
     },
     "menu": {
         "file": "&File",
@@ -146,7 +154,6 @@
         "headersPlaceholder": "Key",
         "headerValuePlaceholder": "Value",
         "addHeader": "Add Header",
-        "noBrowserUA": "Send instckr/0.0.1 as User-Agent (omit browser UA)",
         "onlyBody": "Only show &lt;body&gt;",
         "loaded": "Loaded — click a tag to select",
         "selected": "Selected <{{tag}}>",
@@ -219,6 +226,8 @@
         "editConfig": "Edit Config",
         "deleteConfig": "Delete Config",
         "confirmDeleteConfig": "Delete config defaults for '{{type}}'?",
+        "confirmDeleteSource": "Delete source '{{kind}}'?",
+        "confirmDeleteSourceInChannel": "Delete source '{{kind}}' in channel '{{channelName}}'?",
         "configSourceType": "Source Type",
         "editConfigParams": "Edit Config Parameters",
         "noConfigDefaults": "No repo-level config defaults.",
@@ -235,6 +244,13 @@
         "noConditions": "No conditional parameters.",
         "editCondition": "Edit Condition",
         "removeCondition": "Remove",
-        "confirmRemoveCondition": "Remove condition (arg='{{arg}}', cond='{{cond}}')?"
+        "confirmRemoveCondition": "Remove condition (arg='{{arg}}', cond='{{cond}}')?",
+        "description": "Description",
+        "softwareDescription": "Software Description",
+        "channelDescription": "Channel Description",
+        "sourceDescription": "Source Description",
+        "costomSourceDescription": "Custom Source Description",
+        "argDescription": "Arg Description",
+        "costomArgDescription": "Arg Description"
     }
 }

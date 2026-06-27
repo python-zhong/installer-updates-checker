@@ -11,13 +11,7 @@
 Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
 ```
 
-如果设置了 `no-browser-ua = true`，则发送：
-
-```
-instckr/0.0.1
-```
-
-如果两个都被拦截，可以通过 `headers` 参数覆盖 User-Agent：
+如果该 UA 被拦截，可以通过 `headers` 参数覆盖 User-Agent：
 
 ```toml
 [softwares.sources.webpage-tag.headers]
@@ -27,9 +21,6 @@ User-Agent = "curl/8.19.0"
 这样设置是跨平台有效的，因为只改变了头部值，TLS 栈仍然是平台原生实现的
 （Windows 用 schannel、macOS 用 SecureTransport、Linux 用 OpenSSL），
 与各平台上 `curl` 使用的 TLS 栈一致，不会被指纹检测标记为不匹配。
-
-**为什么不默认用 curl 风格的 User-Agent？** 有些网站会拦截非浏览器 UA，
-所以默认使用浏览器 UA 是最佳折中方案。
 
 ## instckr 使用什么 TLS 库？
 
@@ -44,16 +35,6 @@ User-Agent = "curl/8.19.0"
 - 复用系统证书存储（无需管理 CA 包）
 - 不同平台有不同的 TLS 指纹，反爬系统更难标记
 - rustls 在所有平台上指纹完全一致，容易被识别
-
-## 应该设置 `no-browser-ua = true` 吗？
-
-仅当网站明确拒绝浏览器 User-Agent 时才需要。大多数情况下默认（浏览器 UA）
-效果更好，因为：
-
-- 很多 CDN 和 WAF 期望看到 `Mozilla/5.0` 前缀
-- `instckr/0.0.1` 容易被拦截
-
-此选项适用于那些对浏览器和其他客户端返回不同内容的网站。
 
 ## CSS 选择器不匹配，如何调试？
 

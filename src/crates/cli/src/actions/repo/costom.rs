@@ -1,3 +1,4 @@
+use colored::Colorize;
 use toml_edit::{InlineTable, Table, value};
 
 use anstream::println;
@@ -7,7 +8,12 @@ use instckr_core::RuntimeError;
 use super::ValueType;
 use super::helpers;
 
-pub fn add(runtime: &Runtime, name: &str, base: &str) -> Result<(), RuntimeError> {
+pub fn add(
+    runtime: &Runtime,
+    name: &str,
+    base: &str,
+    description: Option<&str>,
+) -> Result<(), RuntimeError> {
     let mut doc = helpers::read_doc(runtime)?;
     let sources = helpers::costom_sources_mut(&mut doc);
 
@@ -20,6 +26,11 @@ pub fn add(runtime: &Runtime, name: &str, base: &str) -> Result<(), RuntimeError
     let mut entry = Table::new();
     entry["name"] = value(name);
     entry["base"] = value(base);
+    if let Some(d) = description
+        && !d.is_empty()
+    {
+        entry["description"] = value(d);
+    }
 
     if instckr_core::param_hints_for(base).is_none() {
         return Err(RuntimeError::InvalidConfig(format!(
@@ -29,7 +40,10 @@ pub fn add(runtime: &Runtime, name: &str, base: &str) -> Result<(), RuntimeError
 
     sources.push(entry);
     helpers::write_doc(runtime, &doc)?;
-    println!("  Added custom source '{name}' (base: {base})");
+    println!(
+        "{} custom source '{name}' (base: {base})",
+        "Added".green().bold()
+    );
     Ok(())
 }
 
@@ -38,10 +52,11 @@ pub fn modify(
     name: &str,
     new_name: Option<&str>,
     new_base: Option<&str>,
+    new_description: Option<&str>,
 ) -> Result<(), RuntimeError> {
-    if new_name.is_none() && new_base.is_none() {
+    if new_name.is_none() && new_base.is_none() && new_description.is_none() {
         return Err(RuntimeError::RepoDirError(
-            "at least one of --new-name or --new-base must be provided".to_string(),
+            "at least one of --new-name, --new-base, or --description must be provided".to_string(),
         ));
     }
 
@@ -70,6 +85,15 @@ pub fn modify(
         }
         entry["base"] = value(b);
     }
+    match new_description {
+        Some(d) if !d.is_empty() => {
+            entry["description"] = value(d);
+        }
+        Some(_) => {
+            entry.remove("description");
+        }
+        None => {}
+    }
 
     helpers::write_doc(runtime, &doc)
 }
@@ -84,7 +108,7 @@ pub fn remove(runtime: &Runtime, name: &str) -> Result<(), RuntimeError> {
         )));
     }
     helpers::write_doc(runtime, &doc)?;
-    println!("  Removed custom source '{name}'");
+    println!("{} custom source '{name}'", "Removed".green().bold());
     Ok(())
 }
 
@@ -93,6 +117,7 @@ pub fn args_add(
     name: &str,
     arg_name: &str,
     required: bool,
+    description: Option<&str>,
 ) -> Result<(), RuntimeError> {
     let mut doc = helpers::read_doc(runtime)?;
     let sources = helpers::costom_sources_mut(&mut doc);
@@ -114,7 +139,53 @@ pub fn args_add(
     let mut a = Table::new();
     a["name"] = value(arg_name);
     a["required"] = value(required);
+    if let Some(d) = description
+        && !d.is_empty()
+    {
+        a["description"] = value(d);
+    }
     args.push(a);
+    helpers::write_doc(runtime, &doc)
+}
+
+pub fn args_modify(
+    runtime: &Runtime,
+    name: &str,
+    arg_name: &str,
+    required: Option<bool>,
+    description: Option<&str>,
+) -> Result<(), RuntimeError> {
+    if required.is_none() && description.is_none() {
+        return Err(RuntimeError::RepoDirError(
+            "at least --required or --description must be provided".to_string(),
+        ));
+    }
+    let mut doc = helpers::read_doc(runtime)?;
+    let sources = helpers::costom_sources_mut(&mut doc);
+    let entry = helpers::find_costom_mut(sources, name)?;
+    let args = entry["args"]
+        .as_array_of_tables_mut()
+        .ok_or_else(|| RuntimeError::RepoDirError(format!("no args defined for '{name}'")))?;
+    let a = args
+        .iter_mut()
+        .find(|t| t["name"].as_str() == Some(arg_name))
+        .ok_or_else(|| {
+            RuntimeError::RepoDirError(format!(
+                "arg '{arg_name}' not found in custom source '{name}'"
+            ))
+        })?;
+    if let Some(r) = required {
+        a["required"] = value(r);
+    }
+    match description {
+        Some(d) if !d.is_empty() => {
+            a["description"] = value(d);
+        }
+        Some(_) => {
+            a.remove("description");
+        }
+        None => {}
+    }
     helpers::write_doc(runtime, &doc)
 }
 

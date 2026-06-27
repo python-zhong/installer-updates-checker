@@ -173,6 +173,7 @@ fn resolve_kind_unknown_costom_returns_error() {
 fn resolve_kind_costom_with_base() {
     let sources = vec![CostomSource {
         name: "my-gh".into(),
+        description: None,
         base: SourceKind::GitHubRelease,
         args: HashMap::new(),
         params: HashMap::new(),
