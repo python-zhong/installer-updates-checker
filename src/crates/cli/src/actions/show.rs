@@ -23,6 +23,7 @@ struct SourceEntry {
     version_info: Option<String>,
     last_check: Option<String>,
     local_version: Option<String>,
+    download_urls: Option<String>,
     version_type: String,
     instance_description: Option<String>,
 }
@@ -61,7 +62,7 @@ impl Show {
                 if !seen.insert(sk) {
                     continue;
                 }
-                let (version_info, last_check, local_version, version_type) =
+                let (version_info, last_check, local_version, download_urls, version_type) =
                     instckr_core::db_query::fetch_source_info(
                         current_db, local_db, sw, &ch.name, sk,
                     )?;
@@ -71,6 +72,7 @@ impl Show {
                     version_info,
                     last_check,
                     local_version,
+                    download_urls,
                     version_type,
                     instance_description: desc_from_params(&ch.sources, &sw.source_configs, sk),
                 });
@@ -180,6 +182,23 @@ impl Show {
                     );
                 }
 
+                // Download URLs
+                if let Some(ref urls_json) = entries[i].download_urls
+                    && let Ok(entries_list) =
+                        serde_json::from_str::<Vec<serde_json::Value>>(urls_json)
+                {
+                    for (idx, entry) in entries_list.iter().enumerate() {
+                        let url = entry["url"].as_str().unwrap_or("");
+                        let desc = entry["description"].as_str();
+                        match desc {
+                            Some(d) if !d.is_empty() => {
+                                println!("            (#{}) {}: {}", idx + 1, d, url.cyan(),)
+                            }
+                            _ => println!("            (#{}) {}", idx + 1, url.cyan(),),
+                        }
+                    }
+                }
+
                 if !has_ver && !has_local {
                     println!(
                         "            {}",
@@ -248,6 +267,11 @@ impl Show {
                 });
                 if let Some(ref d) = entries[i].instance_description {
                     source_obj["description"] = serde_json::Value::String(d.clone());
+                }
+                if let Some(ref urls_json) = entries[i].download_urls
+                    && let Ok(parsed) = serde_json::from_str::<serde_json::Value>(urls_json)
+                {
+                    source_obj["download_urls"] = parsed;
                 }
                 sources.push(source_obj);
                 i += 1;

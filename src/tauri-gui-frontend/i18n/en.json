@@ -83,6 +83,7 @@
         "detailsLatest": "Latest:",
         "localVersion": "Local:",
         "checked": "Checked:",
+        "downloadUrl": "Download:",
         "updateAvailable": "Update available",
         "upToDate": "Up to date"
     },
@@ -251,6 +252,17 @@
         "sourceDescription": "Source Description",
         "costomSourceDescription": "Custom Source Description",
         "argDescription": "Arg Description",
-        "costomArgDescription": "Arg Description"
+        "costomArgDescription": "Arg Description",
+        "downloadUrls": "Download URLs",
+        "downloadUrlType": "Type",
+        "downloadUrlValue": "URL / Pattern",
+        "downloadUrlPrefixType": "Prefix Type",
+        "downloadUrlDescription": "Description",
+        "addDownloadUrl": "Add Download URL",
+        "noDownloadUrls": "No download URLs configured.",
+        "confirmDeleteDownloadUrl": "Delete this download URL entry?",
+        "downloadUrlTemplateHints": "Placeholders:",
+        "downloadUrlSpecialHints": "Special:",
+        "downloadUrlGlobHint": "Matches release asset filenames. Use * and ? wildcards."
     }
 }

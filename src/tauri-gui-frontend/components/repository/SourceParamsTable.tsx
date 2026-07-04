@@ -43,7 +43,9 @@ function SourceParamsTable({
     t: (key: string, vars?: Record<string, string | number>) => string;
     compact?: boolean;
 }) {
-    const entries = Object.entries(params).filter(([k]) => k !== "description");
+    const entries = Object.entries(params).filter(
+        ([k]) => k !== "description" && k !== "download-url" && k !== "download",
+    );
     const sourceDescription = params.description as string | undefined;
     return (
         <div style={{ marginTop: compact ? 2 : 4 }}>

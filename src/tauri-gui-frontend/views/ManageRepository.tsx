@@ -283,8 +283,7 @@ export default function ManageRepository() {
                                             kind,
                                             params,
                                             swSources: sw.sources as
-                                                | Record<string, Record<string, unknown>>
-                                                | undefined,
+                                                Record<string, Record<string, unknown>> | undefined,
                                         })
                                     }
                                     onDeleteSource={(channelName, kind) => {
@@ -631,14 +630,35 @@ export default function ManageRepository() {
                     params={showEditSrc.params}
                     swSources={showEditSrc.swSources}
                     configDefaults={repoData?.config}
-                    onSave={(kind, params) =>
-                        callCmd("update_source", {
+                    onSave={async (kind, params, downloadEntries) => {
+                        const { invoke } = await import("@tauri-apps/api/core");
+                        const base = {
                             swId: showEditSrc.swId,
                             channelName: showEditSrc.channelName,
                             kind,
+                        };
+                        // Save download entries first (channel only)
+                        if (showEditSrc.channelName) {
+                            await invoke("set_download_entries", {
+                                ...base,
+                                entriesJson: JSON.stringify(
+                                    (downloadEntries || []).map((e) => ({
+                                        url: e.url || null,
+                                        url_raw: e.url_raw || null,
+                                        glob: e.glob || null,
+                                        prefix_type: e.prefix_type || null,
+                                        description: e.description || null,
+                                    })),
+                                ),
+                            });
+                        }
+                        // Then update regular params
+                        await invoke("update_source", {
+                            ...base,
                             paramsJson: JSON.stringify(params),
-                        })
-                    }
+                        });
+                        await loadRepo();
+                    }}
                     onClose={() => setShowEditSrc(null)}
                     t={t}
                 />

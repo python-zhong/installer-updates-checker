@@ -207,6 +207,70 @@ pub enum ChannelSourceCmd {
         channel_name: String,
         source_type: String,
     },
+    /// Manage download URLs for a channel source
+    #[command(name = "download-url", styles = CLAP_STYLING)]
+    DlUrl {
+        #[command(subcommand)]
+        command: ChannelSourceDownloadCmd,
+    },
+}
+
+// -- channel source download subcommands --------------------------------------
+
+#[derive(Debug, clap::Subcommand)]
+pub enum ChannelSourceDownloadCmd {
+    /// Add a download URL entry to a channel source
+    Add {
+        id: String,
+        channel_name: String,
+        source_type: String,
+        /// Template URL with {key} placeholders
+        #[arg(long)]
+        url: Option<String>,
+        /// Literal URL, no expansion
+        #[arg(long)]
+        url_raw: Option<String>,
+        /// Glob pattern matching github-release assets
+        #[arg(long)]
+        glob: Option<String>,
+        /// Pre-computed URL prefix shortcut
+        #[arg(long)]
+        prefix_type: Option<String>,
+        /// Human-readable description of this download
+        #[arg(long)]
+        description: Option<String>,
+    },
+    /// Modify a download URL entry
+    Modify {
+        id: String,
+        channel_name: String,
+        source_type: String,
+        /// 1-based index of the download entry to modify
+        index: usize,
+        /// New template URL
+        #[arg(long)]
+        url: Option<String>,
+        /// New literal URL
+        #[arg(long)]
+        url_raw: Option<String>,
+        /// New glob pattern
+        #[arg(long)]
+        glob: Option<String>,
+        /// New prefix-type
+        #[arg(long)]
+        prefix_type: Option<String>,
+        /// New description
+        #[arg(long)]
+        description: Option<String>,
+    },
+    /// Remove a download URL entry from a channel source
+    Remove {
+        id: String,
+        channel_name: String,
+        source_type: String,
+        /// 1-based index of the download entry to remove
+        index: usize,
+    },
 }
 
 // -- [[sources]] custom source subcommands -----------------------------------
@@ -513,6 +577,68 @@ impl Action for Repo {
                                 "  Removed source '{source_type}' from '{id}' channel '{channel_name}'"
                             );
                         }
+                        ChannelSourceCmd::DlUrl { command } => match command {
+                            ChannelSourceDownloadCmd::Add {
+                                id,
+                                channel_name,
+                                source_type,
+                                url,
+                                url_raw,
+                                glob,
+                                prefix_type,
+                                description,
+                            } => {
+                                source::download_add(
+                                    runtime,
+                                    id,
+                                    channel_name,
+                                    source_type,
+                                    url.as_deref(),
+                                    url_raw.as_deref(),
+                                    glob.as_deref(),
+                                    prefix_type.as_deref(),
+                                    description.as_deref(),
+                                )?;
+                            }
+                            ChannelSourceDownloadCmd::Modify {
+                                id,
+                                channel_name,
+                                source_type,
+                                index,
+                                url,
+                                url_raw,
+                                glob,
+                                prefix_type,
+                                description,
+                            } => {
+                                source::download_modify(
+                                    runtime,
+                                    id,
+                                    channel_name,
+                                    source_type,
+                                    *index,
+                                    url.as_deref(),
+                                    url_raw.as_deref(),
+                                    glob.as_deref(),
+                                    prefix_type.as_deref(),
+                                    description.as_deref(),
+                                )?;
+                            }
+                            ChannelSourceDownloadCmd::Remove {
+                                id,
+                                channel_name,
+                                source_type,
+                                index,
+                            } => {
+                                source::download_remove(
+                                    runtime,
+                                    id,
+                                    channel_name,
+                                    source_type,
+                                    *index,
+                                )?;
+                            }
+                        },
                     },
                 },
             },

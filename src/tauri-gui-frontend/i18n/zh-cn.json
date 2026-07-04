@@ -83,6 +83,7 @@
         "detailsLatest": "最新：",
         "localVersion": "本地：",
         "checked": "检查于：",
+        "downloadUrl": "下载地址：",
         "updateAvailable": "有更新",
         "upToDate": "已最新"
     },
@@ -250,6 +251,17 @@
         "channelDescription": "频道描述",
         "sourceDescription": "数据源描述",
         "costomSourceDescription": "自定义源描述",
-        "argDescription": "变量描述"
+        "argDescription": "变量描述",
+        "downloadUrls": "下载地址",
+        "downloadUrlType": "类型",
+        "downloadUrlValue": "URL / 模式",
+        "downloadUrlPrefixType": "前缀类型",
+        "downloadUrlDescription": "描述",
+        "addDownloadUrl": "添加下载地址",
+        "noDownloadUrls": "未配置下载地址。",
+        "confirmDeleteDownloadUrl": "要删除此下载地址条目吗？",
+        "downloadUrlTemplateHints": "可用占位符：",
+        "downloadUrlSpecialHints": "特殊语法：",
+        "downloadUrlGlobHint": "匹配 release 资源文件名。使用 * 和 ? 通配符。"
     }
 }

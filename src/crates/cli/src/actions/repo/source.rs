@@ -252,3 +252,203 @@ pub fn channel_remove(
     source_remove_from_table(helpers::sources_mut(ch), source_type)?;
     helpers::write_doc(runtime, &doc)
 }
+
+// -- Download URL management (channel sources only) ----------------------------
+
+fn validate_download_args(
+    url: Option<&str>,
+    url_raw: Option<&str>,
+    glob: Option<&str>,
+    is_add: bool,
+) -> Result<(), RuntimeError> {
+    let count = [url.is_some(), url_raw.is_some(), glob.is_some()]
+        .iter()
+        .filter(|&&x| x)
+        .count();
+    if is_add && count != 1 {
+        return Err(RuntimeError::RepoDirError(
+            "exactly one of --url, --url-raw, or --glob is required".to_string(),
+        ));
+    }
+    if !is_add && count > 1 {
+        return Err(RuntimeError::RepoDirError(
+            "only one of --url, --url-raw, or --glob can be specified".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn build_download_table(
+    url: Option<&str>,
+    url_raw: Option<&str>,
+    glob: Option<&str>,
+    prefix_type: Option<&str>,
+    description: Option<&str>,
+) -> toml_edit::Table {
+    let mut t = toml_edit::Table::new();
+    if let Some(u) = url {
+        t["url"] = toml_edit::value(u);
+    }
+    if let Some(r) = url_raw {
+        t["url-raw"] = toml_edit::value(r);
+    }
+    if let Some(g) = glob {
+        t["glob"] = toml_edit::value(g);
+    }
+    if let Some(p) = prefix_type {
+        t["prefix-type"] = toml_edit::value(p);
+    }
+    if let Some(d) = description {
+        t["description"] = toml_edit::value(d);
+    }
+    t
+}
+
+fn download_array_mut<'a>(
+    sources: &'a mut toml_edit::Table,
+    source_type: &str,
+) -> Result<&'a mut toml_edit::ArrayOfTables, RuntimeError> {
+    let src = helpers::find_source_mut(sources, source_type)?;
+    if !src.contains_key("download") {
+        src["download"] = toml_edit::Item::ArrayOfTables(toml_edit::ArrayOfTables::new());
+    }
+    match &mut src["download"] {
+        toml_edit::Item::ArrayOfTables(arr) => Ok(arr),
+        _ => Err(RuntimeError::RepoDirError(
+            "'download' is not an array of tables".to_string(),
+        )),
+    }
+}
+
+pub fn download_add(
+    runtime: &Runtime,
+    id: &str,
+    channel_name: &str,
+    source_type: &str,
+    url: Option<&str>,
+    url_raw: Option<&str>,
+    glob: Option<&str>,
+    prefix_type: Option<&str>,
+    description: Option<&str>,
+) -> Result<(), RuntimeError> {
+    validate_download_args(url, url_raw, glob, true)?;
+    let mut doc = helpers::read_doc(runtime)?;
+    let idx = {
+        let softwares = helpers::softwares_mut(&mut doc);
+        let entry = helpers::find_software_mut(softwares, id)?;
+        let ch = helpers::find_channel_mut(helpers::channels_mut(entry), channel_name)?;
+        let sources = helpers::sources_mut(ch);
+        let arr = download_array_mut(sources, source_type)?;
+        let tbl = build_download_table(url, url_raw, glob, prefix_type, description);
+        arr.push(tbl);
+        arr.len()
+    };
+    helpers::write_doc(runtime, &doc)?;
+    println!(
+        "{} download url #{} for {} - {} ({})",
+        "Added".green().bold(),
+        idx,
+        id.bold(),
+        channel_name.green(),
+        source_type,
+    );
+    Ok(())
+}
+
+pub fn download_modify(
+    runtime: &Runtime,
+    id: &str,
+    channel_name: &str,
+    source_type: &str,
+    index: usize,
+    url: Option<&str>,
+    url_raw: Option<&str>,
+    glob: Option<&str>,
+    prefix_type: Option<&str>,
+    description: Option<&str>,
+) -> Result<(), RuntimeError> {
+    validate_download_args(url, url_raw, glob, false)?;
+    let idx = index
+        .checked_sub(1)
+        .ok_or_else(|| RuntimeError::RepoDirError("index must be >= 1".to_string()))?;
+    let mut doc = helpers::read_doc(runtime)?;
+    let softwares = helpers::softwares_mut(&mut doc);
+    let entry = helpers::find_software_mut(softwares, id)?;
+    let ch = helpers::find_channel_mut(helpers::channels_mut(entry), channel_name)?;
+    let sources = helpers::sources_mut(ch);
+    let arr = download_array_mut(sources, source_type)?;
+    let total = arr.len();
+    let entry = arr.get_mut(idx).ok_or_else(|| {
+        RuntimeError::RepoDirError(format!(
+            "download url #{index} not found (only {total} entries exist)"
+        ))
+    })?;
+    if let Some(u) = url {
+        entry["url"] = toml_edit::value(u);
+        entry.remove("url-raw");
+        entry.remove("glob");
+    }
+    if let Some(r) = url_raw {
+        entry["url-raw"] = toml_edit::value(r);
+        entry.remove("url");
+        entry.remove("glob");
+    }
+    if let Some(g) = glob {
+        entry["glob"] = toml_edit::value(g);
+        entry.remove("url");
+        entry.remove("url-raw");
+    }
+    if let Some(p) = prefix_type {
+        entry["prefix-type"] = toml_edit::value(p);
+    }
+    if let Some(d) = description {
+        if d.is_empty() {
+            entry.remove("description");
+        } else {
+            entry["description"] = toml_edit::value(d);
+        }
+    }
+    helpers::write_doc(runtime, &doc)?;
+    println!(
+        "{} download url #{index} for {} - {} ({})",
+        "Modified".yellow().bold(),
+        id.bold(),
+        channel_name.green(),
+        source_type,
+    );
+    Ok(())
+}
+
+pub fn download_remove(
+    runtime: &Runtime,
+    id: &str,
+    channel_name: &str,
+    source_type: &str,
+    index: usize,
+) -> Result<(), RuntimeError> {
+    let idx = index
+        .checked_sub(1)
+        .ok_or_else(|| RuntimeError::RepoDirError("index must be >= 1".to_string()))?;
+    let mut doc = helpers::read_doc(runtime)?;
+    let softwares = helpers::softwares_mut(&mut doc);
+    let entry = helpers::find_software_mut(softwares, id)?;
+    let ch = helpers::find_channel_mut(helpers::channels_mut(entry), channel_name)?;
+    let sources = helpers::sources_mut(ch);
+    let arr = download_array_mut(sources, source_type)?;
+    if idx >= arr.len() {
+        return Err(RuntimeError::RepoDirError(format!(
+            "download url #{index} not found (only {} entries exist)",
+            arr.len()
+        )));
+    }
+    arr.remove(idx);
+    helpers::write_doc(runtime, &doc)?;
+    println!(
+        "{} download url #{index} from {} - {} ({})",
+        "Removed".red().bold(),
+        id.bold(),
+        channel_name.green(),
+        source_type,
+    );
+    Ok(())
+}

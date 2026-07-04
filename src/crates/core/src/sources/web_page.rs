@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -9,7 +10,7 @@ use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
-use crate::sources::Source;
+use crate::sources::{CheckResult, Source};
 
 /// When a compound selector (split by ` > `) fails to match, try to identify which
 /// sub-part caused the failure by testing cumulative prefixes against the document.
@@ -148,7 +149,7 @@ impl Source for WebPageTag {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::WebPageTag;
 
         let mut client_builder =
@@ -227,7 +228,20 @@ impl Source for WebPageTag {
             )
         })?;
 
-        Ok(version)
+        let mut metadata = HashMap::new();
+        metadata.insert("page_url".to_string(), self.params.url.clone());
+        if let Some(first_el) = candidates.first() {
+            let matched_text: String = first_el.text().collect();
+            metadata.insert("matched_text".to_string(), matched_text.clone());
+            metadata.insert("matched_html".to_string(), first_el.html());
+            metadata.insert("_raw".to_string(), matched_text);
+            metadata.insert("_html".to_string(), html_str);
+            // Collect all attributes of the first matched element
+            for (name, value) in first_el.value().attrs() {
+                metadata.insert(name.to_string(), value.to_string());
+            }
+        }
+        Ok(CheckResult { version, metadata })
     }
 }
 
@@ -286,7 +300,7 @@ impl Source for WebPageText {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::WebPageText;
 
         let mut client_builder =
@@ -343,6 +357,9 @@ impl Source for WebPageText {
                 )
             })?;
 
-        Ok(version)
+        let mut metadata = HashMap::new();
+        metadata.insert("page_url".to_string(), self.params.url.clone());
+        metadata.insert("_raw".to_string(), body);
+        Ok(CheckResult { version, metadata })
     }
 }

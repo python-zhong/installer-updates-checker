@@ -6,6 +6,7 @@ export interface ParamHint {
     required: boolean;
     choices: string[];
     description: string;
+    template_key: boolean;
 }
 
 export interface SourceSchema {

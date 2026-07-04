@@ -56,6 +56,92 @@ Descriptions are **edited** in:
 
 ---
 
+## Download URL `[[...download]]`
+
+Each source can define **download entries** — URLs with optional descriptions that are
+computed after a check run and stored in the database. They appear in `show` / GUI
+Dashboard detail modal.
+
+Three entry kinds (mutually exclusive — each entry must have exactly one):
+
+| Kind      | Key        | Description                                                |
+| --------- | ---------- | ---------------------------------------------------------- |
+| Template  | `url`      | `{key}` placeholders expanded from version/params/metadata |
+| Raw       | `url-raw`  | Literal URL, no expansion                                  |
+| Glob      | `glob`     | Glob pattern matched against github-release assets         |
+
+```toml
+[softwares.channels.sources.github-release]
+repo = "owner/repo"
+
+# Template URL with prefix shortcut
+[[softwares.channels.sources.github-release.download]]
+url = "program-{version}-x64.exe"
+prefix-type = "release-download"
+description = "Installer"
+
+# Raw URL
+[[softwares.channels.sources.github-release.download]]
+url-raw = "https://mirror.example.com/program-latest.exe"
+description = "Mirror"
+
+# Glob match (github-release only)
+[[softwares.channels.sources.github-release.download]]
+glob = "*-x64.zip"
+description = "Portable ZIP"
+```
+
+Shorthand for a single template URL without description:
+
+```toml
+download-url = "https://example.com/file-{version}.exe"
+```
+
+### Template variables
+
+| Syntax            | Meaning                                                 |
+| ----------------- | ------------------------------------------------------- |
+| `{version}`       | Detected version string                                 |
+| `{<key>}`         | Source param or metadata key (metadata > params)        |
+| `{json:<path>}`   | Navigate JSON response at dot-separated path (json src) |
+| `{re:<pattern>}`  | Apply regex to raw content, extract `value` group       |
+| `{sel:<css>}`     | CSS selector on page HTML, get text (webpage-tag)       |
+| `{sel:<css>@attr}`| CSS selector on page HTML, get attribute value          |
+
+### Prefix shortcuts
+
+`prefix-type` pre-computes common URL prefixes so you only write the filename part:
+
+| prefix-type        | Pre-computed URL base                          | Available for                                  |
+| ------------------ | ---------------------------------------------- | ---------------------------------------------- |
+| `release-download` | `…/releases/download/{tag}`                    | github-release                                 |
+| `tag-archive`      | `…/archive/refs/tags/{tag}`                    | github-tag                                     |
+| `commit-archive`   | `…/archive/{sha}`                              | github-repo                                    |
+| `repo-raw`         | `…/raw/refs/tags/{tag}` or `…/raw/{sha}`       | github-release/tag/repo                        |
+| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`                    | github-repo (when `branch` set)                |
+| `sf-download`      | SourceForge download base URL                  | sourceforge-release                            |
+| `url`              | Final URL without filename                     | fixed-link                                     |
+
+### Per-source metadata keys
+
+| Source              | Metadata keys                                                          |
+| ------------------- | ---------------------------------------------------------------------- |
+| `github-release`    | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url` |
+| `github-tag`        | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url` |
+| `github-repo`       | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url` |
+| `json`              | `raw_value` (value at json-path before regex)                          |
+| `sourceforge-release`| `filename`, `download_url`, `release_name`, `release_date`            |
+| `fixed-link`        | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length` |
+| `webpage-tag`       | `page_url`, `matched_text`, `matched_html`, element attributes (`href`, `src`, …) |
+| `webpage-text`      | `page_url`                                                             |
+| `webpage-script`    | `page_url`                                                             |
+| `winget`            | `winget_id`, `raw_version`                                             |
+| `external-command`  | —                                                                      |
+
+`{version}` is **always** available for every source type.
+
+---
+
 The final source configuration is merged from the **software level** and **channel level**. Channel-level parameters override software-level ones with the same key. When using custom sources (`[[sources]]`), `resolve_sources` recursively resolves and merges them.
 
 > **Tip:** When channel-level sources are identical to software-level ones, you can omit the `[softwares.channels.sources]` section entirely — the channel inherits the software-level sources automatically. Only add `[softwares.channels.sources]` when you need to override or add source types for a specific channel.

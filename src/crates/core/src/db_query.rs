@@ -4,8 +4,14 @@ use crate::repo::{Channel, Software, SourceKind, TOMLTable};
 use crate::version;
 
 /// A single row of source info in the list/show output.
-/// (version_info, last_check, local_version, version_type)
-pub type SourceInfo = (Option<String>, Option<String>, Option<String>, String);
+/// (version_info, last_check, local_version, download_urls, version_type)
+pub type SourceInfo = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+);
 
 /// Fetch version info, last check time, local version, and version type for a single source.
 pub fn fetch_source_info(
@@ -34,7 +40,11 @@ pub fn fetch_source_info(
     Ok((
         current.as_ref().map(|i| i.version_info.clone()),
         current.as_ref().map(|i| i.last_check.clone()),
-        local.map(|i| i.version_info),
+        local.as_ref().map(|i| i.version_info.clone()),
+        current
+            .as_ref()
+            .and_then(|i| i.download_urls.clone())
+            .or_else(|| local.as_ref().and_then(|i| i.download_urls.clone())),
         version_type,
     ))
 }

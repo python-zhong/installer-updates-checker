@@ -9,6 +9,7 @@ use crate::repo::{Channel, Software, SourceKind};
 pub struct LastCheckInfo {
     pub version_info: String,
     pub last_check: String,
+    pub download_urls: Option<String>,
 }
 
 /// A SQLite-backed database for persisting version check results.
@@ -34,6 +35,7 @@ impl SoftwareInfoDB {
                 source TEXT,
                 version_info TEXT,
                 last_check TEXT,
+                download_urls TEXT,
                 UNIQUE(id, channel, source)
             );",
         )?;
@@ -88,7 +90,7 @@ impl SoftwareInfoDB {
         source: &SourceKind,
     ) -> Result<Option<LastCheckInfo>, RuntimeError> {
         let mut stmt = self.conn.prepare(
-            "SELECT version_info, last_check FROM softwares WHERE id = ?1 AND channel = ?2 AND source = ?3",
+            "SELECT version_info, last_check, download_urls FROM softwares WHERE id = ?1 AND channel = ?2 AND source = ?3",
         )?;
         let mut rows = stmt.query(rusqlite::params![
             software.id,
@@ -99,9 +101,11 @@ impl SoftwareInfoDB {
             Some(row) => {
                 let version_info: String = row.get(0)?;
                 let last_check: String = row.get(1)?;
+                let download_urls: Option<String> = row.get(2)?;
                 Ok(Some(LastCheckInfo {
                     version_info,
                     last_check,
+                    download_urls,
                 }))
             }
             None => Ok(None),
@@ -116,14 +120,16 @@ impl SoftwareInfoDB {
         source: &SourceKind,
         version_info: &str,
         last_check: &str,
+        download_urls: Option<&str>,
     ) -> Result<(), RuntimeError> {
         self.conn.execute(
-            "INSERT INTO softwares (name, id, channel, source, version_info, last_check)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "INSERT INTO softwares (name, id, channel, source, version_info, last_check, download_urls)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT(id, channel, source) DO UPDATE SET
                 name = excluded.name,
                 version_info = excluded.version_info,
-                last_check = excluded.last_check",
+                last_check = excluded.last_check,
+                download_urls = excluded.download_urls",
             rusqlite::params![
                 software.name,
                 software.id,
@@ -131,6 +137,7 @@ impl SoftwareInfoDB {
                 source.to_string(),
                 version_info,
                 last_check,
+                download_urls,
             ],
         )?;
         Ok(())

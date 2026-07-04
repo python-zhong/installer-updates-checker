@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -7,7 +8,7 @@ use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
-use crate::sources::{APP_UA, Source};
+use crate::sources::{APP_UA, CheckResult, Source};
 
 /// Typed parameters for SourceForgeRelease.
 #[derive(Param)]
@@ -55,7 +56,7 @@ impl Source for SourceForgeRelease {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::SourceForgeRelease;
         let url = format!(
             "https://sourceforge.net/projects/{}/best_release.json",
@@ -123,6 +124,32 @@ impl Source for SourceForgeRelease {
                 )
             })?;
 
-        Ok(version)
+        let mut metadata = HashMap::new();
+        metadata.insert("filename".to_string(), filename.to_string());
+        if let Some(url) = json.pointer("/release/url").and_then(|v| v.as_str()) {
+            let full_url = format!("https://sourceforge.net{}", url);
+            metadata.insert("download_url".to_string(), full_url.clone());
+            // sf_download_prefix: strip the last path segment
+            if let Some(pos) = full_url.rfind('/') {
+                metadata.insert(
+                    "sf_download_prefix".to_string(),
+                    full_url[..pos].to_string(),
+                );
+            }
+        }
+        if let Some(name) = json.pointer("/release/name").and_then(|v| v.as_str()) {
+            metadata.insert("release_name".to_string(), name.to_string());
+        }
+        if let Some(date) = json
+            .pointer("/release/releasedate")
+            .and_then(|v| v.as_str())
+        {
+            metadata.insert("release_date".to_string(), date.to_string());
+        }
+        metadata.insert(
+            "_json".to_string(),
+            serde_json::to_string(&json).unwrap_or_default(),
+        );
+        Ok(CheckResult { version, metadata })
     }
 }

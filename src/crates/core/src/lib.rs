@@ -19,13 +19,15 @@ pub use config::parse_config;
 pub use database::{LastCheckInfo, SoftwareInfoDB};
 pub use params::{Param, ParamHint, ParamType};
 pub use repo::{
-    ArgDef, Channel, ConditionalParam, CostomSource, ParamCondition, Repository, Software,
-    SourceConfig, SourceKind, TOMLTable, resolve_kind, resolve_sources,
+    ArgDef, Channel, ConditionalParam, CostomSource, DownloadEntry, DownloadEntryConfig,
+    DownloadEntrySource, ParamCondition, Repository, Software, SourceConfig, SourceKind, TOMLTable,
+    format_download_urls, resolve_kind, resolve_sources,
 };
 pub use runtime::Runtime;
 pub use sources::{
-    ALL_BUILTIN_KINDS, APP_UA, BROWSER_UA, Source, dispatch_source, known_param_names_for,
-    param_hints_for, param_type, required_param_names_for, source_description_for,
+    ALL_BUILTIN_KINDS, APP_UA, BROWSER_UA, CheckResult, Source, dispatch_source,
+    known_param_names_for, param_hints_for, param_type, required_param_names_for,
+    source_description_for,
 };
 pub use version::{
     TYPE_DATE, TYPE_DATETIME, TYPE_DOTTED, TYPE_TEXT, all_same_type, compare_dotted_semantic,

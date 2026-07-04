@@ -9,6 +9,7 @@ pub struct ParamInfo {
     pub required: bool,
     pub choices: Vec<String>,
     pub description: String,
+    pub template_key: bool,
 }
 
 #[derive(Serialize)]
@@ -31,6 +32,7 @@ pub async fn get_source_schemas() -> Vec<SourceSchema> {
                     required: h.required,
                     choices: h.choices.iter().map(|s| s.to_string()).collect(),
                     description: h.description.to_string(),
+                    template_key: h.template_key,
                 })
                 .collect();
             SourceSchema {

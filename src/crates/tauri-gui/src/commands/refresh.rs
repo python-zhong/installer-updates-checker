@@ -53,7 +53,14 @@ pub async fn run_refresh(
                     .map_err(|e| e.to_string())?
                 {
                     local_db
-                        .update_info(sw, ch, sk, &info.version_info, &info.last_check)
+                        .update_info(
+                            sw,
+                            ch,
+                            sk,
+                            &info.version_info,
+                            &info.last_check,
+                            info.download_urls.as_deref(),
+                        )
                         .map_err(|e| e.to_string())?;
                     refreshed += 1;
                 }

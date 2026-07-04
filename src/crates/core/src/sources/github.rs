@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -8,7 +9,7 @@ use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
-use crate::sources::Source;
+use crate::sources::{CheckResult, Source};
 
 /// Resolve the API key: check param first, fall back to the GH_TOKEN environment variable.
 fn resolve_api_key(api_key: Option<&str>) -> Option<String> {
@@ -62,6 +63,163 @@ async fn github_get(
     })
 }
 
+/// Build CheckResult metadata for a GitHub release API response.
+fn build_release_metadata(
+    repo: &str,
+    version: String,
+    json: &serde_json::Value,
+    tag_name: Option<String>,
+    release_name: Option<String>,
+) -> Result<CheckResult, RuntimeError> {
+    let mut metadata = HashMap::new();
+    metadata.insert("repo".to_string(), repo.to_string());
+    if let Some((owner, name)) = repo.split_once('/') {
+        metadata.insert("owner".to_string(), owner.to_string());
+        metadata.insert("repo_name".to_string(), name.to_string());
+    }
+    if let Some(ref t) = tag_name {
+        metadata.insert("tag_name".to_string(), t.clone());
+    }
+    if let Some(ref r) = release_name {
+        metadata.insert("release_name".to_string(), r.clone());
+    }
+    if let Some(url) = json["html_url"].as_str() {
+        metadata.insert("html_url".to_string(), url.to_string());
+    }
+    if let Some(url) = json["tarball_url"].as_str() {
+        metadata.insert("tarball_url".to_string(), url.to_string());
+    }
+    if let Some(url) = json["zipball_url"].as_str() {
+        metadata.insert("zipball_url".to_string(), url.to_string());
+    }
+    if let Some(date) = json["published_at"].as_str() {
+        metadata.insert("published_at".to_string(), date.to_string());
+    }
+    // First asset
+    if let Some(assets) = json["assets"].as_array() {
+        if let Some(first) = assets.first() {
+            if let Some(name) = first["name"].as_str() {
+                metadata.insert("asset_name".to_string(), name.to_string());
+            }
+            if let Some(url) = first["browser_download_url"].as_str() {
+                metadata.insert("asset_url".to_string(), url.to_string());
+            }
+        }
+        // All assets for glob matching
+        let asset_list: Vec<serde_json::Value> = assets
+            .iter()
+            .map(|a| {
+                serde_json::json!({
+                    "name": a["name"].as_str().unwrap_or(""),
+                    "url": a["browser_download_url"].as_str().unwrap_or(""),
+                })
+            })
+            .collect();
+        metadata.insert(
+            "_assets".to_string(),
+            serde_json::to_string(&asset_list).unwrap_or_default(),
+        );
+    }
+    // Pre-computed prefixes
+    if let (Some(owner), Some(name), Some(tag)) = (
+        repo.split_once('/').map(|(o, _)| o),
+        repo.split_once('/').map(|(_, n)| n),
+        tag_name,
+    ) {
+        let release_prefix = format!("https://github.com/{owner}/{name}/releases/download/{tag}");
+        metadata.insert("release_download_prefix".to_string(), release_prefix);
+        let raw_prefix = format!("https://github.com/{owner}/{name}/raw/refs/tags/{tag}");
+        metadata.insert("repo_raw_prefix".to_string(), raw_prefix);
+    }
+    Ok(CheckResult { version, metadata })
+}
+
+/// Build CheckResult metadata for a GitHub tag API response.
+fn build_tag_metadata(
+    repo: &str,
+    version: String,
+    json: &serde_json::Value,
+) -> Result<CheckResult, RuntimeError> {
+    let mut metadata = HashMap::new();
+    metadata.insert("repo".to_string(), repo.to_string());
+    if let Some((owner, name)) = repo.split_once('/') {
+        metadata.insert("owner".to_string(), owner.to_string());
+        metadata.insert("repo_name".to_string(), name.to_string());
+    }
+    if let Some(tag) = json["name"].as_str() {
+        metadata.insert("tag_name".to_string(), tag.to_string());
+    }
+    if let Some(sha) = json["commit"]["sha"].as_str() {
+        metadata.insert("commit_sha".to_string(), sha.to_string());
+    }
+    if let Some(url) = json["zipball_url"].as_str() {
+        metadata.insert("zipball_url".to_string(), url.to_string());
+    }
+    if let Some(url) = json["tarball_url"].as_str() {
+        metadata.insert("tarball_url".to_string(), url.to_string());
+    }
+    // Pre-computed prefixes
+    if let (Some(owner), Some(name), Some(tag)) = (
+        repo.split_once('/').map(|(o, _)| o),
+        repo.split_once('/').map(|(_, n)| n),
+        json["name"].as_str(),
+    ) {
+        let archive_prefix = format!("https://github.com/{owner}/{name}/archive/refs/tags/{tag}");
+        metadata.insert("tag_archive_prefix".to_string(), archive_prefix);
+        let raw_prefix = format!("https://github.com/{owner}/{name}/raw/refs/tags/{tag}");
+        metadata.insert("repo_raw_prefix".to_string(), raw_prefix);
+    }
+    Ok(CheckResult { version, metadata })
+}
+
+/// Build CheckResult metadata for a GitHub repo commit API response.
+fn build_repo_metadata(
+    repo: &str,
+    branch: Option<&str>,
+    full_sha: &str,
+    version: String,
+    json: &serde_json::Value,
+) -> Result<CheckResult, RuntimeError> {
+    let mut metadata = HashMap::new();
+    metadata.insert("repo".to_string(), repo.to_string());
+    if let Some((owner, name)) = repo.split_once('/') {
+        metadata.insert("owner".to_string(), owner.to_string());
+        metadata.insert("repo_name".to_string(), name.to_string());
+    }
+    metadata.insert("full_sha".to_string(), full_sha.to_string());
+    if let Some(b) = branch {
+        metadata.insert("branch".to_string(), b.to_string());
+    }
+    if let Some(url) = json[0]["html_url"].as_str() {
+        metadata.insert("html_url".to_string(), url.to_string());
+    }
+    if let Some(msg) = json[0]["commit"]["message"].as_str() {
+        metadata.insert("commit_message".to_string(), msg.to_string());
+    }
+    if let Some(date) = json[0]["commit"]["committer"]["date"].as_str() {
+        metadata.insert("commit_date".to_string(), date.to_string());
+    }
+    // Computed archive URLs
+    if let (Some(owner), Some(name)) = (
+        repo.split_once('/').map(|(o, _)| o),
+        repo.split_once('/').map(|(_, n)| n),
+    ) {
+        let zipball_url = format!("https://github.com/{repo}/archive/{full_sha}.zip");
+        let tarball_url = format!("https://github.com/{repo}/archive/{full_sha}.tar.gz");
+        metadata.insert("zipball_url".to_string(), zipball_url);
+        metadata.insert("tarball_url".to_string(), tarball_url);
+        let archive_prefix = format!("https://github.com/{owner}/{name}/archive/{full_sha}");
+        metadata.insert("commit_archive_prefix".to_string(), archive_prefix);
+        let raw_sha_prefix = format!("https://github.com/{owner}/{name}/raw/{full_sha}");
+        metadata.insert("repo_raw_prefix".to_string(), raw_sha_prefix);
+        if let Some(b) = branch {
+            let raw_branch_prefix = format!("https://github.com/{owner}/{name}/raw/refs/heads/{b}");
+            metadata.insert("repo_raw_branch_prefix".to_string(), raw_branch_prefix);
+        }
+    }
+    Ok(CheckResult { version, metadata })
+}
+
 /// Which field of a GitHub release to extract the version string from.
 enum ReleaseType {
     Tag,
@@ -80,7 +238,7 @@ enum ReleaseType {
 )]
 pub struct GitHubReleaseParams {
     /// Repository in "owner/repo" format.
-    #[param(toml = "repo", type = ParamType::String, required)]
+    #[param(toml = "repo", type = ParamType::String, required, template)]
     pub repo: String,
     /// Type of release data to fetch — either the release tag or the release title.
     #[param(toml = "type", type = ParamType::String, required, choices = ["tag", "title"])]
@@ -163,29 +321,41 @@ impl Source for GitHubRelease {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::GitHubRelease;
         let headers = build_headers(&kind, &self.api_key)?;
 
-        let extract = |json: &serde_json::Value| -> Option<String> {
-            let raw = match self.release_type {
-                ReleaseType::Tag => json["tag_name"].as_str()?,
-                ReleaseType::Title => json["name"].as_str()?,
+        let extract =
+            |json: &serde_json::Value| -> (Option<String>, Option<String>, Option<String>) {
+                let tag_name = json["tag_name"].as_str().map(|s| s.to_string());
+                let name = json["name"].as_str().map(|s| s.to_string());
+                let raw = match self.release_type {
+                    ReleaseType::Tag => tag_name.as_deref(),
+                    ReleaseType::Title => name.as_deref(),
+                };
+                let version = raw.and_then(|r| {
+                    self.version_regex
+                        .captures(r)
+                        .and_then(|caps| caps.name("version"))
+                        .map(|m| m.as_str().to_string())
+                });
+                (version, tag_name, name)
             };
-            self.version_regex
-                .captures(raw)
-                .and_then(|caps| caps.name("version"))
-                .map(|m| m.as_str().to_string())
-        };
 
         let latest_url = format!(
             "{}/repos/{}/releases/latest",
             self._base_url, self.params.repo
         );
         if let Ok(json) = github_get(&self.client, &kind, &latest_url, headers.clone()).await
-            && let Some(version) = extract(&json)
+            && let (Some(version), tag_name, release_name) = extract(&json)
         {
-            return Ok(version);
+            return build_release_metadata(
+                &self.params.repo,
+                version,
+                &json,
+                tag_name,
+                release_name,
+            );
         }
 
         let all_url = format!(
@@ -213,8 +383,15 @@ impl Source for GitHubRelease {
             if let Some(raw) = raw {
                 tried.push(raw.to_string());
             }
-            if let Some(version) = extract(release) {
-                return Ok(version);
+            let (version_opt, tag_name, release_name) = extract(release);
+            if let Some(version) = version_opt {
+                return build_release_metadata(
+                    &self.params.repo,
+                    version,
+                    release,
+                    tag_name,
+                    release_name,
+                );
             }
         }
 
@@ -239,7 +416,7 @@ impl Source for GitHubRelease {
 )]
 pub struct GitHubTagParams {
     /// Repository in "owner/repo" format.
-    #[param(toml = "repo", type = ParamType::String, required)]
+    #[param(toml = "repo", type = ParamType::String, required, template)]
     pub repo: String,
     /// Regex to extract the version string from the tag name.
     #[param(toml = "version-regex", type = ParamType::String, required)]
@@ -297,7 +474,7 @@ impl Source for GitHubTag {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::GitHubTag;
         let headers = build_headers(&kind, &self.api_key)?;
 
@@ -329,7 +506,7 @@ impl Source for GitHubTag {
                 .and_then(|caps| caps.name("version"))
                 .map(|m| m.as_str().to_string())
             {
-                return Ok(version);
+                return build_tag_metadata(&self.params.repo, version, tag);
             }
         }
 
@@ -359,10 +536,10 @@ fn parse_sha_length(config: &TOMLTable) -> Result<Option<i64>, RuntimeError> {
 )]
 pub struct GitHubRepoArchiveParams {
     /// Repository in "owner/repo" format.
-    #[param(toml = "repo", type = ParamType::String, required)]
+    #[param(toml = "repo", type = ParamType::String, required, template)]
     pub repo: String,
     /// Git branch to check (defaults to the repository's default branch).
-    #[param(toml = "branch", type = ParamType::String)]
+    #[param(toml = "branch", type = ParamType::String, template)]
     pub branch: Option<String>,
     /// Number of characters to truncate the commit SHA to (range 6–40, default 12).
     #[param(toml = "sha-length", parser = parse_sha_length)]
@@ -422,7 +599,7 @@ impl Source for GitHubRepoArchive {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::GitHubRepoArchive;
         let mut url = format!(
             "{}/repos/{}/commits?per_page=1",
@@ -439,7 +616,15 @@ impl Source for GitHubRepoArchive {
             RuntimeError::SourceError(kind, "GitHub API response missing commit sha".to_string())
         })?;
 
+        let full_sha = sha.to_string();
         let len = self.sha_length.min(sha.len());
-        Ok(sha[..len].to_string())
+        let version = sha[..len].to_string();
+        build_repo_metadata(
+            &self.params.repo,
+            self.params.branch.as_deref(),
+            &full_sha,
+            version,
+            &json,
+        )
     }
 }

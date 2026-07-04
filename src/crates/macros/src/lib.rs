@@ -50,6 +50,7 @@ struct ParamFieldAttr {
     hint_required: bool,
     choices: Option<Vec<String>>,
     description: Option<String>,
+    template: bool,
 }
 
 impl ParamFieldAttr {
@@ -65,6 +66,7 @@ impl ParamFieldAttr {
             hint_required: false,
             choices: None,
             description: None,
+            template: false,
         }
     }
 }
@@ -151,6 +153,9 @@ fn parse_param_meta(tokens: proc_macro2::TokenStream) -> syn::Result<ParamFieldA
                         }
                     }
                     result.choices = Some(vals);
+                }
+                "template" => {
+                    result.template = true;
                 }
                 _ => {
                     return Err(syn::Error::new(
@@ -381,6 +386,8 @@ fn gen_param_hint(field: &FieldInfo) -> Option<proc_macro2::TokenStream> {
         None => quote!(""),
     };
 
+    let template = attr.template;
+
     // Emit virtual hint when hint_name is set (for custom/parser fields).
     if let Some(hint_name) = &attr.hint_name {
         let hint_type = attr
@@ -396,6 +403,7 @@ fn gen_param_hint(field: &FieldInfo) -> Option<proc_macro2::TokenStream> {
                 required: #hint_required,
                 choices: #choices_tokens,
                 description: #description_tokens,
+                template_key: #template,
             },
         });
     }
@@ -418,6 +426,7 @@ fn gen_param_hint(field: &FieldInfo) -> Option<proc_macro2::TokenStream> {
             required: #required,
             choices: #choices_tokens,
             description: #description_tokens,
+            template_key: #template,
         },
     })
 }

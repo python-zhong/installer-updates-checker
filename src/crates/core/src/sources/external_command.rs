@@ -10,7 +10,7 @@ use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
-use crate::sources::Source;
+use crate::sources::{CheckResult, Source};
 
 /// Collect `arg0`, `arg1`, … fields from config into an ordered `Vec<String>`.
 fn parse_args(config: &TOMLTable) -> Result<Vec<String>, RuntimeError> {
@@ -116,7 +116,7 @@ impl Source for ExternalCommand {
         })
     }
 
-    async fn check(&self, runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::ExternalCommand;
 
         let mut cmd = Command::new(&self.params.args[0]);
@@ -179,6 +179,8 @@ impl Source for ExternalCommand {
                 )
             })?;
 
-        Ok(version)
+        let mut metadata = HashMap::new();
+        metadata.insert("_raw".to_string(), stdout.to_string());
+        Ok(CheckResult { version, metadata })
     }
 }

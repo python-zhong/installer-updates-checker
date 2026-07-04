@@ -71,7 +71,8 @@ instckr list --include-name "7-Zip"
 
 ## `show` — Show Software Details
 
-Displays detailed per-source info for a single software by its id.
+Displays detailed per-source info for a single software by its id, including
+version info, check time, and any download URLs with their descriptions.
 
 ```bash
 instckr show 7zip.7zip

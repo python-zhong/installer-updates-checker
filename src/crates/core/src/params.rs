@@ -22,6 +22,7 @@ pub struct ParamHint {
     pub required: bool,
     pub choices: &'static [&'static str],
     pub description: &'static str,
+    pub template_key: bool,
 }
 
 /// Trait for source-kind-specific parameter handling.

@@ -24,8 +24,14 @@ pub struct List {
 }
 
 /// A single row of source info in the list output.
-/// (version_info, last_check, local_version, version_type)
-type SourceInfo = (Option<String>, Option<String>, Option<String>, String);
+/// (version_info, last_check, local_version, download_urls, version_type)
+type SourceInfo = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+);
 
 struct SourceEntry {
     sw_name: String,
@@ -95,7 +101,11 @@ impl List {
         Ok((
             current.as_ref().map(|i| i.version_info.clone()),
             current.as_ref().map(|i| i.last_check.clone()),
-            local.map(|i| i.version_info),
+            local.as_ref().map(|i| i.version_info.clone()),
+            current
+                .as_ref()
+                .and_then(|i| i.download_urls.clone())
+                .or_else(|| local.as_ref().and_then(|i| i.download_urls.clone())),
             version_type,
         ))
     }
@@ -177,7 +187,7 @@ impl List {
                     if !seen.insert(sk) {
                         continue;
                     }
-                    let (version_info, last_check, local_version, version_type) =
+                    let (version_info, last_check, local_version, _download_urls, version_type) =
                         Self::fetch_source_info(current_db, local_db, sw, &ch.name, sk)?;
                     entries.push(SourceEntry {
                         sw_name: sw.name.clone(),

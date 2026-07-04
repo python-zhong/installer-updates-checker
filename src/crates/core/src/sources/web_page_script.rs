@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -9,7 +10,7 @@ use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
-use crate::sources::Source;
+use crate::sources::{CheckResult, Source};
 
 /// Build a `HeaderMap` from a list of custom header name-value pairs.
 fn build_header_map(
@@ -125,7 +126,7 @@ impl Source for WebPageScript {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::WebPageScript;
 
         // ── 1. Build HTTP client ────────────────────────────────────────────
@@ -295,7 +296,10 @@ impl Source for WebPageScript {
                 )
             })?;
 
-        Ok(version)
+        let mut metadata = HashMap::new();
+        metadata.insert("page_url".to_string(), self.params.url.clone());
+        metadata.insert("_raw".to_string(), combined);
+        Ok(CheckResult { version, metadata })
     }
 }
 

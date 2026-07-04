@@ -13,6 +13,7 @@ pub struct ShowEntry {
     pub version_info: Option<String>,
     pub last_check: Option<String>,
     pub local_version: Option<String>,
+    pub download_urls: Option<String>,
     pub version_type: String,
 }
 
@@ -29,7 +30,7 @@ pub fn collect_show_entries(
             if !seen.insert(sk) {
                 continue;
             }
-            let (version_info, last_check, local_version, version_type) =
+            let (version_info, last_check, local_version, download_urls, version_type) =
                 fetch_source_info(current_db, local_db, sw, &ch.name, sk)?;
             entries.push(ShowEntry {
                 channel_name: ch.name.clone(),
@@ -37,6 +38,7 @@ pub fn collect_show_entries(
                 version_info,
                 last_check,
                 local_version,
+                download_urls,
                 version_type,
             });
         }

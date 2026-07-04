@@ -217,7 +217,6 @@ fn costom_in_use_softwares(doc: &DocumentMut, name: &str) -> Vec<String> {
 fn serde_to_toml_value(val: &serde_json::Value) -> Value {
     match val {
         serde_json::Value::String(s) => {
-            // Type inference matching the CLI's helpers::infer_value
             if let Ok(b) = s.parse::<bool>() {
                 Value::from(b)
             } else if let Ok(i) = s.parse::<i64>() {
@@ -702,6 +701,14 @@ pub async fn update_source(
     let mut source_table = Table::new();
     for (key, val) in params {
         source_table[&key] = Item::Value(serde_to_toml_value(&val));
+    }
+    // Preserve reserved keys (download, download-url) that the frontend does not send
+    if let Some(existing) = target.get(&kind).and_then(|i| i.as_table()) {
+        for preserve in ["download", "download-url"] {
+            if existing.contains_key(preserve) {
+                source_table[preserve] = existing[preserve].clone();
+            }
+        }
     }
     target[&kind] = Item::Table(source_table);
 
@@ -1261,7 +1268,7 @@ pub async fn get_source_params_info(
                 // Add custom source's own params and default values
                 if let Some(p) = cs.get("params").and_then(|i| i.as_table()) {
                     for (k, v) in p.iter() {
-                        if k == "description" {
+                        if k == "description" || k == "download-url" || k == "download" {
                             continue;
                         }
                         if k == "if" {
@@ -1385,8 +1392,8 @@ pub async fn get_resolved_source_params(
                       key: &str,
                       value: Option<&str>,
                       source: &str| {
-        // "description" is a reserved meta key, not a real parameter
-        if key == "description" {
+        // "description" / "download-url" / "download" are reserved meta keys
+        if key == "description" || key == "download-url" || key == "download" {
             return;
         }
         if seen.insert(key.to_string()) {
@@ -1502,7 +1509,7 @@ pub async fn get_resolved_source_params(
                     }
                     if let Some(p) = cs.get("params").and_then(|i| i.as_table()) {
                         for (k, _) in p.iter() {
-                            if k == "description" {
+                            if k == "description" || k == "download-url" || k == "download" {
                                 continue;
                             }
                             if !params.contains(&k.to_string()) {
@@ -1536,4 +1543,231 @@ pub async fn get_resolved_source_params(
         missing,
     })
     .map_err(|e| e.to_string())
+}
+
+// ── Download URL management (channel sources only) ──────────────────────────
+
+fn download_array_mut<'a>(
+    target: &'a mut Table,
+    kind: &str,
+) -> Result<&'a mut ArrayOfTables, String> {
+    let src = target[kind]
+        .or_insert(Item::Table(Table::new()))
+        .as_table_mut()
+        .ok_or_else(|| format!("source '{kind}' is not a table"))?;
+    if !src.contains_key("download") {
+        src["download"] = Item::ArrayOfTables(ArrayOfTables::new());
+    }
+    src["download"]
+        .as_array_of_tables_mut()
+        .ok_or_else(|| "'download' is not an array of tables".to_string())
+}
+
+#[tauri::command]
+pub async fn add_download_entry(
+    state: State<'_, AppState>,
+    sw_id: String,
+    channel_name: String,
+    kind: String,
+    url: Option<String>,
+    url_raw: Option<String>,
+    glob: Option<String>,
+    prefix_type: Option<String>,
+    description: Option<String>,
+) -> Result<(), String> {
+    let has = [url.is_some(), url_raw.is_some(), glob.is_some()];
+    if has.iter().filter(|&&x| x).count() != 1 {
+        return Err("exactly one of url, url_raw, or glob is required".to_string());
+    }
+    let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
+    let mut doc = read_doc(&rt)?;
+    let entry = find_software_mut(softwares_mut(&mut doc), &sw_id)?;
+    let channels = channels_mut(entry);
+    let ch = find_channel_mut(channels, &channel_name)?;
+    let sources = sources_mut(ch);
+    let arr = download_array_mut(sources, &kind)?;
+    let mut tbl = Table::new();
+    if let Some(u) = &url {
+        tbl["url"] = Item::Value(Value::from(u.as_str()));
+    }
+    if let Some(r) = &url_raw {
+        tbl["url-raw"] = Item::Value(Value::from(r.as_str()));
+    }
+    if let Some(g) = &glob {
+        tbl["glob"] = Item::Value(Value::from(g.as_str()));
+    }
+    if let Some(p) = &prefix_type {
+        tbl["prefix-type"] = Item::Value(Value::from(p.as_str()));
+    }
+    if let Some(d) = &description {
+        tbl["description"] = Item::Value(Value::from(d.as_str()));
+    }
+    arr.push(tbl);
+    write_doc(&rt, &doc)
+}
+
+#[tauri::command]
+pub async fn modify_download_entry(
+    state: State<'_, AppState>,
+    sw_id: String,
+    channel_name: String,
+    kind: String,
+    index: usize,
+    url: Option<String>,
+    url_raw: Option<String>,
+    glob: Option<String>,
+    prefix_type: Option<String>,
+    description: Option<String>,
+) -> Result<(), String> {
+    let has = [url.is_some(), url_raw.is_some(), glob.is_some()];
+    if has.iter().filter(|&&x| x).count() > 1 {
+        return Err("only one of url, url_raw, or glob can be specified".to_string());
+    }
+    let idx = index.checked_sub(1).ok_or("index must be >= 1")?;
+    let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
+    let mut doc = read_doc(&rt)?;
+    let entry = find_software_mut(softwares_mut(&mut doc), &sw_id)?;
+    let channels = channels_mut(entry);
+    let ch = find_channel_mut(channels, &channel_name)?;
+    let sources = sources_mut(ch);
+    let arr = download_array_mut(sources, &kind)?;
+    let total = arr.len();
+    let entry = arr
+        .get_mut(idx)
+        .ok_or_else(|| format!("index {index} out of range (only {total} entries exist)"))?;
+    if url.is_some() {
+        entry["url"] = Item::Value(Value::from(url.as_deref().unwrap_or("")));
+        entry.remove("url-raw");
+        entry.remove("glob");
+    }
+    if url_raw.is_some() {
+        entry["url-raw"] = Item::Value(Value::from(url_raw.as_deref().unwrap_or("")));
+        entry.remove("url");
+        entry.remove("glob");
+    }
+    if glob.is_some() {
+        entry["glob"] = Item::Value(Value::from(glob.as_deref().unwrap_or("")));
+        entry.remove("url");
+        entry.remove("url-raw");
+    }
+    if let Some(p) = &prefix_type {
+        entry["prefix-type"] = Item::Value(Value::from(p.as_str()));
+    }
+    if let Some(d) = &description {
+        if d.is_empty() {
+            entry.remove("description");
+        } else {
+            entry["description"] = Item::Value(Value::from(d.as_str()));
+        }
+    }
+    write_doc(&rt, &doc)
+}
+
+#[tauri::command]
+pub async fn remove_download_entry(
+    state: State<'_, AppState>,
+    sw_id: String,
+    channel_name: String,
+    kind: String,
+    index: usize,
+) -> Result<(), String> {
+    let idx = index.checked_sub(1).ok_or("index must be >= 1")?;
+    let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
+    let mut doc = read_doc(&rt)?;
+    let entry = find_software_mut(softwares_mut(&mut doc), &sw_id)?;
+    let channels = channels_mut(entry);
+    let ch = find_channel_mut(channels, &channel_name)?;
+    let sources = sources_mut(ch);
+    let arr = download_array_mut(sources, &kind)?;
+    if idx >= arr.len() {
+        return Err(format!(
+            "index {index} out of range (only {} entries exist)",
+            arr.len()
+        ));
+    }
+    arr.remove(idx);
+    write_doc(&rt, &doc)
+}
+
+// ── Bulk download entries ─────────────────────────────────────────────────
+
+#[derive(serde::Deserialize)]
+struct SetEntryInput {
+    url: Option<String>,
+    url_raw: Option<String>,
+    glob: Option<String>,
+    prefix_type: Option<String>,
+    description: Option<String>,
+}
+
+#[tauri::command]
+pub async fn set_download_entries(
+    state: State<'_, AppState>,
+    sw_id: String,
+    channel_name: String,
+    kind: String,
+    entries_json: String,
+) -> Result<(), String> {
+    let entries: Vec<SetEntryInput> =
+        serde_json::from_str(&entries_json).map_err(|e| format!("invalid entries JSON: {e}"))?;
+    // Validate: exactly one of url/url_raw/glob per entry
+    for (i, e) in entries.iter().enumerate() {
+        let count = [e.url.is_some(), e.url_raw.is_some(), e.glob.is_some()]
+            .iter()
+            .filter(|&&x| x)
+            .count();
+        if count != 1 {
+            return Err(format!(
+                "entry #{}: exactly one of url, url_raw, or glob required",
+                i + 1
+            ));
+        }
+    }
+
+    let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
+    let mut doc = read_doc(&rt)?;
+    let entry = find_software_mut(softwares_mut(&mut doc), &sw_id)?;
+    let channels = channels_mut(entry);
+    let ch = find_channel_mut(channels, &channel_name)?;
+    let sources = sources_mut(ch);
+
+    // Remove existing download entries
+    if let Some(src) = sources.get_mut(&kind).and_then(|i| i.as_table_mut()) {
+        src.remove("download");
+    }
+
+    // Add new entries
+    if !entries.is_empty() {
+        let mut arr = ArrayOfTables::new();
+        for e in entries {
+            let mut tbl = Table::new();
+            if let Some(u) = &e.url {
+                tbl["url"] = Item::Value(Value::from(u.as_str()));
+            }
+            if let Some(r) = &e.url_raw {
+                tbl["url-raw"] = Item::Value(Value::from(r.as_str()));
+            }
+            if let Some(g) = &e.glob {
+                tbl["glob"] = Item::Value(Value::from(g.as_str()));
+            }
+            if let Some(p) = &e.prefix_type
+                && !p.is_empty()
+            {
+                tbl["prefix-type"] = Item::Value(Value::from(p.as_str()));
+            }
+            if let Some(d) = &e.description
+                && !d.is_empty()
+            {
+                tbl["description"] = Item::Value(Value::from(d.as_str()));
+            }
+            arr.push(tbl);
+        }
+        let src = sources[&kind]
+            .or_insert(Item::Table(Table::new()))
+            .as_table_mut()
+            .ok_or_else(|| format!("source '{}' is not a table", kind))?;
+        src["download"] = Item::ArrayOfTables(arr);
+    }
+
+    write_doc(&rt, &doc)
 }

@@ -91,6 +91,11 @@ winget-id = "7zip.7zip"
 [[softwares.channels]]
 name = "stable"
 description = "Stable releases"
+
+[[softwares.channels.sources.github-release.download]]
+url = "7z{version}-x64.exe"
+prefix-type = "release-download"
+description = "Installer"
 ```
 
 Custom source templates can be defined via `[[sources]]` to avoid repeating

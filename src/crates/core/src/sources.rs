@@ -22,6 +22,15 @@ use crate::params::{Param, ParamHint, ParamType};
 use crate::repo::{SourceConfig, SourceKind, TOMLTable};
 use crate::runtime::Runtime;
 
+/// The result of a source check, containing the detected version string and additional
+/// metadata about the check (tag names, file URLs, raw content, etc.) that can be used
+/// by `download-url` templates.
+#[derive(Debug, Clone)]
+pub struct CheckResult {
+    pub version: String,
+    pub metadata: HashMap<String, String>,
+}
+
 /// Parse the optional `timeout` parameter from a source config table.
 /// Returns the timeout in seconds, defaulting to 30.
 pub fn parse_timeout(config: &TOMLTable) -> Result<u64, RuntimeError> {
@@ -49,8 +58,9 @@ pub trait Source: Send + Sync {
     fn new(config: &TOMLTable) -> Result<Self, RuntimeError>
     where
         Self: Sized;
-    /// Check the source for the latest version and return it as a string.
-    async fn check(&self, runtime: &Runtime) -> Result<String, RuntimeError>;
+    /// Check the source for the latest version and return the result including
+    /// the version string and any additional metadata.
+    async fn check(&self, runtime: &Runtime) -> Result<CheckResult, RuntimeError>;
 }
 
 /// Create a `Source` instance from a `SourceKind` and its resolved configuration.

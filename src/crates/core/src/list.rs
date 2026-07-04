@@ -25,6 +25,7 @@ pub struct ListEntry {
     pub version_info: Option<String>,
     pub last_check: Option<String>,
     pub local_version: Option<String>,
+    pub download_urls: Option<String>,
     pub position: usize,
 }
 
@@ -37,6 +38,7 @@ struct SourceEntry {
     version_info: Option<String>,
     last_check: Option<String>,
     local_version: Option<String>,
+    download_urls: Option<String>,
     version_type: String,
     position: usize,
 }
@@ -87,7 +89,7 @@ fn collect_entries(
                 if !seen.insert(sk) {
                     continue;
                 }
-                let (version_info, last_check, local_version, version_type) =
+                let (version_info, last_check, local_version, download_urls, version_type) =
                     fetch_source_info(current_db, local_db, sw, &ch.name, sk)?;
                 entries.push(SourceEntry {
                     sw_name: sw.name.clone(),
@@ -97,6 +99,7 @@ fn collect_entries(
                     version_info,
                     last_check,
                     local_version,
+                    download_urls,
                     version_type,
                     position,
                 });
@@ -126,6 +129,7 @@ fn merge_entries(entries: Vec<SourceEntry>) -> Vec<ListEntry> {
                 version_info: entry.version_info,
                 last_check: entry.last_check,
                 local_version: entry.local_version,
+                download_urls: entry.download_urls,
                 position: entry.position,
             });
             continue;
@@ -155,6 +159,7 @@ fn merge_entries(entries: Vec<SourceEntry>) -> Vec<ListEntry> {
                         merged[pos].version_info = entry.version_info;
                         merged[pos].last_check = entry.last_check;
                         merged[pos].source_label = entry.source_name;
+                        merged[pos].download_urls = entry.download_urls;
                     }
                 }
             }
@@ -186,6 +191,7 @@ fn merge_entries(entries: Vec<SourceEntry>) -> Vec<ListEntry> {
                 version_info: entry.version_info,
                 last_check: entry.last_check,
                 local_version: entry.local_version,
+                download_urls: entry.download_urls,
                 position: entry.position,
             });
         }
@@ -242,6 +248,7 @@ pub fn collect_list_entries_raw(
             version_info: e.version_info,
             last_check: e.last_check,
             local_version: e.local_version,
+            download_urls: e.download_urls,
             position: e.position,
         })
         .collect();

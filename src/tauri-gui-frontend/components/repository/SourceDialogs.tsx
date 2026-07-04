@@ -3,6 +3,29 @@ import { Modal } from "./BasicDialogs";
 import { useSourceKinds } from "../../hooks/useSourceKinds";
 import { ParamInputRow, ExtraParamFields } from "./SourceParamEditor";
 
+// ── Download entry types ───────────────────────────────────────────────────
+
+interface DownloadEntryInput {
+    url?: string;
+    url_raw?: string;
+    glob?: string;
+    prefix_type?: string;
+    description?: string;
+}
+
+const PREFIX_TYPE_CHOICES = [
+    { value: "", label: "(none)" },
+    { value: "release-download", label: "release-download" },
+    { value: "tag-archive", label: "tag-archive" },
+    { value: "commit-archive", label: "commit-archive" },
+    { value: "repo-raw", label: "repo-raw" },
+    { value: "repo-raw-branch", label: "repo-raw-branch" },
+    { value: "sf-download", label: "sf-download" },
+    { value: "url", label: "url" },
+];
+
+const SPECIAL_TEMPLATES = ["{json:<path>}", "{re:<pattern>}", "{sel:<css>}", "{sel:<css>@<attr>}"];
+
 // ── Add Source ─────────────────────────────────────────────────────────────
 
 export function AddSourceDialog({
@@ -369,7 +392,11 @@ export function EditSourceDialog({
     kind: string;
     params: Record<string, unknown>;
     swSources?: Record<string, Record<string, unknown>>;
-    onSave: (kind: string, params: Record<string, string | Record<string, string>>) => void;
+    onSave: (
+        kind: string,
+        params: Record<string, string | Record<string, string>>,
+        downloadEntries?: DownloadEntryInput[],
+    ) => Promise<void>;
     onClose: () => void;
     t: (key: string, vars?: Record<string, string>) => string;
     configDefaults?: Record<string, Record<string, unknown>>;
@@ -383,7 +410,11 @@ export function EditSourceDialog({
         objectParams,
         choiceParams,
         paramDescriptions,
+        templateParams,
     } = useSourceKinds();
+    const templateKeys = (templateParams[kind] ?? []).filter(
+        (k) => k !== "description" && k !== "download" && k !== "download-url",
+    );
     const [knownParams, setKnownParams] = useState<string[]>(sourceParams[kind] ?? []);
     const [customSourceBase, setCustomSourceBase] = useState<string | null>(null);
     const [customParams, setCustomParams] = useState<string[]>([]);
@@ -436,7 +467,7 @@ export function EditSourceDialog({
             seen.add(k);
         }
         for (const [k, v] of Object.entries(params)) {
-            if (k === "description") continue;
+            if (k === "description" || k === "download" || k === "download-url") continue;
             if (!seen.has(k)) {
                 if (typeof v === "object" && v !== null && !Array.isArray(v)) {
                     entries.push({
@@ -455,6 +486,68 @@ export function EditSourceDialog({
         return entries;
     });
     const [saving, setSaving] = useState(false);
+
+    // ── Download entries (channel sources only) ──
+    const initialDownloadEntries: DownloadEntryInput[] = (() => {
+        if (!channelName) return [];
+        const dl = params["download"];
+        if (Array.isArray(dl)) {
+            return dl.map((entry: any) => ({
+                url: typeof entry.url === "string" ? entry.url : undefined,
+                url_raw: typeof entry["url-raw"] === "string" ? entry["url-raw"] : undefined,
+                glob: typeof entry.glob === "string" ? entry.glob : undefined,
+                prefix_type:
+                    typeof entry["prefix-type"] === "string" && entry["prefix-type"]
+                        ? entry["prefix-type"]
+                        : undefined,
+                description:
+                    typeof entry.description === "string" && entry.description
+                        ? entry.description
+                        : undefined,
+            }));
+        }
+        return [];
+    })();
+
+    const [downloadEntries, setDownloadEntries] =
+        useState<DownloadEntryInput[]>(initialDownloadEntries);
+    const [showDownloadForm, setShowDownloadForm] = useState(false);
+    const [editingDlIdx, setEditingDlIdx] = useState<number | null>(null);
+    const [dlForm, setDlForm] = useState<DownloadEntryInput>({ url: "" });
+
+    const resetDlForm = () => {
+        setDlForm({ url: "" });
+        setShowDownloadForm(false);
+        setEditingDlIdx(null);
+    };
+    const startAddDownload = () => {
+        setDlForm({ url: "" });
+        setEditingDlIdx(null);
+        setShowDownloadForm(true);
+    };
+    const startEditDownload = (idx: number) => {
+        setDlForm({ ...downloadEntries[idx] });
+        setEditingDlIdx(idx);
+        setShowDownloadForm(true);
+    };
+    const saveDownloadEntry = () => {
+        const entry: DownloadEntryInput = {};
+        if (dlForm.url !== undefined) entry.url = dlForm.url.trim();
+        else if (dlForm.url_raw !== undefined) entry.url_raw = dlForm.url_raw.trim();
+        else if (dlForm.glob !== undefined) entry.glob = dlForm.glob.trim();
+        if (dlForm.prefix_type) entry.prefix_type = dlForm.prefix_type;
+        if (dlForm.description?.trim()) entry.description = dlForm.description.trim();
+        if (!entry.url && !entry.url_raw && !entry.glob) return;
+
+        if (editingDlIdx !== null)
+            setDownloadEntries((prev) => prev.map((e, i) => (i === editingDlIdx ? entry : e)));
+        else setDownloadEntries((prev) => [...prev, entry]);
+        resetDlForm();
+    };
+    const deleteDownloadEntry = (idx: number) => {
+        if (window.confirm(t("manage.confirmDeleteDownloadUrl")))
+            setDownloadEntries((prev) => prev.filter((_, i) => i !== idx));
+    };
 
     // Fetch params info for custom sources (fallback when not in built-in params)
     useEffect(() => {
@@ -687,6 +780,512 @@ export function EditSourceDialog({
                         </div>
                     )}
                 </div>
+
+                {/* ── Download URLs (channel sources only) ── */}
+                {channelName && (
+                    <div>
+                        <div
+                            style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                marginBottom: 4,
+                            }}
+                        >
+                            <span style={{ fontSize: 13, color: "var(--text-dim)" }}>
+                                {t("manage.downloadUrls")}
+                                {downloadEntries.length > 0 && ` (${downloadEntries.length})`}
+                            </span>
+                            {!showDownloadForm && (
+                                <button
+                                    onClick={startAddDownload}
+                                    style={{ fontSize: 11, padding: "2px 8px" }}
+                                >
+                                    {t("manage.addDownloadUrl")}
+                                </button>
+                            )}
+                        </div>
+
+                        {downloadEntries.length === 0 && !showDownloadForm && (
+                            <p
+                                style={{
+                                    fontSize: 12,
+                                    color: "var(--text-dim)",
+                                    fontStyle: "italic",
+                                    marginBottom: 4,
+                                }}
+                            >
+                                {t("manage.noDownloadUrls")}
+                            </p>
+                        )}
+
+                        {/* Entry list */}
+                        {downloadEntries.map((entry, idx) => (
+                            <div
+                                key={idx}
+                                style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 6,
+                                    marginBottom: 3,
+                                    fontSize: 12,
+                                    padding: "4px 8px",
+                                    background: "var(--bg)",
+                                    borderRadius: 4,
+                                }}
+                            >
+                                <span
+                                    style={{
+                                        fontFamily: "var(--font-mono)",
+                                        fontSize: 10,
+                                        padding: "1px 5px",
+                                        borderRadius: 3,
+                                        fontWeight: 600,
+                                        color: "#fff",
+                                        flexShrink: 0,
+                                        background: entry.url
+                                            ? "var(--accent)"
+                                            : entry.url_raw
+                                              ? "var(--green)"
+                                              : "var(--purple)",
+                                    }}
+                                >
+                                    {entry.url ? "URL" : entry.url_raw ? "RAW" : "GLOB"}
+                                </span>
+                                <span
+                                    style={{
+                                        flex: 1,
+                                        fontFamily: "var(--font-mono)",
+                                        fontSize: 11,
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                    }}
+                                    title={entry.url || entry.url_raw || entry.glob || ""}
+                                >
+                                    {entry.url || entry.url_raw || entry.glob}
+                                </span>
+                                {entry.prefix_type && (
+                                    <span
+                                        style={{
+                                            fontSize: 10,
+                                            color: "var(--text-dim)",
+                                            flexShrink: 0,
+                                        }}
+                                    >
+                                        [{entry.prefix_type}]
+                                    </span>
+                                )}
+                                {entry.description && (
+                                    <span
+                                        style={{
+                                            fontSize: 10,
+                                            color: "var(--text-dim)",
+                                            fontStyle: "italic",
+                                            flexShrink: 0,
+                                            maxWidth: 100,
+                                            overflow: "hidden",
+                                            textOverflow: "ellipsis",
+                                            whiteSpace: "nowrap",
+                                        }}
+                                        title={entry.description}
+                                    >
+                                        {entry.description}
+                                    </span>
+                                )}
+                                <button
+                                    onClick={() => startEditDownload(idx)}
+                                    style={{
+                                        fontSize: 10,
+                                        padding: "1px 5px",
+                                        background: "transparent",
+                                        color: "var(--yellow)",
+                                    }}
+                                >
+                                    {t("common.edit")}
+                                </button>
+                                <button
+                                    onClick={() => deleteDownloadEntry(idx)}
+                                    style={{
+                                        fontSize: 10,
+                                        padding: "1px 5px",
+                                        background: "transparent",
+                                        color: "var(--red)",
+                                    }}
+                                >
+                                    ×
+                                </button>
+                            </div>
+                        ))}
+
+                        {/* Inline add/edit form */}
+                        {showDownloadForm && (
+                            <div
+                                style={{
+                                    background: "var(--surface)",
+                                    borderRadius: 6,
+                                    padding: 8,
+                                    marginBottom: 4,
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: 6,
+                                }}
+                            >
+                                {/* Type selector */}
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        gap: 6,
+                                        alignItems: "center",
+                                    }}
+                                >
+                                    <label
+                                        style={{
+                                            fontSize: 11,
+                                            color: "var(--text-dim)",
+                                            width: 56,
+                                            flexShrink: 0,
+                                        }}
+                                    >
+                                        {t("manage.downloadUrlType")}
+                                    </label>
+                                    <select
+                                        value={
+                                            dlForm.url !== undefined
+                                                ? "url"
+                                                : dlForm.url_raw !== undefined
+                                                  ? "url-raw"
+                                                  : "glob"
+                                        }
+                                        onChange={(e) => {
+                                            const t = e.target.value;
+                                            setDlForm({
+                                                url: t === "url" ? (dlForm.url ?? "") : undefined,
+                                                url_raw:
+                                                    t === "url-raw"
+                                                        ? (dlForm.url_raw ?? "")
+                                                        : undefined,
+                                                glob:
+                                                    t === "glob" ? (dlForm.glob ?? "") : undefined,
+                                                prefix_type:
+                                                    t === "url" ? dlForm.prefix_type : undefined,
+                                                description: dlForm.description,
+                                            });
+                                        }}
+                                        style={{
+                                            fontSize: 12,
+                                            padding: "2px 6px",
+                                            flex: 1,
+                                        }}
+                                    >
+                                        <option value="url">url</option>
+                                        <option value="url-raw">url-raw</option>
+                                        <option value="glob">glob</option>
+                                    </select>
+                                </div>
+
+                                {/* Value input */}
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        gap: 6,
+                                        alignItems: "center",
+                                    }}
+                                >
+                                    <label
+                                        style={{
+                                            fontSize: 11,
+                                            color: "var(--text-dim)",
+                                            width: 56,
+                                            flexShrink: 0,
+                                        }}
+                                    >
+                                        {t("manage.downloadUrlValue")}
+                                    </label>
+                                    <input
+                                        id="dl-value-input"
+                                        value={dlForm.url ?? dlForm.url_raw ?? dlForm.glob ?? ""}
+                                        onChange={(e) => {
+                                            const v = e.target.value;
+                                            setDlForm((prev) => {
+                                                if (prev.url !== undefined)
+                                                    return { ...prev, url: v };
+                                                if (prev.url_raw !== undefined)
+                                                    return { ...prev, url_raw: v };
+                                                return { ...prev, glob: v };
+                                            });
+                                        }}
+                                        style={{
+                                            flex: 1,
+                                            fontSize: 12,
+                                            padding: "3px 6px",
+                                            fontFamily: "var(--font-mono)",
+                                        }}
+                                        placeholder={
+                                            dlForm.url !== undefined
+                                                ? "file-{version}.exe"
+                                                : dlForm.url_raw !== undefined
+                                                  ? "https://..."
+                                                  : "*-x64.zip"
+                                        }
+                                    />
+                                </div>
+
+                                {/* Template chips (url type only) */}
+                                {dlForm.url !== undefined && (
+                                    <div>
+                                        <span
+                                            style={{
+                                                fontSize: 10,
+                                                color: "var(--text-dim)",
+                                            }}
+                                        >
+                                            {t("manage.downloadUrlTemplateHints")}
+                                        </span>
+                                        <div
+                                            style={{
+                                                display: "flex",
+                                                flexWrap: "wrap",
+                                                gap: 3,
+                                                marginTop: 2,
+                                            }}
+                                        >
+                                            <button
+                                                key="version"
+                                                onClick={() => {
+                                                    const input = document.getElementById(
+                                                        "dl-value-input",
+                                                    ) as HTMLInputElement;
+                                                    if (!input) return;
+                                                    const start =
+                                                        input.selectionStart ?? input.value.length;
+                                                    const end = input.selectionEnd ?? start;
+                                                    const ph = "{version}";
+                                                    const newVal =
+                                                        input.value.slice(0, start) +
+                                                        ph +
+                                                        input.value.slice(end);
+                                                    setDlForm((prev) => ({
+                                                        ...prev,
+                                                        url: newVal,
+                                                    }));
+                                                    setTimeout(() => {
+                                                        input.focus();
+                                                        input.setSelectionRange(
+                                                            start + ph.length,
+                                                            start + ph.length,
+                                                        );
+                                                    }, 0);
+                                                }}
+                                                style={{
+                                                    fontSize: 10,
+                                                    padding: "1px 5px",
+                                                    background: "var(--bg)",
+                                                    color: "var(--accent)",
+                                                    fontFamily: "var(--font-mono)",
+                                                    cursor: "pointer",
+                                                }}
+                                                title="Insert {version}"
+                                            >
+                                                {"{version}"}
+                                            </button>
+                                            {templateKeys.map((k) => (
+                                                <button
+                                                    key={k}
+                                                    onClick={() => {
+                                                        const input = document.getElementById(
+                                                            "dl-value-input",
+                                                        ) as HTMLInputElement;
+                                                        if (!input) return;
+                                                        const start =
+                                                            input.selectionStart ??
+                                                            input.value.length;
+                                                        const end = input.selectionEnd ?? start;
+                                                        const ph = `{${k}}`;
+                                                        const newVal =
+                                                            input.value.slice(0, start) +
+                                                            ph +
+                                                            input.value.slice(end);
+                                                        setDlForm((prev) => ({
+                                                            ...prev,
+                                                            url: newVal,
+                                                        }));
+                                                        setTimeout(() => {
+                                                            input.focus();
+                                                            input.setSelectionRange(
+                                                                start + ph.length,
+                                                                start + ph.length,
+                                                            );
+                                                        }, 0);
+                                                    }}
+                                                    style={{
+                                                        fontSize: 10,
+                                                        padding: "1px 5px",
+                                                        background: "var(--bg)",
+                                                        color: "var(--accent)",
+                                                        fontFamily: "var(--font-mono)",
+                                                        cursor: "pointer",
+                                                    }}
+                                                    title={`Insert {${k}}`}
+                                                >
+                                                    {`{${k}}`}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Special syntax hints (url type only) */}
+                                {dlForm.url !== undefined && (
+                                    <div>
+                                        <span
+                                            style={{
+                                                fontSize: 10,
+                                                color: "var(--text-dim)",
+                                            }}
+                                        >
+                                            {t("manage.downloadUrlSpecialHints")}
+                                        </span>
+                                        <span
+                                            style={{
+                                                fontSize: 10,
+                                                fontFamily: "var(--font-mono)",
+                                                color: "var(--text-dim)",
+                                                marginLeft: 4,
+                                            }}
+                                        >
+                                            {SPECIAL_TEMPLATES.join("  ")}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {/* Glob hint (glob type only) */}
+                                {dlForm.glob !== undefined && (
+                                    <div
+                                        style={{
+                                            fontSize: 10,
+                                            color: "var(--text-dim)",
+                                            fontStyle: "italic",
+                                        }}
+                                    >
+                                        {t("manage.downloadUrlGlobHint")}
+                                    </div>
+                                )}
+
+                                {/* Prefix type (url type only) */}
+                                {dlForm.url !== undefined && (
+                                    <div
+                                        style={{
+                                            display: "flex",
+                                            gap: 6,
+                                            alignItems: "center",
+                                        }}
+                                    >
+                                        <label
+                                            style={{
+                                                fontSize: 11,
+                                                color: "var(--text-dim)",
+                                                width: 56,
+                                                flexShrink: 0,
+                                            }}
+                                        >
+                                            {t("manage.downloadUrlPrefixType")}
+                                        </label>
+                                        <select
+                                            value={dlForm.prefix_type ?? ""}
+                                            onChange={(e) =>
+                                                setDlForm({
+                                                    ...dlForm,
+                                                    prefix_type: e.target.value || undefined,
+                                                })
+                                            }
+                                            style={{
+                                                flex: 1,
+                                                fontSize: 12,
+                                                padding: "2px 6px",
+                                            }}
+                                        >
+                                            {PREFIX_TYPE_CHOICES.map((p) => (
+                                                <option key={p.value} value={p.value}>
+                                                    {p.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
+
+                                {/* Description */}
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        gap: 6,
+                                        alignItems: "center",
+                                    }}
+                                >
+                                    <label
+                                        style={{
+                                            fontSize: 11,
+                                            color: "var(--text-dim)",
+                                            width: 56,
+                                            flexShrink: 0,
+                                        }}
+                                    >
+                                        {t("manage.downloadUrlDescription")}
+                                    </label>
+                                    <input
+                                        value={dlForm.description ?? ""}
+                                        onChange={(e) =>
+                                            setDlForm({
+                                                ...dlForm,
+                                                description: e.target.value || undefined,
+                                            })
+                                        }
+                                        className="input-sans"
+                                        style={{
+                                            flex: 1,
+                                            fontSize: 12,
+                                            padding: "3px 6px",
+                                        }}
+                                        placeholder={t("dashboard.noDescription")}
+                                    />
+                                </div>
+
+                                {/* Form buttons */}
+                                <div
+                                    style={{
+                                        display: "flex",
+                                        gap: 6,
+                                        justifyContent: "flex-end",
+                                    }}
+                                >
+                                    <button
+                                        onClick={resetDlForm}
+                                        style={{
+                                            fontSize: 11,
+                                            padding: "2px 8px",
+                                        }}
+                                    >
+                                        {t("common.cancel")}
+                                    </button>
+                                    <button
+                                        className="primary"
+                                        disabled={!(dlForm.url || dlForm.url_raw || dlForm.glob)}
+                                        onClick={saveDownloadEntry}
+                                        style={{
+                                            fontSize: 11,
+                                            padding: "2px 8px",
+                                        }}
+                                    >
+                                        {editingDlIdx !== null
+                                            ? t("manage.save")
+                                            : t("manage.addDownloadUrl")}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
                     <button onClick={onClose} style={{ fontSize: 13 }}>
                         {t("common.cancel")}
@@ -715,7 +1314,7 @@ export function EditSourceDialog({
                             if (sourceDescription.trim()) {
                                 paramObj.description = sourceDescription.trim();
                             }
-                            await onSave(kind, paramObj);
+                            await onSave(kind, paramObj, channelName ? downloadEntries : undefined);
                             onClose();
                         }}
                     >

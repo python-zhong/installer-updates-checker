@@ -14,6 +14,7 @@ pub struct ListEntryDto {
     pub version_info: Option<String>,
     pub last_check: Option<String>,
     pub local_version: Option<String>,
+    pub download_urls: Option<String>,
     pub update_available: bool,
 }
 
@@ -49,6 +50,7 @@ pub async fn list_software(state: State<'_, AppState>) -> Result<Vec<ListEntryDt
             version_info: e.version_info,
             last_check: e.last_check,
             local_version: e.local_version,
+            download_urls: e.download_urls,
         })
         .collect())
 }
@@ -85,6 +87,7 @@ pub async fn list_software_raw(state: State<'_, AppState>) -> Result<Vec<ListEnt
             version_info: e.version_info,
             last_check: e.last_check,
             local_version: e.local_version,
+            download_urls: e.download_urls,
         })
         .collect())
 }

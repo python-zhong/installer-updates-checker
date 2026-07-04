@@ -71,7 +71,7 @@ instckr list --include-name "7-Zip"
 
 ## `show` — 查看软件详情
 
-按 id 显示单个软件的每个数据源的详细信息。
+按 id 显示单个软件的每个数据源的详细信息，包括版本号、检查时间和下载地址（含描述）。
 
 ```bash
 instckr show 7zip.7zip

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::io::Read;
 use std::path::PathBuf;
@@ -10,7 +11,7 @@ use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
-use crate::sources::Source;
+use crate::sources::{CheckResult, Source};
 
 /// Typed parameters for WinGet.
 #[derive(Param)]
@@ -201,7 +202,10 @@ impl WinGet {
     }
 
     /// Query the extracted index.db for the latest version of the configured winget-id.
-    fn query_latest_version(&self, runtime: &Runtime) -> Result<String, RuntimeError> {
+    fn query_latest_version(
+        &self,
+        runtime: &Runtime,
+    ) -> Result<(String, HashMap<String, String>), RuntimeError> {
         let kind = SourceKind::WinGet;
         let conn = rusqlite::Connection::open(self.index_path(runtime)).map_err(|e| {
             RuntimeError::SourceError(kind.clone(), format!("failed to open index.db: {e}"))
@@ -210,7 +214,10 @@ impl WinGet {
         conn.query_row(
             "SELECT latest_version FROM packages WHERE id = ?1 COLLATE NOCASE",
             [&self.params.winget_id],
-            |row| row.get(0),
+            |row| {
+                let version: String = row.get(0)?;
+                Ok((version, HashMap::new()))
+            },
         )
         .map_err(|e| match e {
             rusqlite::Error::QueryReturnedNoRows => RuntimeError::SourceError(
@@ -294,7 +301,7 @@ impl Source for WinGet {
         })
     }
 
-    async fn check(&self, runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         if !self.index_path(runtime).exists() {
             return Err(RuntimeError::SourceError(
                 SourceKind::WinGet,
@@ -302,10 +309,13 @@ impl Source for WinGet {
             ));
         }
 
-        let raw = self.query_latest_version(runtime)?;
+        let (raw, mut metadata) = self.query_latest_version(runtime)?;
+        metadata.insert("winget_id".to_string(), self.params.winget_id.clone());
+        metadata.insert("raw_version".to_string(), raw.clone());
 
         if let Some(ref re) = self.version_regex {
-            re.captures(&raw)
+            let version = re
+                .captures(&raw)
                 .and_then(|caps| caps.name("version"))
                 .map(|m| m.as_str().to_string())
                 .ok_or_else(|| {
@@ -313,9 +323,13 @@ impl Source for WinGet {
                         SourceKind::WinGet,
                         format!("version-regex did not match raw version '{raw}'"),
                     )
-                })
+                })?;
+            Ok(CheckResult { version, metadata })
         } else {
-            Ok(raw)
+            Ok(CheckResult {
+                version: raw,
+                metadata,
+            })
         }
     }
 }

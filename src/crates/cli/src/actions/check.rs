@@ -321,9 +321,18 @@ impl Action for Check {
             let (result, item) = joined.map_err(|e| RuntimeError::TaskPanicked(e.to_string()))?;
 
             match result {
-                Ok(version) => {
+                Ok(check_result) => {
+                    let version = check_result.version.clone();
+                    let metadata = check_result.metadata;
                     success += 1;
                     let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+                    // Resolve download URLs immediately (same context, no spawn).
+                    // Failed resolution → warn + skip; does NOT count as failed.
+                    let (download_urls, dl_warnings) =
+                        instckr_core::format_download_urls(&item.params, &version, &metadata)
+                            .unwrap_or((None, Vec::new()));
+
                     let sw = Software {
                         id: item.sw_id,
                         name: item.sw_name,
@@ -336,7 +345,7 @@ impl Action for Check {
                         description: None,
                         sources: Default::default(),
                     };
-                    db.update_info(&sw, &ch, &item.sk, &version, &now)?;
+                    db.update_info(&sw, &ch, &item.sk, &version, &now, download_urls.as_deref())?;
                     if !self.quiet {
                         println!(
                             "{} {} ... {}",
@@ -344,6 +353,9 @@ impl Action for Check {
                             item.label,
                             version.magenta(),
                         );
+                        for w in &dl_warnings {
+                            eprintln!("{} {}: {}", "warning:".yellow().bold(), item.label, w,);
+                        }
                     }
                 }
                 Err(e) => {
@@ -392,8 +404,17 @@ impl Action for Check {
                 dispatch_source(&resolved_sk, &cfg)?
             };
             match source.check(runtime).await {
-                Ok(version) => {
+                Ok(check_result) => {
+                    let version = check_result.version.clone();
+                    let metadata = check_result.metadata;
                     success += 1;
+                    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+                    // Resolve download URLs immediately (same context, no spawn).
+                    let (download_urls, dl_warnings) =
+                        instckr_core::format_download_urls(&item.params, &version, &metadata)
+                            .unwrap_or((None, Vec::new()));
+
                     let sw = Software {
                         id: item.sw_id,
                         name: item.sw_name,
@@ -406,8 +427,7 @@ impl Action for Check {
                         description: None,
                         sources: Default::default(),
                     };
-                    let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
-                    db.update_info(&sw, &ch, &item.sk, &version, &now)?;
+                    db.update_info(&sw, &ch, &item.sk, &version, &now, download_urls.as_deref())?;
                     if !self.quiet {
                         println!(
                             "{} {} ... {}",
@@ -415,6 +435,9 @@ impl Action for Check {
                             item.label,
                             version.magenta(),
                         );
+                        for w in &dl_warnings {
+                            eprintln!("{} {}: {}", "warning:".yellow().bold(), item.label, w,);
+                        }
                     }
                 }
                 Err(e) => {

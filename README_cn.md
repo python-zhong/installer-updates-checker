@@ -85,6 +85,11 @@ winget-id = "7zip.7zip"
 [[softwares.channels]]
 name = "stable"
 description = "稳定版"
+
+[[softwares.channels.sources.github-release.download]]
+url = "7z{version}-x64.exe"
+prefix-type = "release-download"
+description = "安装包"
 ```
 
 可通过 `[[sources]]` 定义自定义来源模板，避免重复配置——详情见 [doc/config-file_cn.md](doc/config-file_cn.md#自定义来源)。

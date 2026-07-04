@@ -13,6 +13,7 @@ export interface SourceKindsData {
     numberParams: Set<string>;
     choiceParams: Record<string, Record<string, string[]>>;
     paramDescriptions: Record<string, Record<string, string>>;
+    templateParams: Record<string, string[]>;
 }
 
 export function useSourceKinds(): SourceKindsData {
@@ -42,6 +43,7 @@ export function useSourceKinds(): SourceKindsData {
                 numberParams: new Set(),
                 choiceParams: {},
                 paramDescriptions: {},
+                templateParams: {},
             };
         }
 
@@ -54,7 +56,9 @@ export function useSourceKinds(): SourceKindsData {
         const numberParams = new Set<string>();
         const choiceParams: Record<string, Record<string, string[]>> = {};
         const paramDescriptions: Record<string, Record<string, string>> = {};
+        const templateParams: Record<string, string[]> = {};
         for (const s of schemas) {
+            templateParams[s.kind] = s.params.filter((p) => p.template_key).map((p) => p.name);
             sourceParams[s.kind] = s.params.map((p) => p.name);
             requiredParams[s.kind] = s.params.filter((p) => p.required).map((p) => p.name);
             if (s.description) {
@@ -86,6 +90,7 @@ export function useSourceKinds(): SourceKindsData {
             numberParams,
             choiceParams,
             paramDescriptions,
+            templateParams,
         };
     }, [schemas]);
 }

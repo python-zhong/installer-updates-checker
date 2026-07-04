@@ -196,7 +196,7 @@ impl Action for Refresh {
                         continue;
                     }
 
-                    let (current_version, last_check, local_version, version_type) =
+                    let (current_version, last_check, local_version, _download_urls, version_type) =
                         instckr_core::db_query::fetch_source_info(
                             &current_db,
                             &local_db,
@@ -223,6 +223,7 @@ impl Action for Refresh {
                             sk,
                             v,
                             last_check.as_deref().unwrap_or(""),
+                            None,
                         )?;
                         count += 1;
                         if !self.quiet {

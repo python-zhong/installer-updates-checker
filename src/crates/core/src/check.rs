@@ -314,8 +314,27 @@ pub async fn perform_check(
         let (result, item) = joined.map_err(|e| RuntimeError::TaskPanicked(e.to_string()))?;
 
         match result {
-            Ok(version) => {
+            Ok(check_result) => {
                 success += 1;
+                let version = check_result.version.clone();
+                let metadata = check_result.metadata;
+                let (download_urls, dl_warnings) =
+                    crate::repo::format_download_urls(&item.params, &version, &metadata)
+                        .unwrap_or((None, Vec::new()));
+                for w in &dl_warnings {
+                    if let Some(ref tx) = progress_tx {
+                        let _ = tx.send(ProgressEvent {
+                            total,
+                            sw_id: item.sw_id.clone(),
+                            sw_name: item.sw_name.clone(),
+                            channel_name: item.ch_name.clone(),
+                            source_kind: item.sk.to_string(),
+                            status: "warning".to_string(),
+                            version: None,
+                            error: Some(w.clone()),
+                        });
+                    }
+                }
 
                 // Clone for progress event before moving
                 let p_sw_id = item.sw_id.clone();
@@ -336,7 +355,14 @@ pub async fn perform_check(
                     description: None,
                     sources: Default::default(),
                 };
-                db.update_info(&sw, &ch, &item.sk, &version, &now())?;
+                db.update_info(
+                    &sw,
+                    &ch,
+                    &item.sk,
+                    &version,
+                    &now(),
+                    download_urls.as_deref(),
+                )?;
                 results.push(SingleCheckResult {
                     sw_id: sw.id,
                     sw_name: sw.name,
@@ -451,8 +477,27 @@ pub async fn perform_check(
         }
 
         match source.check(runtime).await {
-            Ok(version) => {
+            Ok(check_result) => {
                 success += 1;
+                let version = check_result.version.clone();
+                let metadata = check_result.metadata;
+                let (download_urls, dl_warnings) =
+                    crate::repo::format_download_urls(&item.params, &version, &metadata)
+                        .unwrap_or((None, Vec::new()));
+                for w in &dl_warnings {
+                    if let Some(ref tx) = progress_tx {
+                        let _ = tx.send(ProgressEvent {
+                            total,
+                            sw_id: item.sw_id.clone(),
+                            sw_name: item.sw_name.clone(),
+                            channel_name: item.ch_name.clone(),
+                            source_kind: item.sk.to_string(),
+                            status: "warning".to_string(),
+                            version: None,
+                            error: Some(w.clone()),
+                        });
+                    }
+                }
 
                 let p_sw_id = item.sw_id.clone();
                 let p_sw_name = item.sw_name.clone();
@@ -472,7 +517,14 @@ pub async fn perform_check(
                     description: None,
                     sources: Default::default(),
                 };
-                db.update_info(&sw, &ch, &item.sk, &version, &now())?;
+                db.update_info(
+                    &sw,
+                    &ch,
+                    &item.sk,
+                    &version,
+                    &now(),
+                    download_urls.as_deref(),
+                )?;
                 results.push(SingleCheckResult {
                     sw_id: sw.id,
                     sw_name: sw.name,

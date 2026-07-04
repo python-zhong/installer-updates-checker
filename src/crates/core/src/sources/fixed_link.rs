@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -9,7 +10,7 @@ use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
-use crate::sources::Source;
+use crate::sources::{CheckResult, Source};
 
 fn build_header_map(
     custom: &[(String, String)],
@@ -167,7 +168,7 @@ impl Source for FixedLink {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::FixedLink;
 
         let mut client_builder = reqwest::Client::builder()
@@ -206,30 +207,69 @@ impl Source for FixedLink {
 
         let final_url = response.url();
 
+        let final_url_str = final_url.as_str().to_string();
+        let filename = response
+            .headers()
+            .get("Content-Disposition")
+            .and_then(|v| v.to_str().ok())
+            .and_then(parse_content_disposition_filename)
+            .unwrap_or_else(|| extract_filename_from_url(final_url));
+        let content_type = response
+            .headers()
+            .get("Content-Type")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+        let last_modified = response
+            .headers()
+            .get("Last-Modified")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+        let etag = response
+            .headers()
+            .get("ETag")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+        let content_length = response
+            .headers()
+            .get("Content-Length")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string());
+
         if let Some(ref regex) = self.version_in_url {
-            let url_str = final_url.as_str();
             let version = regex
-                .captures(url_str)
+                .captures(&final_url_str)
                 .and_then(|caps| caps.name("version"))
                 .map(|m| m.as_str().to_string())
                 .ok_or_else(|| {
                     RuntimeError::SourceError(
                         kind,
-                        format!("version-in-url did not match url '{url_str}'"),
+                        format!("version-in-url did not match url '{final_url_str}'"),
                     )
                 })?;
 
-            Ok(version)
+            let url_prefix = final_url_str
+                .rfind('/')
+                .map(|pos| final_url_str[..pos].to_string());
+            let mut metadata = HashMap::new();
+            metadata.insert("final_url".to_string(), final_url_str);
+            metadata.insert("filename".to_string(), filename);
+            if let Some(ref ct) = content_type {
+                metadata.insert("content_type".to_string(), ct.clone());
+            }
+            if let Some(ref lm) = last_modified {
+                metadata.insert("last_modified".to_string(), lm.clone());
+            }
+            if let Some(ref e) = etag {
+                metadata.insert("etag".to_string(), e.clone());
+            }
+            if let Some(ref cl) = content_length {
+                metadata.insert("content_length".to_string(), cl.clone());
+            }
+            if let Some(p) = url_prefix {
+                metadata.insert("url_prefix".to_string(), p);
+            }
+            Ok(CheckResult { version, metadata })
         } else if let Some(ref regex) = self.version_in_filename {
-            let cd_header = response
-                .headers()
-                .get("Content-Disposition")
-                .and_then(|v| v.to_str().ok());
-
-            let filename = cd_header
-                .and_then(parse_content_disposition_filename)
-                .unwrap_or_else(|| extract_filename_from_url(final_url));
-
             let version = regex
                 .captures(&filename)
                 .and_then(|caps| caps.name("version"))
@@ -241,7 +281,28 @@ impl Source for FixedLink {
                     )
                 })?;
 
-            Ok(version)
+            let url_prefix = final_url_str
+                .rfind('/')
+                .map(|pos| final_url_str[..pos].to_string());
+            let mut metadata = HashMap::new();
+            metadata.insert("final_url".to_string(), final_url_str);
+            metadata.insert("filename".to_string(), filename);
+            if let Some(ref ct) = content_type {
+                metadata.insert("content_type".to_string(), ct.clone());
+            }
+            if let Some(ref lm) = last_modified {
+                metadata.insert("last_modified".to_string(), lm.clone());
+            }
+            if let Some(ref e) = etag {
+                metadata.insert("etag".to_string(), e.clone());
+            }
+            if let Some(ref cl) = content_length {
+                metadata.insert("content_length".to_string(), cl.clone());
+            }
+            if let Some(p) = url_prefix {
+                metadata.insert("url_prefix".to_string(), p);
+            }
+            Ok(CheckResult { version, metadata })
         } else {
             let date_str = response
                 .headers()
@@ -259,10 +320,33 @@ impl Source for FixedLink {
                 RuntimeError::SourceError(kind, format!("failed to parse date '{date_str}': {e}"))
             })?;
 
-            Ok(dt
+            let version = dt
                 .with_timezone(&chrono::Local)
                 .format("%Y-%m-%d %H:%M:%S")
-                .to_string())
+                .to_string();
+
+            let url_prefix = final_url_str
+                .rfind('/')
+                .map(|pos| final_url_str[..pos].to_string());
+            let mut metadata = HashMap::new();
+            metadata.insert("final_url".to_string(), final_url_str);
+            metadata.insert("filename".to_string(), filename);
+            if let Some(ref ct) = content_type {
+                metadata.insert("content_type".to_string(), ct.clone());
+            }
+            if let Some(ref lm) = last_modified {
+                metadata.insert("last_modified".to_string(), lm.clone());
+            }
+            if let Some(ref e) = etag {
+                metadata.insert("etag".to_string(), e.clone());
+            }
+            if let Some(ref cl) = content_length {
+                metadata.insert("content_length".to_string(), cl.clone());
+            }
+            if let Some(p) = url_prefix {
+                metadata.insert("url_prefix".to_string(), p);
+            }
+            Ok(CheckResult { version, metadata })
         }
     }
 }

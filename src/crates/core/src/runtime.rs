@@ -145,7 +145,9 @@ impl Runtime {
 
     /// Open a database file by name (e.g. `current.db` or `local.db`) from the database directory.
     pub fn load_database(&self, name: &str) -> Result<SoftwareInfoDB, RuntimeError> {
-        SoftwareInfoDB::new(self.database_dir().join(name))
+        let db = SoftwareInfoDB::new(self.database_dir().join(name))?;
+        db.create_tables()?;
+        Ok(db)
     }
 
     /// Acquire an exclusive lock on this repo directory by writing a `repo.lock` file

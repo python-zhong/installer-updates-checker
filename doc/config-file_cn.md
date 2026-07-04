@@ -56,6 +56,91 @@ description = "Stable releases"  # 频道描述（可选）
 
 ---
 
+## 下载地址 `[[...download]]`
+
+每个来源可定义**下载条目**——包含 URL 和可选描述，在 `check` 运行后计算并存入数据库。
+可在 `show` 命令或 GUI Dashboard 详情 modal 中查看。
+
+三种条目类型（互斥——每个条目只能选择一种）：
+
+| 类型     | 键名       | 说明                                              |
+| -------- | ---------- | ------------------------------------------------- |
+| 模板     | `url`      | `{key}` 占位符，从 version/params/metadata 扩展   |
+| 原始     | `url-raw`  | 字面 URL，不做扩展                                 |
+| Glob     | `glob`     | Glob 模式，匹配 github-release 的 release assets   |
+
+```toml
+[softwares.channels.sources.github-release]
+repo = "owner/repo"
+
+# 带前缀的模板 URL
+[[softwares.channels.sources.github-release.download]]
+url = "program-{version}-x64.exe"
+prefix-type = "release-download"
+description = "安装包"
+
+# 原始 URL
+[[softwares.channels.sources.github-release.download]]
+url-raw = "https://mirror.example.com/program-latest.exe"
+description = "镜像"
+
+# Glob 匹配（仅 github-release）
+[[softwares.channels.sources.github-release.download]]
+glob = "*-x64.zip"
+description = "便携版 ZIP"
+```
+
+无描述的单个模板 URL 简写：
+
+```toml
+download-url = "https://example.com/file-{version}.exe"
+```
+
+### 模板变量
+
+| 语法              | 含义                                                    |
+| ----------------- | ------------------------------------------------------- |
+| `{version}`       | 检测到的版本字符串                                       |
+| `{<key>}`         | 来源参数或 metadata 键（metadata 优先于 params）         |
+| `{json:<path>}`   | 按点分隔路径导航 JSON 响应（json 来源）                   |
+| `{re:<pattern>}`  | 对原始内容应用正则，提取 `value` 命名组                   |
+| `{sel:<css>}`     | 对页面 HTML 执行 CSS 选择器，取文本（webpage-tag）        |
+| `{sel:<css>@attr}`| 对页面 HTML 执行 CSS 选择器，取属性值                     |
+
+### 前缀快捷方式
+
+`prefix-type` 预计算常用 URL 前缀，只需写文件名部分：
+
+| prefix-type        | 预计算的 URL 基址                            | 可用来源                                        |
+| ------------------ | ------------------------------------------- | ----------------------------------------------- |
+| `release-download` | `…/releases/download/{tag}`                 | github-release                                  |
+| `tag-archive`      | `…/archive/refs/tags/{tag}`                 | github-tag                                      |
+| `commit-archive`   | `…/archive/{sha}`                           | github-repo                                     |
+| `repo-raw`         | `…/raw/refs/tags/{tag}` 或 `…/raw/{sha}`    | github-release/tag/repo                         |
+| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`                 | github-repo（需设置 `branch`）                   |
+| `sf-download`      | SourceForge 下载基址                         | sourceforge-release                             |
+| `url`              | 最终 URL 去除文件名后                        | fixed-link                                      |
+
+### 各来源 metadata 键
+
+| 来源                | Metadata 键                                                            |
+| ------------------- | ---------------------------------------------------------------------- |
+| `github-release`    | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url` |
+| `github-tag`        | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url` |
+| `github-repo`       | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url` |
+| `json`              | `raw_value`（json-path 提取的原始值）                                    |
+| `sourceforge-release`| `filename`, `download_url`, `release_name`, `release_date`             |
+| `fixed-link`        | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length` |
+| `webpage-tag`       | `page_url`, `matched_text`, `matched_html`, 元素属性（`href`, `src`, …） |
+| `webpage-text`      | `page_url`                                                              |
+| `webpage-script`    | `page_url`                                                              |
+| `winget`            | `winget_id`, `raw_version`                                              |
+| `external-command`  | —                                                                       |
+
+`{version}` **始终**对所有来源类型可用。
+
+---
+
 来源的最终配置由 **software 级别** 和 **channel 级别** 合并而成。channel 级别的参数会覆盖 software 级别的同名参数。若使用了自定义来源（`[sources]`），`resolve_sources` 会递归解析并合并。
 
 > **提示：** 当 channel 级别的来源与 software 级别完全相同时，可以省略 `[softwares.channels.sources]` 部分——channel 会自动继承 software 级别的来源。仅当需要为特定 channel 覆盖或新增来源类型时，才需添加 `[softwares.channels.sources]`。

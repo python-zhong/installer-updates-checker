@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -9,7 +10,7 @@ use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
-use crate::sources::Source;
+use crate::sources::{CheckResult, Source};
 
 /// Typed parameters for Json.
 #[derive(Param, Clone)]
@@ -172,7 +173,7 @@ impl Source for Json {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<String, RuntimeError> {
+    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::Json;
 
         let mut client_builder = reqwest::Client::builder()
@@ -245,6 +246,12 @@ impl Source for Json {
                 )
             })?;
 
-        Ok(version)
+        let mut metadata = HashMap::new();
+        metadata.insert("_raw".to_string(), text);
+        metadata.insert(
+            "_json".to_string(),
+            serde_json::to_string(&json).unwrap_or_default(),
+        );
+        Ok(CheckResult { version, metadata })
     }
 }

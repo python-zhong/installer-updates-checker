@@ -2,6 +2,11 @@ import { useEffect, useState } from "react";
 import { Modal } from "../repository/BasicDialogs";
 import { SoftwareData } from "../repository/SourceParamsTable";
 
+interface DownloadEntry {
+    url: string;
+    description?: string;
+}
+
 interface EntryInfo {
     sw_id: string;
     channel_name: string;
@@ -10,6 +15,7 @@ interface EntryInfo {
     version_info: string | null;
     last_check: string | null;
     local_version: string | null;
+    download_urls: string | null;
     update_available: boolean;
 }
 
@@ -228,6 +234,57 @@ export default function SoftwareDetailsModal({
                                                                 {ent.last_check}
                                                             </div>
                                                         )}
+                                                        {ent.download_urls &&
+                                                            (() => {
+                                                                try {
+                                                                    const dlEntries: DownloadEntry[] =
+                                                                        JSON.parse(
+                                                                            ent.download_urls,
+                                                                        );
+                                                                    return dlEntries.map(
+                                                                        (dl, idx) => (
+                                                                            <div
+                                                                                key={idx}
+                                                                                style={{
+                                                                                    color: "var(--text-dim)",
+                                                                                    fontSize: 12,
+                                                                                    wordBreak:
+                                                                                        "break-all",
+                                                                                }}
+                                                                            >
+                                                                                {t(
+                                                                                    "dashboard.downloadUrl",
+                                                                                )}{" "}
+                                                                                <a
+                                                                                    href={dl.url}
+                                                                                    target="_blank"
+                                                                                    rel="noopener noreferrer"
+                                                                                    style={{
+                                                                                        color: "var(--accent)",
+                                                                                    }}
+                                                                                >
+                                                                                    {dl.url}
+                                                                                </a>
+                                                                                {dl.description && (
+                                                                                    <span
+                                                                                        style={{
+                                                                                            color: "var(--text-dim)",
+                                                                                        }}
+                                                                                    >
+                                                                                        {" "}
+                                                                                        -{" "}
+                                                                                        {
+                                                                                            dl.description
+                                                                                        }
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                        ),
+                                                                    );
+                                                                } catch {
+                                                                    return null;
+                                                                }
+                                                            })()}
                                                         {ent.update_available && (
                                                             <div
                                                                 style={{
@@ -239,16 +296,17 @@ export default function SoftwareDetailsModal({
                                                                 {t("dashboard.updateAvailable")}
                                                             </div>
                                                         )}
-                                                        {!ent.update_available && (
-                                                            <div
-                                                                style={{
-                                                                    color: "var(--green)",
-                                                                    fontSize: 12,
-                                                                }}
-                                                            >
-                                                                {t("dashboard.upToDate")}
-                                                            </div>
-                                                        )}
+                                                        {!ent.update_available &&
+                                                            ent.version_info && (
+                                                                <div
+                                                                    style={{
+                                                                        color: "var(--green)",
+                                                                        fontSize: 12,
+                                                                    }}
+                                                                >
+                                                                    {t("dashboard.upToDate")}
+                                                                </div>
+                                                            )}
                                                     </>
                                                 ) : (
                                                     <div
