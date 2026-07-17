@@ -12,6 +12,7 @@ pub mod repo;
 pub mod runtime;
 pub mod show;
 pub mod sources;
+pub mod validate;
 pub mod version;
 
 pub use common::{RuntimeError, Void};

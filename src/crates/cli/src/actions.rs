@@ -4,6 +4,7 @@ pub mod list;
 pub mod refresh;
 pub mod repo;
 pub mod show;
+pub mod validate;
 
 use async_trait::async_trait;
 

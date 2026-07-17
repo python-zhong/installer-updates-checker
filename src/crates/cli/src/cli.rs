@@ -115,6 +115,9 @@ pub enum Command {
         #[command(subcommand)]
         command: crate::actions::repo::RepoCommand,
     },
+
+    /// validate the repo.toml configuration file
+    Validate {},
 }
 
 /// Controls color output in the terminal.

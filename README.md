@@ -120,7 +120,7 @@ for details.
 
 ## Commands
 
-See [doc/commands.md](doc/commands.md) for the full commands reference (`init`, `check`, `list`, `show`, `refresh`, `repo`).
+See [doc/commands.md](doc/commands.md) for the full commands reference (`init`, `check`, `list`, `show`, `refresh`, `repo`, `validate`).
 
 ## Tools
 

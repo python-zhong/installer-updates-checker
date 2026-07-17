@@ -31,8 +31,8 @@ async fn main() {
     color.apply();
 
     let runtime = Runtime::new(data_dir);
-    // All commands except `init` require an existing repo.toml
-    if !matches!(command, Command::Init {}) {
+    // `init` and `validate` skip repo.toml existence check and lock
+    if !matches!(command, Command::Init {} | Command::Validate {}) {
         if !runtime.repo_file_path().exists() {
             eprintln!(
                 "{}: repo.toml not found in '{}'. Run `instckr init` to create one.",
@@ -87,6 +87,7 @@ async fn main() {
         Command::Show { id, format } => Box::new(actions::show::Show::new(id, format)),
         Command::Init {} => Box::new(actions::init::Init::new()),
         Command::Repo { command } => Box::new(actions::repo::Repo::new(command)),
+        Command::Validate {} => Box::new(actions::validate::Validate::new()),
     };
     if let Err(e) = action.invoke(&runtime).await {
         runtime.unlock_repo();

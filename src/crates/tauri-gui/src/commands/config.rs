@@ -1,4 +1,5 @@
 use instckr_core::parse_config;
+use instckr_core::validate::validate_config as validate_repo_config;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::Emitter;
@@ -69,7 +70,11 @@ pub async fn read_config(state: State<'_, AppState>) -> Result<String, String> {
 #[tauri::command]
 pub async fn write_config(state: State<'_, AppState>, content: String) -> Result<(), String> {
     // Validate before writing
-    parse_config(&content).map_err(|e| format!("Invalid config: {e}"))?;
+    let config = parse_config(&content).map_err(|e| format!("Invalid config: {e}"))?;
+    let issues = validate_repo_config(&config);
+    if !issues.is_empty() {
+        return Err(format!("Validation issues:\n{}", issues.join("\n")));
+    }
     let path = state
         .runtime
         .lock()
@@ -80,9 +85,12 @@ pub async fn write_config(state: State<'_, AppState>, content: String) -> Result
 
 #[tauri::command]
 pub async fn validate_config(content: String) -> Result<String, String> {
-    match parse_config(&content) {
-        Ok(_) => Ok("Valid configuration".to_string()),
-        Err(e) => Err(format!("Invalid config: {e}")),
+    let config = parse_config(&content).map_err(|e| format!("Invalid config: {e}"))?;
+    let issues = validate_repo_config(&config);
+    if issues.is_empty() {
+        Ok("Valid configuration".to_string())
+    } else {
+        Err(issues.join("\n"))
     }
 }
 

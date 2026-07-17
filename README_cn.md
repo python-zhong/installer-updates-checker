@@ -112,7 +112,7 @@ description = "安装包"
 
 ## 命令
 
-完整命令参考（`init`、`check`、`list`、`show`、`refresh`、`repo`）请参见 [doc/commands_cn.md](doc/commands_cn.md)。
+完整命令参考（`init`、`check`、`list`、`show`、`refresh`、`repo`、`validate`）请参见 [doc/commands_cn.md](doc/commands_cn.md)。
 
 ## 工具脚本
 

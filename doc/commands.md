@@ -322,17 +322,34 @@ instckr repo costom-source params set my-rel use-default=true \
 3. The `-y` / `--yes` flag skips the confirmation prompt on destructive operations
 4. Source types are stored as sub-table keys (`[config.json]`, `[softwares.sources.json]`) rather than array entries — this prevents duplicate source types at the same level by construction
 
+## `validate` — Validate Configuration
+
+Validates the correctness of `repo.toml` without connecting to any sources or databases.
+Reports issues such as:
+
+- Duplicate software IDs
+- References to undefined custom sources
+- Missing required parameters, type mismatches, and unknown parameters (with "did you mean?" suggestions)
+- Container tables with no source parameters (potential typos)
+
+```bash
+instckr validate
+instckr --data-dir /path/to/instance validate
+```
+
+> **Note:** Validation respects the parameter inheritance model (config → software → channel merge). Software-level required parameters are only checked when the software has no channels (since channels fill in the gaps). Custom source template parameters skip required checks (they are filled at resolve time).
+
 ## ID Filter Syntax
 
 The `--include-ids` and `--exclude-ids` flags (used by `check`, `refresh`)
 accept a comma-separated list of tokens. Each token has the following syntax:
 
-| Token pattern       | Meaning                                                       |
-| ------------------- | ------------------------------------------------------------- |
-| `id`                | Select all channels of the software matching `id` (exact)     |
-| `id:channel`        | Select a specific channel                                     |
-| `id:ch1:ch2`        | Select multiple channels of the same software                 |
-| `id:ch1:ch2:ch3`    | Any number of channels can be listed after the first `:`      |
+| Token pattern    | Meaning                                                   |
+| ---------------- | --------------------------------------------------------- |
+| `id`             | Select all channels of the software matching `id` (exact) |
+| `id:channel`     | Select a specific channel                                 |
+| `id:ch1:ch2`     | Select multiple channels of the same software             |
+| `id:ch1:ch2:ch3` | Any number of channels can be listed after the first `:`  |
 
 **Token validation rules:**
 
