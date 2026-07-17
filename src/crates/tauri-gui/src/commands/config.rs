@@ -95,6 +95,11 @@ pub async fn validate_config(content: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub async fn get_app_version() -> Result<String, String> {
+    Ok(env!("INSTCKR_GUI_VERSION").to_string())
+}
+
+#[tauri::command]
 pub async fn get_data_dir(state: State<'_, AppState>) -> Result<String, String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?;
     if !rt.is_configured() {

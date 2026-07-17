@@ -163,6 +163,7 @@ pub fn run() {
             commands::config::read_config,
             commands::config::write_config,
             commands::config::validate_config,
+            commands::config::get_app_version,
             commands::config::get_data_dir,
             commands::config::check_repo_exists,
             commands::config::set_data_dir,

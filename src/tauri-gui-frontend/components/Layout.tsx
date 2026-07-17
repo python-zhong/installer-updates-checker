@@ -14,6 +14,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     const navigate = useNavigate();
     const [configOpen, setConfigOpen] = useState(false);
     const [aboutOpen, setAboutOpen] = useState(false);
+    const [appVersion, setAppVersion] = useState("");
 
     const selectDataDir = useCallback(async () => {
         try {
@@ -115,7 +116,15 @@ export default function Layout({ children }: { children: ReactNode }) {
                 listen("select_dir", () => selectDataDir()),
                 listen("close_dir", () => closeDir()),
                 listen("config-app", () => setConfigOpen(true)),
-                listen("about", () => setAboutOpen(true)),
+                listen("about", async () => {
+                    try {
+                        const { invoke } = await import("@tauri-apps/api/core");
+                        setAppVersion(await invoke<string>("get_app_version"));
+                    } catch {
+                        setAppVersion("0.0.1");
+                    }
+                    setAboutOpen(true);
+                }),
                 listen("dir-error", (event) => {
                     const payload = event.payload as { msg: string };
                     import("@tauri-apps/plugin-dialog").then(({ message }) => {
@@ -282,7 +291,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                             }}
                         >
                             <span>{t("about.version")}:</span>
-                            <span style={{ fontFamily: "var(--font-mono)" }}>0.0.1</span>
+                            <span style={{ fontFamily: "var(--font-mono)" }}>{appVersion}</span>
                         </div>
                         <div
                             style={{

@@ -8,6 +8,7 @@ description = "Installer Updates Checker GUI"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+chrono.workspace = true
 
 [dependencies]
 instckr-core = { path = "../core" }

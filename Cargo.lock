@@ -2058,6 +2058,7 @@ dependencies = [
 name = "instckr-tauri"
 version = "0.0.1"
 dependencies = [
+ "chrono",
  "instckr-core",
  "reqwest",
  "serde",

@@ -15,7 +15,7 @@ pub const CLAP_STYLING: clap::builder::styling::Styles = clap::builder::styling:
 /// Top-level command-line interface.
 #[derive(Debug, Parser)]
 #[command(name = "Installer Updates Checker")]
-#[command(version)]
+#[command(version = env!("INSTCKR_VERSION"))]
 #[command(about = "Installer Updates Checker")]
 #[command(styles = CLAP_STYLING)]
 pub struct Cli {
