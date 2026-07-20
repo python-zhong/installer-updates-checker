@@ -73,7 +73,8 @@ pub async fn write_config(state: State<'_, AppState>, content: String) -> Result
     let config = parse_config(&content).map_err(|e| format!("Invalid config: {e}"))?;
     let issues = validate_repo_config(&config);
     if !issues.is_empty() {
-        return Err(format!("Validation issues:\n{}", issues.join("\n")));
+        let msg: Vec<String> = issues.iter().map(|i| i.description.clone()).collect();
+        return Err(format!("Validation issues:\n{}", msg.join("\n")));
     }
     let path = state
         .runtime
@@ -90,7 +91,8 @@ pub async fn validate_config(content: String) -> Result<String, String> {
     if issues.is_empty() {
         Ok("Valid configuration".to_string())
     } else {
-        Err(issues.join("\n"))
+        let msg: Vec<String> = issues.iter().map(|i| i.description.clone()).collect();
+        Err(msg.join("\n"))
     }
 }
 
