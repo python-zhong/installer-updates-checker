@@ -332,8 +332,13 @@ instckr repo costom-source params set my-rel use-default=true \
 
 ```bash
 instckr validate
+instckr validate --format json
 instckr --data-dir /path/to/instance validate
 ```
+
+| 选项                | 说明                              |
+| ------------------- | --------------------------------- |
+| `--format <FORMAT>` | 输出格式：`text`（默认）或 `json` |
 
 > **说明：** 验证遵循参数继承模型（config → software → channel 合并）。仅当软件没有频道时才会检查 software 级的必填参数（频道会补全参数）。自定义源的模板参数不检查必填项（它们在 resolve 时由调用者填充）。
 

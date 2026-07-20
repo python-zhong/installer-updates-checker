@@ -334,8 +334,13 @@ Reports issues such as:
 
 ```bash
 instckr validate
+instckr validate --format json
 instckr --data-dir /path/to/instance validate
 ```
+
+| Option              | Description                               |
+| ------------------- | ----------------------------------------- |
+| `--format <FORMAT>` | Output format: `text` (default) or `json` |
 
 > **Note:** Validation respects the parameter inheritance model (config → software → channel merge). Software-level required parameters are only checked when the software has no channels (since channels fill in the gaps). Custom source template parameters skip required checks (they are filled at resolve time).
 

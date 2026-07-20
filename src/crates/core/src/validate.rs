@@ -1,24 +1,67 @@
 use std::collections::{HashMap, HashSet};
 
+use serde::Serialize;
+
 use crate::params::{ParamHint, ParamType};
 use crate::repo::{ParamCondition, Repository, SourceConfig, SourceKind, TOMLTable};
 use crate::sources::param_hints_for;
 
-/// Validate a parsed `repo.toml` configuration and return a list of issue messages.
+/// A single validation issue with structured context for JSON output.
+#[derive(Debug, Clone, Serialize)]
+pub struct ValidationIssue {
+    pub software: Option<String>,
+    pub channel: Option<String>,
+    pub source: Option<String>,
+    pub description: String,
+}
+
+/// Internal context carried through the validation call chain.
+struct Ctx {
+    software: Option<String>,
+    channel: Option<String>,
+    source: Option<String>,
+}
+
+impl Ctx {
+    fn new() -> Self {
+        Self {
+            software: None,
+            channel: None,
+            source: None,
+        }
+    }
+
+    fn issue(&self, description: String) -> ValidationIssue {
+        ValidationIssue {
+            software: self.software.clone(),
+            channel: self.channel.clone(),
+            source: self.source.clone(),
+            description,
+        }
+    }
+}
+
+/// Validate a parsed `repo.toml` configuration and return a list of issues.
 /// Returns an empty `Vec` when no issues are found.
-pub fn validate_config(config: &Repository) -> Vec<String> {
-    let mut issues: Vec<String> = Vec::new();
+pub fn validate_config(config: &Repository) -> Vec<ValidationIssue> {
+    let mut issues: Vec<ValidationIssue> = Vec::new();
 
     // 1. At least one software entry
     if config.softwares.is_empty() {
-        issues.push("no [[softwares]] entries defined".to_string());
+        issues.push(Ctx::new().issue("no [[softwares]] entries defined".to_string()));
     }
 
     // 2. Duplicate software IDs
     let mut seen_ids = HashSet::new();
     for sw in &config.softwares {
         if !seen_ids.insert(sw.id.as_str()) {
-            issues.push(format!("software '{}': duplicate id", sw.id));
+            issues.push(
+                Ctx {
+                    software: Some(sw.id.clone()),
+                    ..Ctx::new()
+                }
+                .issue("duplicate id".to_string()),
+            );
         }
     }
 
@@ -32,7 +75,10 @@ pub fn validate_config(config: &Repository) -> Vec<String> {
     // 4. Validate [config] section
     for (kind, params) in &config.default_config {
         validate_source_params(
-            &format!("[config], source '{}'", kind),
+            &Ctx {
+                source: Some(kind.to_string()),
+                ..Ctx::new()
+            },
             kind,
             params,
             &custom_source_names,
@@ -50,7 +96,11 @@ pub fn validate_config(config: &Repository) -> Vec<String> {
         for (kind, sw_params) in &sw.source_configs {
             let merged = merge_params(&config.default_config, kind, Some(sw_params), None);
             validate_source_params(
-                &format!("software '{}', source '{}'", sw.id, kind),
+                &Ctx {
+                    software: Some(sw.id.clone()),
+                    source: Some(kind.to_string()),
+                    ..Ctx::new()
+                },
                 kind,
                 &merged,
                 &custom_source_names,
@@ -64,10 +114,11 @@ pub fn validate_config(config: &Repository) -> Vec<String> {
                 let sw_params = sw.source_configs.get(kind);
                 let merged = merge_params(&config.default_config, kind, sw_params, Some(ch_params));
                 validate_source_params(
-                    &format!(
-                        "software '{}', channel '{}', source '{}'",
-                        sw.id, ch.name, kind
-                    ),
+                    &Ctx {
+                        software: Some(sw.id.clone()),
+                        channel: Some(ch.name.clone()),
+                        source: Some(kind.to_string()),
+                    },
                     kind,
                     &merged,
                     &custom_source_names,
@@ -84,7 +135,10 @@ pub fn validate_config(config: &Repository) -> Vec<String> {
         let base_kind_str = cs.base.to_string();
         if let Some(hints) = param_hints_for(&base_kind_str) {
             validate_params_against_hints(
-                &format!("[[sources]] '{}', params", cs.name),
+                &Ctx {
+                    source: Some(cs.name.clone()),
+                    ..Ctx::new()
+                },
                 &cs.params,
                 hints,
                 false, // skip required checks — params are templates
@@ -98,7 +152,10 @@ pub fn validate_config(config: &Repository) -> Vec<String> {
             };
             if let Some(hints) = param_hints_for(&base_kind_str) {
                 validate_params_against_hints(
-                    &format!("[[sources]] '{}', if {}", cs.name, cond_label),
+                    &Ctx {
+                        source: Some(format!("{} (if {})", cs.name, cond_label)),
+                        ..Ctx::new()
+                    },
                     cond_params,
                     hints,
                     false, // skip required checks — conditional params are templates
@@ -117,25 +174,25 @@ pub fn validate_config(config: &Repository) -> Vec<String> {
 
 /// Validate a source-kind/params pair, dispatching on whether the kind is built-in or custom.
 fn validate_source_params(
-    location: &str,
+    ctx: &Ctx,
     kind: &SourceKind,
     params: &TOMLTable,
     custom_source_names: &HashSet<&str>,
     check_required: bool,
-    issues: &mut Vec<String>,
+    issues: &mut Vec<ValidationIssue>,
 ) {
     match kind {
         SourceKind::Costom(name) => {
             if !custom_source_names.contains(name.as_str()) {
-                issues.push(format!(
-                    "{}: custom source '{}' is not defined in [[sources]]",
-                    location, name
-                ));
+                issues.push(ctx.issue(format!(
+                    "custom source '{}' is not defined in [[sources]]",
+                    name
+                )));
             }
         }
         _ => {
             if let Some(hints) = param_hints_for(&kind.to_string()) {
-                validate_params_against_hints(location, params, hints, check_required, issues);
+                validate_params_against_hints(ctx, params, hints, check_required, issues);
             }
         }
     }
@@ -193,11 +250,11 @@ fn has_source_params(params: &TOMLTable) -> bool {
 /// When `check_required` is false, missing required params are not flagged
 /// (useful for custom source templates where params are filled at resolve time).
 fn validate_params_against_hints(
-    location: &str,
+    ctx: &Ctx,
     params: &TOMLTable,
     hints: &[ParamHint],
     check_required: bool,
-    issues: &mut Vec<String>,
+    issues: &mut Vec<ValidationIssue>,
 ) {
     let hint_map: HashMap<&str, &ParamHint> = hints.iter().map(|h| (h.name, h)).collect();
 
@@ -208,19 +265,13 @@ fn validate_params_against_hints(
         if has_source_params(params) {
             for hint in hints {
                 if hint.required && !params.contains_key(hint.name) {
-                    issues.push(format!(
-                        "{}: missing required parameter '{}'",
-                        location, hint.name
-                    ));
+                    issues.push(ctx.issue(format!("missing required parameter '{}'", hint.name)));
                 }
             }
         } else if !params.is_empty() {
             // Table exists but has no source parameters — likely a
             // download-container or a potential typo.
-            issues.push(format!(
-                "{}: table exists but has no source parameters",
-                location
-            ));
+            issues.push(ctx.issue("table exists but has no source parameters".to_string()));
         }
     }
 
@@ -235,13 +286,13 @@ fn validate_params_against_hints(
             continue;
         }
         // argN params are dynamic and valid only on external-command
-        if is_external_command_arg(key, location) {
+        if is_external_command_arg(key, ctx) {
             continue;
         }
 
         match hint_map.get(key.as_str()) {
             Some(hint) => {
-                validate_param_value(location, key, value, hint, issues);
+                validate_param_value(ctx, key, value, hint, issues);
             }
             None => {
                 // Tables (headers, env, etc.) may be handled by source-specific parsers
@@ -252,13 +303,13 @@ fn validate_params_against_hints(
                 let suggestion = suggest_param(key, &hint_map);
                 match suggestion {
                     Some(similar) => {
-                        issues.push(format!(
-                            "{}: unknown parameter '{}', did you mean '{}'?",
-                            location, key, similar
-                        ));
+                        issues.push(ctx.issue(format!(
+                            "unknown parameter '{}', did you mean '{}'?",
+                            key, similar
+                        )));
                     }
                     None => {
-                        issues.push(format!("{}: unknown parameter '{}'", location, key));
+                        issues.push(ctx.issue(format!("unknown parameter '{}'", key)));
                     }
                 }
             }
@@ -267,19 +318,21 @@ fn validate_params_against_hints(
 }
 
 /// Check if `key` is an `argN` pattern in an `external-command` source context.
-fn is_external_command_arg(key: &str, location: &str) -> bool {
-    location.contains("external-command")
+fn is_external_command_arg(key: &str, ctx: &Ctx) -> bool {
+    ctx.source
+        .as_deref()
+        .is_some_and(|s| s.contains("external-command"))
         && key.starts_with("arg")
         && key[3..].parse::<usize>().is_ok()
 }
 
 /// Validate a single parameter value against its `ParamHint`.
 fn validate_param_value(
-    location: &str,
+    ctx: &Ctx,
     key: &str,
     value: &toml::Value,
     hint: &ParamHint,
-    issues: &mut Vec<String>,
+    issues: &mut Vec<ValidationIssue>,
 ) {
     // Template-key params may contain `{placeholder}` — skip type checking.
     if hint.template_key {
@@ -290,53 +343,48 @@ fn validate_param_value(
         ParamType::String => match value {
             toml::Value::String(s) => {
                 if !hint.choices.is_empty() && !hint.choices.contains(&s.as_str()) {
-                    issues.push(format!(
-                        "{}: '{}' has invalid value '{}', expected one of: {}",
-                        location,
+                    issues.push(ctx.issue(format!(
+                        "'{}' has invalid value '{}', expected one of: {}",
                         key,
                         s,
                         hint.choices.join(", ")
-                    ));
+                    )));
                 }
             }
             _ => {
-                issues.push(format!(
-                    "{}: '{}' should be a string, got {}",
-                    location,
+                issues.push(ctx.issue(format!(
+                    "'{}' should be a string, got {}",
                     key,
                     toml_type_name(value)
-                ));
+                )));
             }
         },
         ParamType::Bool => {
             if !matches!(value, toml::Value::Boolean(_)) {
-                issues.push(format!(
-                    "{}: '{}' should be a boolean, got {}",
-                    location,
+                issues.push(ctx.issue(format!(
+                    "'{}' should be a boolean, got {}",
                     key,
                     toml_type_name(value)
-                ));
+                )));
             }
         }
         ParamType::Number => {
             if !matches!(value, toml::Value::Integer(_) | toml::Value::Float(_)) {
-                issues.push(format!(
-                    "{}: '{}' should be a number, got {}",
-                    location,
+                issues.push(ctx.issue(format!(
+                    "'{}' should be a number, got {}",
                     key,
                     toml_type_name(value)
-                ));
+                )));
             }
         }
         ParamType::Json => match value {
             toml::Value::String(_) | toml::Value::Table(_) => {}
             _ => {
-                issues.push(format!(
-                    "{}: '{}' should be a string or table, got {}",
-                    location,
+                issues.push(ctx.issue(format!(
+                    "'{}' should be a string or table, got {}",
                     key,
                     toml_type_name(value)
-                ));
+                )));
             }
         },
     }

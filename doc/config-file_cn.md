@@ -36,13 +36,13 @@ description = "Stable releases"  # 频道描述（可选）
 
 `description` 是可选、用户可编辑的字符串字段，可出现在**五**个位置：
 
-| 位置                            | TOML 路径                                                | 示例                                        |
-| ------------------------------- | -------------------------------------------------------- | ------------------------------------------- |
-| 软件                            | `[[softwares]].description`                              | `description = "File archiver"`             |
-| 频道                            | `[[softwares.channels]].description`                     | `description = "Stable releases"`           |
-| 自定义源模板                    | `[[sources]].description`                                | `description = "我的自定义 GitHub 源"`      |
-| 自定义源参数定义 (arg)          | `[[sources.args]].description`                           | `description = "目标项目名"`                |
-| 来源实例                        | `[...sources.<kind>].description`（params 内的保留键）   | `description = "Tags page"`               |
+| 位置                   | TOML 路径                                              | 示例                                   |
+| ---------------------- | ------------------------------------------------------ | -------------------------------------- |
+| 软件                   | `[[softwares]].description`                            | `description = "File archiver"`        |
+| 频道                   | `[[softwares.channels]].description`                   | `description = "Stable releases"`      |
+| 自定义源模板           | `[[sources]].description`                              | `description = "我的自定义 GitHub 源"` |
+| 自定义源参数定义 (arg) | `[[sources.args]].description`                         | `description = "目标项目名"`           |
+| 来源实例               | `[...sources.<kind>].description`（params 内的保留键） | `description = "Tags page"`            |
 
 描述可通过以下方式**查看**：
 
@@ -63,11 +63,11 @@ description = "Stable releases"  # 频道描述（可选）
 
 三种条目类型（互斥——每个条目只能选择一种）：
 
-| 类型     | 键名       | 说明                                              |
-| -------- | ---------- | ------------------------------------------------- |
-| 模板     | `url`      | `{key}` 占位符，从 version/params/metadata 扩展   |
-| 原始     | `url-raw`  | 字面 URL，不做扩展                                 |
-| Glob     | `glob`     | Glob 模式，匹配 github-release 的 release assets   |
+| 类型 | 键名      | 说明                                             |
+| ---- | --------- | ------------------------------------------------ |
+| 模板 | `url`     | `{key}` 占位符，从 version/params/metadata 扩展  |
+| 原始 | `url-raw` | 字面 URL，不做扩展                               |
+| Glob | `glob`    | Glob 模式，匹配 github-release 的 release assets |
 
 ```toml
 [softwares.channels.sources.github-release]
@@ -98,44 +98,44 @@ download-url = "https://example.com/file-{version}.exe"
 
 ### 模板变量
 
-| 语法              | 含义                                                    |
-| ----------------- | ------------------------------------------------------- |
-| `{version}`       | 检测到的版本字符串                                       |
-| `{<key>}`         | 来源参数或 metadata 键（metadata 优先于 params）         |
-| `{json:<path>}`   | 按点分隔路径导航 JSON 响应（json 来源）                   |
-| `{re:<pattern>}`  | 对原始内容应用正则，提取 `value` 命名组                   |
-| `{sel:<css>}`     | 对页面 HTML 执行 CSS 选择器，取文本（webpage-tag）        |
-| `{sel:<css>@attr}`| 对页面 HTML 执行 CSS 选择器，取属性值                     |
+| 语法               | 含义                                               |
+| ------------------ | -------------------------------------------------- |
+| `{version}`        | 检测到的版本字符串                                 |
+| `{<key>}`          | 来源参数或 metadata 键（metadata 优先于 params）   |
+| `{json:<path>}`    | 按点分隔路径导航 JSON 响应（json 来源）            |
+| `{re:<pattern>}`   | 对原始内容应用正则，提取 `value` 命名组            |
+| `{sel:<css>}`      | 对页面 HTML 执行 CSS 选择器，取文本（webpage-tag） |
+| `{sel:<css>@attr}` | 对页面 HTML 执行 CSS 选择器，取属性值              |
 
 ### 前缀快捷方式
 
 `prefix-type` 预计算常用 URL 前缀，只需写文件名部分：
 
-| prefix-type        | 预计算的 URL 基址                            | 可用来源                                        |
-| ------------------ | ------------------------------------------- | ----------------------------------------------- |
-| `release-download` | `…/releases/download/{tag}`                 | github-release                                  |
-| `tag-archive`      | `…/archive/refs/tags/{tag}`                 | github-tag                                      |
-| `commit-archive`   | `…/archive/{sha}`                           | github-repo                                     |
-| `repo-raw`         | `…/raw/refs/tags/{tag}` 或 `…/raw/{sha}`    | github-release/tag/repo                         |
-| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`                 | github-repo（需设置 `branch`）                   |
-| `sf-download`      | SourceForge 下载基址                         | sourceforge-release                             |
-| `url`              | 最终 URL 去除文件名后                        | fixed-link                                      |
+| prefix-type        | 预计算的 URL 基址                        | 可用来源                       |
+| ------------------ | ---------------------------------------- | ------------------------------ |
+| `release-download` | `…/releases/download/{tag}`              | github-release                 |
+| `tag-archive`      | `…/archive/refs/tags/{tag}`              | github-tag                     |
+| `commit-archive`   | `…/archive/{sha}`                        | github-repo                    |
+| `repo-raw`         | `…/raw/refs/tags/{tag}` 或 `…/raw/{sha}` | github-release/tag/repo        |
+| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`              | github-repo（需设置 `branch`） |
+| `sf-download`      | SourceForge 下载基址                     | sourceforge-release            |
+| `url`              | 最终 URL 去除文件名后                    | fixed-link                     |
 
 ### 各来源 metadata 键
 
-| 来源                | Metadata 键                                                            |
-| ------------------- | ---------------------------------------------------------------------- |
-| `github-release`    | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url` |
-| `github-tag`        | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url` |
-| `github-repo`       | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url` |
-| `json`              | `raw_value`（json-path 提取的原始值）                                    |
-| `sourceforge-release`| `filename`, `download_url`, `release_name`, `release_date`             |
-| `fixed-link`        | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length` |
-| `webpage-tag`       | `page_url`, `matched_text`, `matched_html`, 元素属性（`href`, `src`, …） |
-| `webpage-text`      | `page_url`                                                              |
-| `webpage-script`    | `page_url`                                                              |
-| `winget`            | `winget_id`, `raw_version`                                              |
-| `external-command`  | —                                                                       |
+| 来源                  | Metadata 键                                                                                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github-release`      | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url` |
+| `github-tag`          | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url`                                                          |
+| `github-repo`         | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url`                 |
+| `json`                | `raw_value`（json-path 提取的原始值）                                                                                                         |
+| `sourceforge-release` | `filename`, `download_url`, `release_name`, `release_date`                                                                                    |
+| `fixed-link`          | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length`                                                            |
+| `webpage-tag`         | `page_url`, `matched_text`, `matched_html`, 元素属性（`href`, `src`, …）                                                                      |
+| `webpage-text`        | `page_url`                                                                                                                                    |
+| `webpage-script`      | `page_url`                                                                                                                                    |
+| `winget`              | `winget_id`, `raw_version`                                                                                                                    |
+| `external-command`    | —                                                                                                                                             |
 
 `{version}` **始终**对所有来源类型可用。
 
@@ -208,13 +208,13 @@ PATH = "/usr/local/bin"
 
 `version-in-url` 和 `version-in-filename` 互斥，不能同时使用。
 
-| 参数                  | 必需 | 默认值  | 说明                                                     |
-| --------------------- | ---- | ------- | -------------------------------------------------------- |
-| `url`                 | 是   | —       | 目标文件 URL                                             |
-| `version-in-url`      | 否   | —       | 从最终 URL 提取版本的正则；与 `version-in-filename` 互斥 |
-| `version-in-filename` | 否   | —       | 从文件名提取版本的正则；与 `version-in-url` 互斥         |
-| `headers`             | 否   | —       | 自定义 HTTP 请求头（见下方说明）                         |
-| `timeout`             | 否   | `30`    | HTTP 请求超时时间（秒）                                  |
+| 参数                  | 必需 | 默认值 | 说明                                                     |
+| --------------------- | ---- | ------ | -------------------------------------------------------- |
+| `url`                 | 是   | —      | 目标文件 URL                                             |
+| `version-in-url`      | 否   | —      | 从最终 URL 提取版本的正则；与 `version-in-filename` 互斥 |
+| `version-in-filename` | 否   | —      | 从文件名提取版本的正则；与 `version-in-url` 互斥         |
+| `headers`             | 否   | —      | 自定义 HTTP 请求头（见下方说明）                         |
+| `timeout`             | 否   | `30`   | HTTP 请求超时时间（秒）                                  |
 
 ```toml
 [softwares.sources.fixed-link]
@@ -297,15 +297,15 @@ version-regex = 'v(?P<version>[0-9.]+)'
 
 从 URL 获取 JSON，并使用点分隔路径提取值。这是示例脚本 [`fetch_json.py`](../tools/scripts/README_cn.md) 的内置等价实现。
 
-| 参数            | 必需 | 默认值  | 说明                                                           |
-| --------------- | ---- | ------- | -------------------------------------------------------------- |
-| `url`           | 是   | —       | 返回 JSON 的目标 URL                                           |
-| `json-path`     | 是   | —       | 点分隔路径，指向目标值（如 `tag_name`、`releases.0.tag_name`） |
-| `version-regex` | 是   | —       | 从提取值中匹配版本的正则表达式                                 |
-| `method`        | 否   | `GET`   | HTTP 方法。可选值：`"GET"`、`"POST"`。                         |
-| `data`          | 否   | —       | 请求体（未显式设置 `method` 时隐含 POST）                      |
-| `headers`       | 否   | —       | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)）      |
-| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                                        |
+| 参数            | 必需 | 默认值 | 说明                                                           |
+| --------------- | ---- | ------ | -------------------------------------------------------------- |
+| `url`           | 是   | —      | 返回 JSON 的目标 URL                                           |
+| `json-path`     | 是   | —      | 点分隔路径，指向目标值（如 `tag_name`、`releases.0.tag_name`） |
+| `version-regex` | 是   | —      | 从提取值中匹配版本的正则表达式                                 |
+| `method`        | 否   | `GET`  | HTTP 方法。可选值：`"GET"`、`"POST"`。                         |
+| `data`          | 否   | —      | 请求体（未显式设置 `method` 时隐含 POST）                      |
+| `headers`       | 否   | —      | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)）      |
+| `timeout`       | 否   | `30`   | HTTP 请求超时时间（秒）                                        |
 
 ```toml
 [softwares.sources.json]
@@ -358,13 +358,13 @@ version-regex = '(?P<version>[0-9.]+)'
 
 抓取网页，发现外部 `<script src="...">` 标签，获取其内容，并从合并后的 JS 内容中提取版本号。适用于那些使用动态 JS 技术显示版本信息的网站——版本数据在 JS 文件中，每次更新时 JS 文件路径会变化（如 `app.abc123.js` → `app.def456.js`），但 HTML 始终引用最新的文件。
 
-| 参数               | 必需 | 默认值  | 说明                                                      |
-| ------------------ | ---- | ------- | --------------------------------------------------------- |
-| `url`              | 是   | —       | 目标网页 URL                                              |
-| `version-regex`    | 是   | —       | 从合并的 JS 内容中提取版本的正则表达式                    |
-| `script-src-regex` | 否   | —       | 过滤 script 标签 src 属性的正则，仅抓取匹配的脚本         |
-| `headers`          | 否   | —       | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)） |
-| `timeout`          | 否   | `30`    | HTTP 请求超时时间（秒）                                   |
+| 参数               | 必需 | 默认值 | 说明                                                      |
+| ------------------ | ---- | ------ | --------------------------------------------------------- |
+| `url`              | 是   | —      | 目标网页 URL                                              |
+| `version-regex`    | 是   | —      | 从合并的 JS 内容中提取版本的正则表达式                    |
+| `script-src-regex` | 否   | —      | 过滤 script 标签 src 属性的正则，仅抓取匹配的脚本         |
+| `headers`          | 否   | —      | 自定义 HTTP 请求头（见[通用参数](#自定义请求头-headers)） |
+| `timeout`          | 否   | `30`   | HTTP 请求超时时间（秒）                                   |
 
 该来源分三步工作：
 
@@ -394,14 +394,14 @@ Referer = "https://example.com"
 
 抓取网页中 CSS 选择器匹配元素的文本内容，再用正则提取版本。
 
-| 参数            | 必需 | 默认值  | 说明                                                                  |
-| --------------- | ---- | ------- | --------------------------------------------------------------------- |
-| `url`           | 是   | —       | 目标网页 URL                                                          |
-| `selector`      | 是   | —       | CSS 选择器                                                            |
-| `version-regex` | 是   | —       | 从元素纯文本中提取版本的正则                                          |
-| `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）                                      |
-| `entire-tag`    | 否   | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本      |
-| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                                               |
+| 参数            | 必需 | 默认值  | 说明                                                             |
+| --------------- | ---- | ------- | ---------------------------------------------------------------- |
+| `url`           | 是   | —       | 目标网页 URL                                                     |
+| `selector`      | 是   | —       | CSS 选择器                                                       |
+| `version-regex` | 是   | —       | 从元素纯文本中提取版本的正则                                     |
+| `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）                                 |
+| `entire-tag`    | 否   | `false` | 若为 `true`，正则将搜索整个元素 HTML（含属性），而不仅是内部文本 |
+| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                                          |
 
 ```toml
 [softwares.sources.webpage-tag]
@@ -417,12 +417,12 @@ Referer = "https://example.com"
 
 抓取整个网页的文本内容，用正则全局搜索版本。
 
-| 参数            | 必需 | 默认值  | 说明                                     |
-| --------------- | ---- | ------- | ---------------------------------------- |
-| `url`           | 是   | —       | 目标网页 URL                             |
-| `version-regex` | 是   | —       | 从页面全文匹配版本的正则                 |
-| `headers`       | 否   | —       | 自定义 HTTP 请求头（见下方说明）         |
-| `timeout`       | 否   | `30`    | HTTP 请求超时时间（秒）                  |
+| 参数            | 必需 | 默认值 | 说明                             |
+| --------------- | ---- | ------ | -------------------------------- |
+| `url`           | 是   | —      | 目标网页 URL                     |
+| `version-regex` | 是   | —      | 从页面全文匹配版本的正则         |
+| `headers`       | 否   | —      | 自定义 HTTP 请求头（见下方说明） |
+| `timeout`       | 否   | `30`   | HTTP 请求超时时间（秒）          |
 
 ```toml
 [softwares.sources.webpage-text]

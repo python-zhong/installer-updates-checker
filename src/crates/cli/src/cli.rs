@@ -117,7 +117,11 @@ pub enum Command {
     },
 
     /// validate the repo.toml configuration file
-    Validate {},
+    Validate {
+        /// show information with a different format
+        #[arg(long, value_enum, default_value_t = ValidateFormat::Text)]
+        format: ValidateFormat,
+    },
 }
 
 /// Controls color output in the terminal.
@@ -140,6 +144,14 @@ pub enum ListFormat {
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
 #[allow(clippy::upper_case_acronyms)]
 pub enum ShowFormat {
+    Text,
+    JSON,
+}
+
+/// Output format for the `validate` subcommand.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
+#[allow(clippy::upper_case_acronyms)]
+pub enum ValidateFormat {
     Text,
     JSON,
 }

@@ -320,6 +320,7 @@ fn download_array_mut<'a>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn download_add(
     runtime: &Runtime,
     id: &str,
@@ -355,6 +356,7 @@ pub fn download_add(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn download_modify(
     runtime: &Runtime,
     id: &str,

@@ -36,13 +36,13 @@ The optional `description` fields on softwares, channels, and source instances p
 
 The `description` field is an optional, user-editable string that can appear in **five** places:
 
-| Location                        | TOML path                                                | Example                                     |
-| ------------------------------- | -------------------------------------------------------- | ------------------------------------------- |
-| Software                        | `[[softwares]].description`                              | `description = "File archiver"`             |
-| Channel                         | `[[softwares.channels]].description`                     | `description = "Stable releases"`           |
-| Custom source template          | `[[sources]].description`                                | `description = "My custom GitHub source"`   |
-| Custom source arg (param def)   | `[[sources.args]].description`                           | `description = "Target project name"`       |
-| Source instance                 | `[...sources.<kind>].description` (reserved key in params) | `description = "Tags page"`               |
+| Location                      | TOML path                                                  | Example                                   |
+| ----------------------------- | ---------------------------------------------------------- | ----------------------------------------- |
+| Software                      | `[[softwares]].description`                                | `description = "File archiver"`           |
+| Channel                       | `[[softwares.channels]].description`                       | `description = "Stable releases"`         |
+| Custom source template        | `[[sources]].description`                                  | `description = "My custom GitHub source"` |
+| Custom source arg (param def) | `[[sources.args]].description`                             | `description = "Target project name"`     |
+| Source instance               | `[...sources.<kind>].description` (reserved key in params) | `description = "Tags page"`               |
 
 Descriptions are **displayed** in:
 
@@ -64,11 +64,11 @@ Dashboard detail modal.
 
 Three entry kinds (mutually exclusive — each entry must have exactly one):
 
-| Kind      | Key        | Description                                                |
-| --------- | ---------- | ---------------------------------------------------------- |
-| Template  | `url`      | `{key}` placeholders expanded from version/params/metadata |
-| Raw       | `url-raw`  | Literal URL, no expansion                                  |
-| Glob      | `glob`     | Glob pattern matched against github-release assets         |
+| Kind     | Key       | Description                                                |
+| -------- | --------- | ---------------------------------------------------------- |
+| Template | `url`     | `{key}` placeholders expanded from version/params/metadata |
+| Raw      | `url-raw` | Literal URL, no expansion                                  |
+| Glob     | `glob`    | Glob pattern matched against github-release assets         |
 
 ```toml
 [softwares.channels.sources.github-release]
@@ -99,44 +99,44 @@ download-url = "https://example.com/file-{version}.exe"
 
 ### Template variables
 
-| Syntax            | Meaning                                                 |
-| ----------------- | ------------------------------------------------------- |
-| `{version}`       | Detected version string                                 |
-| `{<key>}`         | Source param or metadata key (metadata > params)        |
-| `{json:<path>}`   | Navigate JSON response at dot-separated path (json src) |
-| `{re:<pattern>}`  | Apply regex to raw content, extract `value` group       |
-| `{sel:<css>}`     | CSS selector on page HTML, get text (webpage-tag)       |
-| `{sel:<css>@attr}`| CSS selector on page HTML, get attribute value          |
+| Syntax             | Meaning                                                 |
+| ------------------ | ------------------------------------------------------- |
+| `{version}`        | Detected version string                                 |
+| `{<key>}`          | Source param or metadata key (metadata > params)        |
+| `{json:<path>}`    | Navigate JSON response at dot-separated path (json src) |
+| `{re:<pattern>}`   | Apply regex to raw content, extract `value` group       |
+| `{sel:<css>}`      | CSS selector on page HTML, get text (webpage-tag)       |
+| `{sel:<css>@attr}` | CSS selector on page HTML, get attribute value          |
 
 ### Prefix shortcuts
 
 `prefix-type` pre-computes common URL prefixes so you only write the filename part:
 
-| prefix-type        | Pre-computed URL base                          | Available for                                  |
-| ------------------ | ---------------------------------------------- | ---------------------------------------------- |
-| `release-download` | `…/releases/download/{tag}`                    | github-release                                 |
-| `tag-archive`      | `…/archive/refs/tags/{tag}`                    | github-tag                                     |
-| `commit-archive`   | `…/archive/{sha}`                              | github-repo                                    |
-| `repo-raw`         | `…/raw/refs/tags/{tag}` or `…/raw/{sha}`       | github-release/tag/repo                        |
-| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`                    | github-repo (when `branch` set)                |
-| `sf-download`      | SourceForge download base URL                  | sourceforge-release                            |
-| `url`              | Final URL without filename                     | fixed-link                                     |
+| prefix-type        | Pre-computed URL base                    | Available for                   |
+| ------------------ | ---------------------------------------- | ------------------------------- |
+| `release-download` | `…/releases/download/{tag}`              | github-release                  |
+| `tag-archive`      | `…/archive/refs/tags/{tag}`              | github-tag                      |
+| `commit-archive`   | `…/archive/{sha}`                        | github-repo                     |
+| `repo-raw`         | `…/raw/refs/tags/{tag}` or `…/raw/{sha}` | github-release/tag/repo         |
+| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`              | github-repo (when `branch` set) |
+| `sf-download`      | SourceForge download base URL            | sourceforge-release             |
+| `url`              | Final URL without filename               | fixed-link                      |
 
 ### Per-source metadata keys
 
-| Source              | Metadata keys                                                          |
-| ------------------- | ---------------------------------------------------------------------- |
-| `github-release`    | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url` |
-| `github-tag`        | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url` |
-| `github-repo`       | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url` |
-| `json`              | `raw_value` (value at json-path before regex)                          |
-| `sourceforge-release`| `filename`, `download_url`, `release_name`, `release_date`            |
-| `fixed-link`        | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length` |
-| `webpage-tag`       | `page_url`, `matched_text`, `matched_html`, element attributes (`href`, `src`, …) |
-| `webpage-text`      | `page_url`                                                             |
-| `webpage-script`    | `page_url`                                                             |
-| `winget`            | `winget_id`, `raw_version`                                             |
-| `external-command`  | —                                                                      |
+| Source                | Metadata keys                                                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github-release`      | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url` |
+| `github-tag`          | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url`                                                          |
+| `github-repo`         | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url`                 |
+| `json`                | `raw_value` (value at json-path before regex)                                                                                                 |
+| `sourceforge-release` | `filename`, `download_url`, `release_name`, `release_date`                                                                                    |
+| `fixed-link`          | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length`                                                            |
+| `webpage-tag`         | `page_url`, `matched_text`, `matched_html`, element attributes (`href`, `src`, …)                                                             |
+| `webpage-text`        | `page_url`                                                                                                                                    |
+| `webpage-script`      | `page_url`                                                                                                                                    |
+| `winget`              | `winget_id`, `raw_version`                                                                                                                    |
+| `external-command`    | —                                                                                                                                             |
 
 `{version}` is **always** available for every source type.
 
@@ -419,12 +419,12 @@ Referer = "https://example.com"
 
 Fetches the full text content of a web page and searches for a version pattern using regex.
 
-| Parameter       | Required | Default | Description                                           |
-| --------------- | -------- | ------- | ----------------------------------------------------- |
-| `url`           | Yes      | —       | Target web page URL                                   |
-| `version-regex` | Yes      | —       | Regex to extract version from the entire page         |
-| `headers`       | No       | —       | Custom HTTP request headers (see note below)          |
-| `timeout`       | No       | `30`    | Timeout in seconds for HTTP requests                  |
+| Parameter       | Required | Default | Description                                   |
+| --------------- | -------- | ------- | --------------------------------------------- |
+| `url`           | Yes      | —       | Target web page URL                           |
+| `version-regex` | Yes      | —       | Regex to extract version from the entire page |
+| `headers`       | No       | —       | Custom HTTP request headers (see note below)  |
+| `timeout`       | No       | `30`    | Timeout in seconds for HTTP requests          |
 
 ```toml
 [softwares.sources.webpage-text]
