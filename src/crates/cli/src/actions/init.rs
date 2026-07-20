@@ -48,7 +48,7 @@ impl Action for Init {
         }
         runtime.create_data_dir()?;
         std::fs::write(&config_file, TEMPLATE)?;
-        println!(" {}  '{}'", "Created".green(), config_file.display());
+        println!(" {}  '{}'", "Created".green().bold(), config_file.display());
         println!("   Edit it to add your software entries.");
         println!("   See doc/commands.md for the full reference.");
         Ok(())

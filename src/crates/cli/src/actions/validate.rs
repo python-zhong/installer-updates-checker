@@ -24,16 +24,16 @@ impl Action for Validate {
 
         let sw_count = config.softwares.len();
         let cs_count = config.costom_sources.len();
-        println!("{}  repo.toml syntax is valid", "OK".green());
+        println!("{}  repo.toml syntax is valid", "OK".green().bold());
         println!(
             "{}  {} software(s), {} custom source(s)",
-            "OK".green(),
+            "OK".green().bold(),
             sw_count,
             cs_count
         );
 
         if issues.is_empty() {
-            println!("{}  no issues found", "OK".green());
+            println!("{}  no issues found", "OK".green().bold());
             Ok(())
         } else {
             println!("\nissues found:");

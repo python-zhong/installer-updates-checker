@@ -189,7 +189,7 @@ fn warn_after_add(runtime: &Runtime, source_type: &str) {
         if !params.is_empty() {
             println!(
                 "{} known params for '{source_type}': {}",
-                "Hint:".yellow(),
+                "hint:".yellow(),
                 params.join(", ")
             );
         }
@@ -208,7 +208,7 @@ fn warn_after_add(runtime: &Runtime, source_type: &str) {
             .collect();
         println!(
             "{} required params for '{source_type}': {}",
-            "Warning:".yellow().bold(),
+            "warning:".yellow().bold(),
             formatted.join(", ")
         );
     }
@@ -232,7 +232,7 @@ fn warn_after_add(runtime: &Runtime, source_type: &str) {
                 .collect();
             println!(
                 "{} optional params for '{source_type}': {}",
-                "Hint:".cyan(),
+                "hint:".cyan(),
                 formatted.join(", ")
             );
         }

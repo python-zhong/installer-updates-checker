@@ -390,7 +390,7 @@ impl Action for Repo {
                     source_config::remove(runtime, source_type)?;
                     println!(
                         "  {} repo-level config for '{source_type}'",
-                        "Removed".green()
+                        "Removed".green().bold()
                     );
                 }
                 SourceConfigCmd::Set {
@@ -401,14 +401,14 @@ impl Action for Repo {
                     source_config::set(runtime, source_type, kv, *value_type)?;
                     println!(
                         "  {} param on repo-level config for '{source_type}'",
-                        "Set".green()
+                        "Set".green().bold()
                     );
                 }
                 SourceConfigCmd::Unset { source_type, key } => {
                     source_config::unset(runtime, source_type, key)?;
                     println!(
                         "  {} param on repo-level config for '{source_type}'",
-                        "Unset".green()
+                        "Unset".green().bold()
                     );
                 }
             },
@@ -434,7 +434,7 @@ impl Action for Repo {
                         new_name.as_deref(),
                         description.as_deref(),
                     )?;
-                    println!("{} software '{id}'", "Modified".green());
+                    println!("{} software '{id}'", "Modified".green().bold());
                 }
                 SoftwareCmd::Remove { id, yes } => {
                     if !yes {
@@ -664,7 +664,7 @@ impl Action for Repo {
                         new_base.as_deref(),
                         description.as_deref(),
                     )?;
-                    println!("{} custom source '{name}'", "Modified".green());
+                    println!("{} custom source '{name}'", "Modified".green().bold());
                 }
                 CostomCmd::Remove { name, yes } => {
                     if !yes {
