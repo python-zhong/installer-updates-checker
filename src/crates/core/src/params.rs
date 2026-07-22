@@ -12,6 +12,7 @@ pub enum ParamType {
     Bool,
     Json,
     Number,
+    Array,
 }
 
 /// Metadata describing one parameter of a source kind.

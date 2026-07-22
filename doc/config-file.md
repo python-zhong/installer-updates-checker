@@ -180,13 +180,28 @@ Executes an external command and extracts the version from its stdout.
 
 > **Tip:** The `tools/scripts/` directory ships with example scripts (such as `fetch_json.py`) that demonstrate how to write your own external commands. If you only need to fetch a value from a JSON API, consider using the built-in [`json`](#json) source instead — it does not require an external script or a Python installation.
 
-| Parameter       | Required | Default    | Description                                         |
-| --------------- | -------- | ---------- | --------------------------------------------------- |
-| `arg<n>`        | Yes      | —          | Command and its arguments, sorted by `<n>` (n >= 0) |
-| `version-regex` | Yes      | —          | Regex to extract version from stdout                |
-| `env`           | No       | —          | Environment variables table                         |
-| `cwd`           | No       | `scripts/` | Working directory                                   |
-| `timeout`       | No       | `30`       | Timeout in seconds for command execution            |
+| Parameter       | Required | Default    | Description                                                                       |
+| --------------- | -------- | ---------- | --------------------------------------------------------------------------------- |
+| `args`          | Yes      | —          | Command and arguments as an array. Shorthand for `arg<n>`. Mutually exclusive.    |
+| `arg<n>`        | Yes      | —          | Command and its arguments, sorted by `<n>` (n >= 0). Alternative to `args` array. |
+| `version-regex` | Yes      | —          | Regex to extract version from stdout                                              |
+| `env`           | No       | —          | Environment variables table                                                       |
+| `cwd`           | No       | `scripts/` | Working directory                                                                 |
+| `timeout`       | No       | `30`       | Timeout in seconds for command execution                                          |
+
+```toml
+# Using the `args` array (recommended for most cases)
+[softwares.sources.external-command]
+args = ["python3", "check_version.py", "--flag"]
+version-regex = '(?P<version>[0-9.]+)'
+
+[softwares.sources.external-command.env]
+PATH = "/usr/local/bin"
+```
+
+The `args` array is the recommended shorthand. The `arg0`, `arg1`, ... numbered-key form
+is still supported for backward compatibility and for use with custom source conditional
+params:
 
 ```toml
 [softwares.sources.external-command]
@@ -194,10 +209,10 @@ arg0 = "python3"
 arg1 = "check_version.py"
 arg2 = "--flag"
 version-regex = '(?P<version>[0-9.]+)'
-
-[softwares.sources.external-command.env]
-PATH = "/usr/local/bin"
 ```
+
+The two forms are **mutually exclusive** — you cannot use both `args` and `arg<n>` in the
+same source definition.
 
 ### `fixed-link`
 

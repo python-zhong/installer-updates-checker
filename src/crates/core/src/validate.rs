@@ -181,6 +181,23 @@ fn validate_source_params(
     check_required: bool,
     issues: &mut Vec<ValidationIssue>,
 ) {
+    // ── Special rules for external-command ──
+    if matches!(kind, SourceKind::ExternalCommand) {
+        let has_args_array = params.contains_key("args")
+            && matches!(params.get("args"), Some(toml::Value::Array(a)) if !a.is_empty());
+        let has_arg_n = params
+            .keys()
+            .any(|k| k.starts_with("arg") && k[3..].parse::<usize>().is_ok());
+        if has_args_array && has_arg_n {
+            issues.push(
+                ctx.issue(
+                    "cannot use both `args` array and `arg<N>` numbered keys at the same time"
+                        .to_string(),
+                ),
+            );
+        }
+    }
+
     match kind {
         SourceKind::Costom(name) => {
             if !custom_source_names.contains(name.as_str()) {
@@ -387,6 +404,15 @@ fn validate_param_value(
                 )));
             }
         },
+        ParamType::Array => {
+            if !matches!(value, toml::Value::Array(_)) {
+                issues.push(ctx.issue(format!(
+                    "'{}' should be an array, got {}",
+                    key,
+                    toml_type_name(value)
+                )));
+            }
+        }
     }
 }
 

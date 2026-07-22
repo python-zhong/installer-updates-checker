@@ -428,6 +428,13 @@
                 "type": "object",
                 "properties": {
                     "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "args": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "Command and arguments as an array. Shorthand for arg0/arg1/... Mutually exclusive with arg<n> keys.",
+                        "examples": [["python3", "check_version.py", "--flag"]],
+                        "minItems": 1
+                    },
                     "version-regex": {
                         "type": "string",
                         "description": "Regex with (?P<version>...) to extract version from stdout.",
@@ -455,7 +462,7 @@
                 "patternProperties": {
                     "^arg\\d+$": {
                         "type": "string",
-                        "description": "Command arguments indexed by number. arg0 is the executable; arg1, arg2, ... are arguments.",
+                        "description": "Command arguments indexed by number. arg0 is the executable; arg1, arg2, ... are arguments. Mutually exclusive with args array.",
                         "examples": ["python3", "check_version.py"]
                     }
                 },

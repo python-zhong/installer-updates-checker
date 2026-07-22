@@ -29,6 +29,7 @@ function AddCostomDialog({
         numberParams,
         objectParams,
         kindDescriptions,
+        arrayParams,
         choiceParams,
         paramDescriptions,
     } = useSourceKinds();
@@ -326,6 +327,7 @@ function AddCostomDialog({
                                     knownParams={sourceParams[base] ?? []}
                                     booleanParams={booleanParams}
                                     numberParams={numberParams}
+                                    arrayParams={arrayParams}
                                     choiceParams={choiceParams?.[base]}
                                     paramDescriptions={paramDescriptions?.[base]}
                                     onChange={(idx, field, val) => {

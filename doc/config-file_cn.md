@@ -179,13 +179,27 @@ api-key = "github_pat_..."
 
 > **提示：** `tools/scripts/` 目录附带了示例脚本（如 `fetch_json.py`），展示了如何编写自己的外部命令脚本。如果只需要从 JSON API 获取数据，推荐使用内置的 [`json`](#json) 来源——无需外部脚本和 Python 环境。
 
-| 参数            | 必需 | 默认值     | 说明                                        |
-| --------------- | ---- | ---------- | ------------------------------------------- |
-| `arg<n>`        | 是   | —          | 命令及其参数，按 `<n>` 数字排序构建（n>=0） |
-| `version-regex` | 是   | —          | 从 stdout 提取版本的正则                    |
-| `env`           | 否   | —          | 设置环境变量表                              |
-| `cwd`           | 否   | `scripts/` | 工作目录                                    |
-| `timeout`       | 否   | `30`       | 命令执行超时时间（秒）                      |
+| 参数            | 必需 | 默认值     | 说明                                            |
+| --------------- | ---- | ---------- | ----------------------------------------------- |
+| `args`          | 是   | —          | 命令及其参数数组，`arg<n>` 的简写形式，两者互斥 |
+| `arg<n>`        | 是   | —          | 命令及其参数，按 `<n>` 数字排序构建（n>=0）     |
+| `version-regex` | 是   | —          | 从 stdout 提取版本的正则                        |
+| `env`           | 否   | —          | 设置环境变量表                                  |
+| `cwd`           | 否   | `scripts/` | 工作目录                                        |
+| `timeout`       | 否   | `30`       | 命令执行超时时间（秒）                          |
+
+```toml
+# 推荐使用 `args` 数组（大多数场景）
+[softwares.sources.external-command]
+args = ["python3", "check_version.py", "--flag"]
+version-regex = '(?P<version>[0-9.]+)'
+
+[softwares.sources.external-command.env]
+PATH = "/usr/local/bin"
+```
+
+`args` 数组是推荐的简写形式。`arg0`、`arg1`、... 编号键形式仍然支持向后兼容，
+以及在自定义源条件参数中使用：
 
 ```toml
 [softwares.sources.external-command]
@@ -193,10 +207,9 @@ arg0 = "python3"
 arg1 = "check_version.py"
 arg2 = "--flag"
 version-regex = '(?P<version>[0-9.]+)'
-
-[softwares.sources.external-command.env]
-PATH = "/usr/local/bin"
 ```
+
+两种形式**互斥**——不能在同一源定义中同时使用 `args` 和 `arg<n>`。
 
 ### `fixed-link`
 

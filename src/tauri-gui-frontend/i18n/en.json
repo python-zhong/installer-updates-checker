@@ -235,6 +235,7 @@
         "moveUp": "Move Up",
         "moveDown": "Move Down",
         "unfilledParams": "Unfilled: {{params}}",
+        "conflictArgsAndArgN": "Cannot use both `args` array and `arg<N>` numbered keys at the same time",
         "extraParams": "Extra params",
         "softwareLevelSources": "Source Parameters at Software Level",
         "conditions": "Conditional Params",

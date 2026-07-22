@@ -235,6 +235,7 @@
         "moveUp": "上移",
         "moveDown": "下移",
         "unfilledParams": "未填写：{{params}}",
+        "conflictArgsAndArgN": "不能同时使用 `args` 数组和 `arg<N>` 编号键",
         "extraParams": "额外参数",
         "softwareLevelSources": "软件级源参数",
         "conditions": "条件参数",

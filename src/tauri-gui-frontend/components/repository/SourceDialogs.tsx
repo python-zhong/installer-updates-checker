@@ -38,7 +38,7 @@ export function AddSourceDialog({
 }: {
     swId: string;
     channelName: string;
-    onSave: (kind: string, params: Record<string, string>) => void;
+    onSave: (kind: string, params: Record<string, string | string[]>) => void;
     onClose: () => void;
     t: (key: string, vars?: Record<string, string>) => string;
     configDefaults?: Record<string, Record<string, unknown>>;
@@ -51,6 +51,7 @@ export function AddSourceDialog({
         booleanParams,
         objectParams,
         numberParams,
+        arrayParams,
         choiceParams,
         paramDescriptions,
     } = useSourceKinds();
@@ -115,11 +116,18 @@ export function AddSourceDialog({
     }, [kind, sourceParams, costomNames]);
 
     const [params, setParams] = useState<
-        { key: string; value: string; subEntries?: { key: string; value: string }[] }[]
+        {
+            key: string;
+            value: string;
+            subEntries?: { key: string; value: string }[];
+            arrayValues?: string[];
+        }[]
     >(
-        (sourceParams[allKinds[0] ?? ""] ?? []).map((k) =>
-            objectParams.has(k) ? { key: k, value: "", subEntries: [] } : { key: k, value: "" },
-        ),
+        (sourceParams[allKinds[0] ?? ""] ?? []).map((k) => {
+            if (objectParams.has(k)) return { key: k, value: "", subEntries: [] };
+            if (arrayParams.has(k)) return { key: k, value: "", arrayValues: [""] };
+            return { key: k, value: "" };
+        }),
     );
     const [extraParams, setExtraParams] = useState<
         { key: string; value: string; subEntries?: { key: string; value: string }[] }[]
@@ -136,12 +144,18 @@ export function AddSourceDialog({
             [];
         const src = [...baseParams, ...customParams.filter((k) => !baseParams.includes(k))];
         setParams(
-            src.map((k) =>
-                objectParams.has(k) ? { key: k, value: "", subEntries: [] } : { key: k, value: "" },
-            ),
+            src.map((k) => {
+                if (objectParams.has(k)) {
+                    return { key: k, value: "", subEntries: [] };
+                }
+                if (arrayParams.has(k)) {
+                    return { key: k, value: "", arrayValues: [""] };
+                }
+                return { key: k, value: "" };
+            }),
         );
         setExtraParams([]);
-    }, [kind, sourceParams, objectParams, customSourceBase, customParams]);
+    }, [kind, sourceParams, objectParams, arrayParams, customSourceBase, customParams]);
 
     const addExtra = () => setExtraParams([...extraParams, { key: "", value: "" }]);
     const updateExtra = (i: number, field: "key" | "value", val: string) => {
@@ -150,6 +164,25 @@ export function AddSourceDialog({
         setExtraParams(next);
     };
     const removeExtra = (i: number) => setExtraParams(extraParams.filter((_, idx) => idx !== i));
+
+    const updateArrayItem = (i: number, ai: number, val: string) => {
+        const next = [...params];
+        const arr = [...(next[i].arrayValues ?? [""])];
+        arr[ai] = val;
+        next[i] = { ...next[i], arrayValues: arr };
+        setParams(next);
+    };
+    const addArrayItem = (i: number) => {
+        const next = [...params];
+        next[i] = { ...next[i], arrayValues: [...(next[i].arrayValues ?? [""]), ""] };
+        setParams(next);
+    };
+    const removeArrayItem = (i: number, ai: number) => {
+        const next = [...params];
+        const arr = (next[i].arrayValues ?? [""]).filter((_, idx) => idx !== ai);
+        next[i] = { ...next[i], arrayValues: arr.length > 0 ? arr : [""] };
+        setParams(next);
+    };
 
     const effectiveKind = customSourceBase || kind;
     const effectiveKnownParams =
@@ -167,9 +200,27 @@ export function AddSourceDialog({
         }
     }
 
+    // ── args / arg<n> mutual exclusivity ──
+    const hasArgsFilled = params.some(
+        (p) => p.key === "args" && (p.arrayValues ?? []).some((v) => v.trim().length > 0),
+    );
+    const hasArgN = extraParams.some((p) => /^arg\d+$/.test(p.key) && p.value.trim().length > 0);
+    const hasArgNConflict = hasArgsFilled && hasArgN;
+
     const unfilled = [
         ...params
-            .filter((p) => (requiredParams[effectiveKind] ?? []).includes(p.key) && !p.value.trim())
+            .filter((p) => (requiredParams[effectiveKind] ?? []).includes(p.key))
+            .filter((p) => {
+                // `args` array param: check arrayValues, and accept arg<n> extra params as alternative
+                if (p.key === "args" && arrayParams.has(p.key)) {
+                    const argsOk = (p.arrayValues ?? []).some((v) => v.trim().length > 0);
+                    const argNOk = extraParams.some(
+                        (ep) => /^arg\d+$/.test(ep.key) && ep.value.trim().length > 0,
+                    );
+                    return !(argsOk || argNOk);
+                }
+                return !p.value.trim();
+            })
             .filter((p) => !customDefaults[p.key])
             .filter((p) => !activeConditionalParams.has(p.key))
             .map((p) => p.key),
@@ -254,6 +305,7 @@ export function AddSourceDialog({
                                     knownParams={effectiveKnownParams}
                                     booleanParams={booleanParams}
                                     numberParams={numberParams}
+                                    arrayParams={arrayParams}
                                     choiceParams={choiceParams?.[effectiveKind]}
                                     paramDescriptions={{
                                         ...(paramDescriptions?.[effectiveKind] ?? {}),
@@ -293,9 +345,24 @@ export function AddSourceDialog({
                                         };
                                         setParams(next);
                                     }}
+                                    onChangeArray={updateArrayItem}
+                                    onAddArrayItem={addArrayItem}
+                                    onRemoveArrayItem={removeArrayItem}
                                     t={t}
                                 />
                             ))}
+                        </div>
+                    )}
+                    {channelName && hasArgNConflict && (
+                        <div
+                            style={{
+                                fontSize: 11,
+                                color: "var(--red)",
+                                marginBottom: 6,
+                                paddingLeft: 2,
+                            }}
+                        >
+                            {t("manage.conflictArgsAndArgN")}
                         </div>
                     )}
                     {channelName && unfilled.length > 0 && (
@@ -329,7 +396,10 @@ export function AddSourceDialog({
                         disabled={saving || unfilled.length > 0}
                         onClick={async () => {
                             setSaving(true);
-                            const paramObj: Record<string, string | Record<string, string>> = {};
+                            const paramObj: Record<
+                                string,
+                                string | Record<string, string> | string[]
+                            > = {};
                             params.forEach((p) => {
                                 if (p.key.trim()) {
                                     if (p.subEntries) {
@@ -339,6 +409,13 @@ export function AddSourceDialog({
                                         });
                                         if (Object.keys(obj).length > 0)
                                             paramObj[p.key.trim()] = obj;
+                                    } else if (p.arrayValues) {
+                                        const vals = p.arrayValues
+                                            .map((v) => v.trim())
+                                            .filter((v) => v.length > 0);
+                                        if (vals.length > 0) {
+                                            paramObj[p.key.trim()] = vals;
+                                        }
                                     } else {
                                         if (p.value.trim() !== "")
                                             paramObj[p.key.trim()] = p.value.trim();
@@ -394,7 +471,7 @@ export function EditSourceDialog({
     swSources?: Record<string, Record<string, unknown>>;
     onSave: (
         kind: string,
-        params: Record<string, string | Record<string, string>>,
+        params: Record<string, string | Record<string, string> | string[]>,
         downloadEntries?: DownloadEntryInput[],
     ) => Promise<void>;
     onClose: () => void;
@@ -408,6 +485,7 @@ export function EditSourceDialog({
         booleanParams,
         numberParams,
         objectParams,
+        arrayParams,
         choiceParams,
         paramDescriptions,
         templateParams,
@@ -432,13 +510,19 @@ export function EditSourceDialog({
     // Initialize: known params (with existing values) + extra params not in known list
     // Skip "description" — it's a reserved meta key handled separately above
     const [paramList, setParamList] = useState<
-        { key: string; value: string; subEntries?: { key: string; value: string }[] }[]
+        {
+            key: string;
+            value: string;
+            subEntries?: { key: string; value: string }[];
+            arrayValues?: string[];
+        }[]
     >(() => {
         const known = sourceParams[kind] ?? [];
         const entries: {
             key: string;
             value: string;
             subEntries?: { key: string; value: string }[];
+            arrayValues?: string[];
         }[] = [];
         const seen = new Set<string>();
         for (const k of known) {
@@ -452,6 +536,16 @@ export function EditSourceDialog({
                             ? Object.entries(v).map(([sk, sv]) => ({ key: sk, value: String(sv) }))
                             : [],
                 });
+            } else if (arrayParams.has(k)) {
+                if (Array.isArray(v)) {
+                    entries.push({
+                        key: k,
+                        value: "",
+                        arrayValues: v.map((item) => String(item)),
+                    });
+                } else {
+                    entries.push({ key: k, value: "", arrayValues: [""] });
+                }
             } else if (typeof v === "object" && v !== null && !Array.isArray(v)) {
                 entries.push({
                     key: k,
@@ -469,7 +563,13 @@ export function EditSourceDialog({
         for (const [k, v] of Object.entries(params)) {
             if (k === "description" || k === "download" || k === "download-url") continue;
             if (!seen.has(k)) {
-                if (typeof v === "object" && v !== null && !Array.isArray(v)) {
+                if (Array.isArray(v)) {
+                    entries.push({
+                        key: k,
+                        value: "",
+                        arrayValues: v.map((item) => String(item)),
+                    });
+                } else if (typeof v === "object" && v !== null) {
                     entries.push({
                         key: k,
                         value: "",
@@ -619,6 +719,25 @@ export function EditSourceDialog({
     };
     const removeParam = (i: number) => setParamList(paramList.filter((_, idx) => idx !== i));
 
+    const updateArrayItem = (i: number, ai: number, val: string) => {
+        const next = [...paramList];
+        const arr = [...(next[i].arrayValues ?? [""])];
+        arr[ai] = val;
+        next[i] = { ...next[i], arrayValues: arr };
+        setParamList(next);
+    };
+    const addArrayItem = (i: number) => {
+        const next = [...paramList];
+        next[i] = { ...next[i], arrayValues: [...(next[i].arrayValues ?? [""]), ""] };
+        setParamList(next);
+    };
+    const removeArrayItem = (i: number, ai: number) => {
+        const next = [...paramList];
+        const arr = (next[i].arrayValues ?? [""]).filter((_, idx) => idx !== ai);
+        next[i] = { ...next[i], arrayValues: arr.length > 0 ? arr : [""] };
+        setParamList(next);
+    };
+
     const effectiveKind = customSourceBase || kind;
     const effectiveKnownParams = customSourceBase ? [...knownParams, ...customParams] : knownParams;
 
@@ -636,9 +755,34 @@ export function EditSourceDialog({
     // Values inherited from software-level sources (for unfilled check)
     const swKindParams = (swSources?.[kind] ?? {}) as Record<string, unknown>;
 
+    // ── args / arg<n> mutual exclusivity ──
+    const hasArgsFilled = paramList.some(
+        (p) => p.key === "args" && (p.arrayValues ?? []).some((v) => v.trim().length > 0),
+    );
+    const hasArgN = paramList.some((p) => /^arg\d+$/.test(p.key) && p.value.trim().length > 0);
+    const hasArgNConflict = hasArgsFilled && hasArgN;
+
     const unfilled = [
         ...paramList
-            .filter((p) => (requiredParams[effectiveKind] ?? []).includes(p.key) && !p.value.trim())
+            .filter((p) => (requiredParams[effectiveKind] ?? []).includes(p.key))
+            .filter((p) => {
+                // `args` array param: check arrayValues, and accept arg<n> params as alternative
+                if (p.key === "args" && arrayParams.has(p.key)) {
+                    const argsOk = (p.arrayValues ?? []).some((v) => v.trim().length > 0);
+                    const argNOk = paramList.some(
+                        (ep) => /^arg\d+$/.test(ep.key) && ep.value.trim().length > 0,
+                    );
+                    // Also check inherited sw-level arg<n> params
+                    const swArgNOk = Object.keys(swKindParams).some(
+                        (k) =>
+                            /^arg\d+$/.test(k) &&
+                            typeof swKindParams[k] === "string" &&
+                            (swKindParams[k] as string).trim(),
+                    );
+                    return !(argsOk || argNOk || swArgNOk);
+                }
+                return !p.value.trim();
+            })
             .filter((p) => !customDefaults[p.key])
             .filter((p) => !activeConditionalParams.has(p.key))
             .filter(
@@ -721,6 +865,7 @@ export function EditSourceDialog({
                             knownParams={effectiveKnownParams}
                             booleanParams={booleanParams}
                             numberParams={numberParams}
+                            arrayParams={arrayParams}
                             choiceParams={choiceParams?.[effectiveKind]}
                             paramDescriptions={{
                                 ...(paramDescriptions?.[effectiveKind] ?? {}),
@@ -756,6 +901,9 @@ export function EditSourceDialog({
                                 };
                                 setParamList(next);
                             }}
+                            onChangeArray={updateArrayItem}
+                            onAddArrayItem={addArrayItem}
+                            onRemoveArrayItem={removeArrayItem}
                             onRemove={removeParam}
                             t={t}
                         />
@@ -766,6 +914,19 @@ export function EditSourceDialog({
                     >
                         {t("manage.addParam")}
                     </button>
+                    {channelName && hasArgNConflict && (
+                        <div
+                            style={{
+                                fontSize: 11,
+                                color: "var(--red)",
+                                marginTop: 4,
+                                marginBottom: 2,
+                                paddingLeft: 2,
+                            }}
+                        >
+                            {t("manage.conflictArgsAndArgN")}
+                        </div>
+                    )}
                     {channelName && unfilled.length > 0 && (
                         <div
                             style={{
@@ -1295,7 +1456,10 @@ export function EditSourceDialog({
                         disabled={saving || unfilled.length > 0}
                         onClick={async () => {
                             setSaving(true);
-                            const paramObj: Record<string, string | Record<string, string>> = {};
+                            const paramObj: Record<
+                                string,
+                                string | Record<string, string> | string[]
+                            > = {};
                             paramList.forEach((p) => {
                                 if (p.key.trim()) {
                                     if (p.subEntries) {
@@ -1305,6 +1469,13 @@ export function EditSourceDialog({
                                         });
                                         if (Object.keys(obj).length > 0)
                                             paramObj[p.key.trim()] = obj;
+                                    } else if (p.arrayValues) {
+                                        const vals = p.arrayValues
+                                            .map((v) => v.trim())
+                                            .filter((v) => v.length > 0);
+                                        if (vals.length > 0) {
+                                            paramObj[p.key.trim()] = vals;
+                                        }
                                     } else {
                                         if (p.value.trim() !== "")
                                             paramObj[p.key.trim()] = p.value.trim();

@@ -12,7 +12,7 @@ export function AddConfigDialog({
 }: {
     onSave: (
         sourceType: string,
-        params: Record<string, string | Record<string, string>>,
+        params: Record<string, string | Record<string, string> | string[]>,
     ) => Promise<void>;
     onClose: () => void;
     t: (key: string) => string;
@@ -24,6 +24,7 @@ export function AddConfigDialog({
         booleanParams,
         objectParams,
         numberParams,
+        arrayParams,
         choiceParams,
         paramDescriptions,
     } = useSourceKinds();
@@ -52,11 +53,18 @@ export function AddConfigDialog({
     }, [allKinds, kind]);
 
     const [params, setParams] = useState<
-        { key: string; value: string; subEntries?: { key: string; value: string }[] }[]
+        {
+            key: string;
+            value: string;
+            subEntries?: { key: string; value: string }[];
+            arrayValues?: string[];
+        }[]
     >(
-        (sourceParams[allKinds[0] ?? ""] ?? []).map((k) =>
-            objectParams.has(k) ? { key: k, value: "", subEntries: [] } : { key: k, value: "" },
-        ),
+        (sourceParams[allKinds[0] ?? ""] ?? []).map((k) => {
+            if (objectParams.has(k)) return { key: k, value: "", subEntries: [] };
+            if (arrayParams.has(k)) return { key: k, value: "", arrayValues: [""] };
+            return { key: k, value: "" };
+        }),
     );
     const [extraParams, setExtraParams] = useState<
         { key: string; value: string; subEntries?: { key: string; value: string }[] }[]
@@ -66,12 +74,14 @@ export function AddConfigDialog({
     useEffect(() => {
         const known = sourceParams[kind] ?? [];
         setParams(
-            known.map((k) =>
-                objectParams.has(k) ? { key: k, value: "", subEntries: [] } : { key: k, value: "" },
-            ),
+            known.map((k) => {
+                if (objectParams.has(k)) return { key: k, value: "", subEntries: [] };
+                if (arrayParams.has(k)) return { key: k, value: "", arrayValues: [""] };
+                return { key: k, value: "" };
+            }),
         );
         setExtraParams([]);
-    }, [kind, sourceParams, objectParams]);
+    }, [kind, sourceParams, objectParams, arrayParams]);
 
     const addExtra = () => setExtraParams([...extraParams, { key: "", value: "" }]);
     const updateExtra = (i: number, field: "key" | "value", val: string) => {
@@ -139,6 +149,7 @@ export function AddConfigDialog({
                                     knownParams={sourceParams[kind] ?? []}
                                     booleanParams={booleanParams}
                                     numberParams={numberParams}
+                                    arrayParams={arrayParams}
                                     choiceParams={choiceParams?.[kind]}
                                     paramDescriptions={paramDescriptions?.[kind]}
                                     onChange={(idx, field, val) => {
@@ -199,7 +210,10 @@ export function AddConfigDialog({
                         disabled={saving}
                         onClick={async () => {
                             setSaving(true);
-                            const paramObj: Record<string, string | Record<string, string>> = {};
+                            const paramObj: Record<
+                                string,
+                                string | Record<string, string> | string[]
+                            > = {};
                             params.forEach((p) => {
                                 if (p.key.trim()) {
                                     if (p.subEntries) {
@@ -208,6 +222,13 @@ export function AddConfigDialog({
                                             if (se.key.trim()) obj[se.key.trim()] = se.value.trim();
                                         });
                                         paramObj[p.key.trim()] = obj;
+                                    } else if (p.arrayValues) {
+                                        const vals = p.arrayValues
+                                            .map((v) => v.trim())
+                                            .filter((v) => v.length > 0);
+                                        if (vals.length > 0) {
+                                            paramObj[p.key.trim()] = vals;
+                                        }
                                     } else {
                                         paramObj[p.key.trim()] = p.value.trim();
                                     }
@@ -239,7 +260,7 @@ export function EditConfigDialog({
 }: {
     sourceType: string;
     initialParams: Record<string, unknown>;
-    onSave: (params: Record<string, string | Record<string, string>>) => Promise<void>;
+    onSave: (params: Record<string, string | Record<string, string> | string[]>) => Promise<void>;
     onClose: () => void;
     t: (key: string) => string;
 }) {
@@ -248,18 +269,25 @@ export function EditConfigDialog({
         booleanParams,
         numberParams,
         objectParams,
+        arrayParams,
         kindDescriptions,
         choiceParams,
         paramDescriptions,
     } = useSourceKinds();
     const [paramList, setParamList] = useState<
-        { key: string; value: string; subEntries?: { key: string; value: string }[] }[]
+        {
+            key: string;
+            value: string;
+            subEntries?: { key: string; value: string }[];
+            arrayValues?: string[];
+        }[]
     >(() => {
         const known = sourceParams[sourceType] ?? [];
         const entries: {
             key: string;
             value: string;
             subEntries?: { key: string; value: string }[];
+            arrayValues?: string[];
         }[] = [];
         const seen = new Set<string>();
         for (const k of known) {
@@ -273,6 +301,16 @@ export function EditConfigDialog({
                             ? Object.entries(v).map(([sk, sv]) => ({ key: sk, value: String(sv) }))
                             : [],
                 });
+            } else if (arrayParams.has(k)) {
+                if (Array.isArray(v)) {
+                    entries.push({
+                        key: k,
+                        value: "",
+                        arrayValues: v.map((item) => String(item)),
+                    });
+                } else {
+                    entries.push({ key: k, value: "", arrayValues: [""] });
+                }
             } else {
                 entries.push({ key: k, value: k in initialParams ? String(initialParams[k]) : "" });
             }
@@ -280,7 +318,13 @@ export function EditConfigDialog({
         }
         for (const [k, v] of Object.entries(initialParams)) {
             if (!seen.has(k)) {
-                if (typeof v === "object" && v !== null && !Array.isArray(v)) {
+                if (Array.isArray(v)) {
+                    entries.push({
+                        key: k,
+                        value: "",
+                        arrayValues: v.map((item) => String(item)),
+                    });
+                } else if (typeof v === "object" && v !== null) {
                     entries.push({
                         key: k,
                         value: "",
@@ -344,6 +388,7 @@ export function EditConfigDialog({
                             knownParams={knownParams}
                             booleanParams={booleanParams}
                             numberParams={numberParams}
+                            arrayParams={arrayParams}
                             choiceParams={choiceParams?.[sourceType]}
                             paramDescriptions={paramDescriptions?.[sourceType]}
                             onChange={updateParam}
@@ -395,7 +440,10 @@ export function EditConfigDialog({
                         disabled={saving}
                         onClick={async () => {
                             setSaving(true);
-                            const paramObj: Record<string, string | Record<string, string>> = {};
+                            const paramObj: Record<
+                                string,
+                                string | Record<string, string> | string[]
+                            > = {};
                             paramList.forEach((p) => {
                                 if (p.key.trim()) {
                                     if (p.subEntries) {
@@ -404,6 +452,13 @@ export function EditConfigDialog({
                                             if (se.key.trim()) obj[se.key.trim()] = se.value.trim();
                                         });
                                         paramObj[p.key.trim()] = obj;
+                                    } else if (p.arrayValues) {
+                                        const vals = p.arrayValues
+                                            .map((v) => v.trim())
+                                            .filter((v) => v.length > 0);
+                                        if (vals.length > 0) {
+                                            paramObj[p.key.trim()] = vals;
+                                        }
                                     } else {
                                         paramObj[p.key.trim()] = p.value.trim();
                                     }

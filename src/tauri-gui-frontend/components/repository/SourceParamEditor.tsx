@@ -2,6 +2,7 @@ export interface ParamEntry {
     key: string;
     value: string;
     subEntries?: { key: string; value: string }[];
+    arrayValues?: string[];
 }
 
 export function ParamInputRow({
@@ -10,6 +11,7 @@ export function ParamInputRow({
     knownParams,
     booleanParams,
     numberParams,
+    arrayParams = new Set(),
     choiceParams,
     paramDescriptions,
     kindDefaults,
@@ -17,6 +19,9 @@ export function ParamInputRow({
     onChangeSubEntry,
     onAddSubEntry,
     onRemoveSubEntry,
+    onChangeArray,
+    onAddArrayItem,
+    onRemoveArrayItem,
     onRemove,
     t,
 }: {
@@ -25,6 +30,7 @@ export function ParamInputRow({
     knownParams: string[];
     booleanParams: Set<string>;
     numberParams: Set<string>;
+    arrayParams: Set<string>;
     choiceParams?: Record<string, string[]>;
     paramDescriptions?: Record<string, string>;
     kindDefaults?: Record<string, unknown>;
@@ -37,6 +43,9 @@ export function ParamInputRow({
     ) => void;
     onAddSubEntry?: (index: number) => void;
     onRemoveSubEntry?: (index: number, subIndex: number) => void;
+    onChangeArray?: (index: number, itemIndex: number, val: string) => void;
+    onAddArrayItem?: (index: number) => void;
+    onRemoveArrayItem?: (index: number, itemIndex: number) => void;
     onRemove?: (index: number) => void;
     t: (key: string, vars?: Record<string, string>) => string;
 }) {
@@ -149,6 +158,42 @@ export function ParamInputRow({
                         </span>
                     )}
                 </label>
+            ) : arrayParams.has(entry.key) ? (
+                <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3 }}>
+                    {(entry.arrayValues ?? [""]).map((v, ai) => (
+                        <div key={ai} style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                            <input
+                                value={v}
+                                onChange={(e) => onChangeArray?.(index, ai, e.target.value)}
+                                placeholder={t("manage.paramValue")}
+                                style={{
+                                    flex: 1,
+                                    fontSize: 12,
+                                    padding: "2px 6px",
+                                    fontFamily: "var(--font-mono)",
+                                }}
+                            />
+                            <button
+                                onClick={() => onRemoveArrayItem?.(index, ai)}
+                                style={{
+                                    fontSize: 11,
+                                    padding: "0 6px",
+                                    color: "var(--red)",
+                                    background: "transparent",
+                                    lineHeight: "18px",
+                                }}
+                            >
+                                ×
+                            </button>
+                        </div>
+                    ))}
+                    <button
+                        onClick={() => onAddArrayItem?.(index)}
+                        style={{ fontSize: 10, padding: "1px 6px", alignSelf: "flex-start" }}
+                    >
+                        +
+                    </button>
+                </div>
             ) : numberParams.has(entry.key) ? (
                 <input
                     type="number"

@@ -12,8 +12,38 @@ use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
 use crate::sources::{CheckResult, Source};
 
-/// Collect `arg0`, `arg1`, … fields from config into an ordered `Vec<String>`.
+/// Collect `arg0`, `arg1`, … numbered fields, or a single `args` array,
+/// from config into an ordered `Vec<String>`. The two forms are mutually exclusive.
 fn parse_args(config: &TOMLTable) -> Result<Vec<String>, RuntimeError> {
+    // Check for the `args` array shorthand first
+    if let Some(toml::Value::Array(arr)) = config.get("args") {
+        if config
+            .keys()
+            .any(|k| k.starts_with("arg") && k[3..].parse::<usize>().is_ok())
+        {
+            return Err(RuntimeError::SourceError(
+                SourceKind::ExternalCommand,
+                "cannot use both `args` array and `arg<n>` numbered keys at the same time"
+                    .to_string(),
+            ));
+        }
+        let args: Vec<String> = arr
+            .iter()
+            .map(|v| match v {
+                toml::Value::String(s) => s.clone(),
+                other => other.to_string(),
+            })
+            .collect();
+        if args.is_empty() {
+            return Err(RuntimeError::SourceError(
+                SourceKind::ExternalCommand,
+                "`args` array must not be empty".to_string(),
+            ));
+        }
+        return Ok(args);
+    }
+
+    // Fallback: collect `arg0`, `arg1`, … numbered fields
     let mut arg_entries: Vec<(usize, String)> = Vec::new();
     for (key, value) in config {
         if let Some(n) = key.strip_prefix("arg")
@@ -32,7 +62,7 @@ fn parse_args(config: &TOMLTable) -> Result<Vec<String>, RuntimeError> {
     if args.is_empty() {
         return Err(RuntimeError::SourceError(
             SourceKind::ExternalCommand,
-            "no arg<n> fields found, need at least arg0".to_string(),
+            "no arg<n> fields found, need at least arg0 (or use `args` array)".to_string(),
         ));
     }
     Ok(args)
@@ -60,8 +90,8 @@ fn parse_env(config: &TOMLTable) -> Result<Option<Vec<(String, String)>>, Runtim
     description = "Executes an external command and extracts the version from its stdout."
 )]
 pub struct ExternalCommandParams {
-    /// Command and arguments to execute (specified as arg0, arg1, arg2, ... in config).
-    #[param(toml = "arg", parser = parse_args, hint_name = "arg0", hint_required)]
+    /// Command and arguments to execute (specified as `args` array, or arg0, arg1, ... in config).
+    #[param(toml = "arg", parser = parse_args, hint_name = "args", hint_type = ParamType::Array, hint_required)]
     pub args: Vec<String>,
     /// Regex to extract the version string from the command's stdout.
     #[param(toml = "version-regex", type = ParamType::String, required)]

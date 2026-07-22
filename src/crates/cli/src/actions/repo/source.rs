@@ -237,6 +237,18 @@ fn warn_after_add(runtime: &Runtime, source_type: &str) {
             );
         }
     }
+
+    // Special hint for external-command: args/arg<n> mutual exclusivity
+    if source_type == "external-command" {
+        println!(
+            "{} use `args = [\"cmd\", \"arg1\", ...]` (recommended) or `arg0`/`arg1`/... numbered keys (for custom source conditional params)",
+            "hint:".cyan(),
+        );
+        println!(
+            "{} they are mutually exclusive — use one or the other, not both",
+            "hint:".cyan(),
+        );
+    }
 }
 
 pub fn channel_remove(

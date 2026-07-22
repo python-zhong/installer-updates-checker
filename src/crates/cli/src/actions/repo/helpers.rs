@@ -240,6 +240,7 @@ pub fn resolve_auto_type(param: &str) -> ValueType {
         ParamType::Bool => ValueType::Bool,
         ParamType::Json => ValueType::Json,
         ParamType::Number => ValueType::Number,
+        ParamType::Array => ValueType::String,
         ParamType::String => ValueType::String,
     }
 }

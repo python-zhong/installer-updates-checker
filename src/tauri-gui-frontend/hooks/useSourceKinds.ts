@@ -11,6 +11,7 @@ export interface SourceKindsData {
     booleanParams: Set<string>;
     objectParams: Set<string>;
     numberParams: Set<string>;
+    arrayParams: Set<string>;
     choiceParams: Record<string, Record<string, string[]>>;
     paramDescriptions: Record<string, Record<string, string>>;
     templateParams: Record<string, string[]>;
@@ -41,6 +42,7 @@ export function useSourceKinds(): SourceKindsData {
                 booleanParams: new Set(),
                 objectParams: new Set(),
                 numberParams: new Set(),
+                arrayParams: new Set(),
                 choiceParams: {},
                 paramDescriptions: {},
                 templateParams: {},
@@ -54,6 +56,7 @@ export function useSourceKinds(): SourceKindsData {
         const booleanParams = new Set<string>();
         const objectParams = new Set<string>();
         const numberParams = new Set<string>();
+        const arrayParams = new Set<string>();
         const choiceParams: Record<string, Record<string, string[]>> = {};
         const paramDescriptions: Record<string, Record<string, string>> = {};
         const templateParams: Record<string, string[]> = {};
@@ -68,6 +71,7 @@ export function useSourceKinds(): SourceKindsData {
                 if (p.param_type === "Bool") booleanParams.add(p.name);
                 else if (p.param_type === "Json") objectParams.add(p.name);
                 else if (p.param_type === "Number") numberParams.add(p.name);
+                else if (p.param_type === "Array") arrayParams.add(p.name);
                 if (p.choices && p.choices.length > 0) {
                     if (!choiceParams[s.kind]) choiceParams[s.kind] = {};
                     choiceParams[s.kind][p.name] = p.choices;
@@ -88,6 +92,7 @@ export function useSourceKinds(): SourceKindsData {
             booleanParams,
             objectParams,
             numberParams,
+            arrayParams,
             choiceParams,
             paramDescriptions,
             templateParams,
