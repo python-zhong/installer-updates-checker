@@ -246,55 +246,55 @@ instckr repo software channel source remove some.id stable json
 > - `json` — parse as JSON value
 > - `number` — parse as integer or float
 
-### `repo costom-source` — Custom Source Templates
+### `repo custom-source` — Custom Source Templates
 
 Manages the `[[sources]]` section where reusable source templates are defined.
 
 ```bash
 # Define a new custom source based on github-release
-instckr repo costom-source add my-rel --base github-release
-instckr repo costom-source add my-rel --base github-release --description "My custom source"
+instckr repo custom-source add my-rel --base github-release
+instckr repo custom-source add my-rel --base github-release --description "My custom source"
 
 # Modify name, base type, and/or description
-instckr repo costom-source modify my-rel --new-name my-rel2 --new-base json
-instckr repo costom-source modify my-rel --description "Updated description"
-instckr repo costom-source modify my-rel --description ""  # clear description
+instckr repo custom-source modify my-rel --new-name my-rel2 --new-base json
+instckr repo custom-source modify my-rel --description "Updated description"
+instckr repo custom-source modify my-rel --description ""  # clear description
 
 # Remove a custom source
-instckr repo costom-source remove my-rel
-instckr repo costom-source remove my-rel -y
+instckr repo custom-source remove my-rel
+instckr repo custom-source remove my-rel -y
 ```
 
-#### `repo costom-source args` — Argument Definitions
+#### `repo custom-source args` — Argument Definitions
 
 Manage the `[[sources.args]]` array that declares required and optional arguments for the template.
 
 ```bash
 # Add a required argument
-instckr repo costom-source args add my-rel repo --required
-instckr repo costom-source args add my-rel repo --required --description "Repository name"
+instckr repo custom-source args add my-rel repo --required
+instckr repo custom-source args add my-rel repo --required --description "Repository name"
 
 # Add an optional argument
-instckr repo costom-source args add my-rel token --required false
+instckr repo custom-source args add my-rel token --required false
 
 # Modify an existing argument's required flag or description
-instckr repo costom-source args modify my-rel token --description "API token"
-instckr repo costom-source args modify my-rel token --required true
+instckr repo custom-source args modify my-rel token --description "API token"
+instckr repo custom-source args modify my-rel token --required true
 
 # Remove an argument definition
-instckr repo costom-source args remove my-rel repo
+instckr repo custom-source args remove my-rel repo
 ```
 
-#### `repo costom-source params` — Parameter Templates
+#### `repo custom-source params` — Parameter Templates
 
 Manage the `[sources.params]` table and conditional parameters (`[[sources.params.if]]`).
 
 ```bash
 # Set template parameters (uses {arg_name} substitution)
-instckr repo costom-source params set my-rel repo={repo} token={api-key} --value-type string
+instckr repo custom-source params set my-rel repo={repo} token={api-key} --value-type string
 
 # Or only when the arg does not exist
-instckr repo costom-source params set my-rel use-default=true \
+instckr repo custom-source params set my-rel use-default=true \
   --condition token not-exist
 
 # Remove a plain parameter

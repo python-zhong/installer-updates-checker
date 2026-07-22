@@ -289,7 +289,7 @@ fn gen_field_from_table(field: &FieldInfo, source_kind: &str) -> proc_macro2::To
                             config.get(#toml_key).and_then(|v| v.as_str()).map(String::from)
                                 .ok_or_else(|| {
                                     RuntimeError::SourceError(
-                                        SourceKind::Costom(#kind_lit.into()),
+                                        SourceKind::Custom(#kind_lit.into()),
                                         format!("missing required field: {}", #toml_key),
                                     )
                                 })?

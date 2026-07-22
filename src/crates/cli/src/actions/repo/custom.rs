@@ -15,7 +15,7 @@ pub fn add(
     description: Option<&str>,
 ) -> Result<(), RuntimeError> {
     let mut doc = helpers::read_doc(runtime)?;
-    let sources = helpers::costom_sources_mut(&mut doc);
+    let sources = helpers::custom_sources_mut(&mut doc);
 
     if sources.iter().any(|t| t["name"].as_str() == Some(name)) {
         return Err(RuntimeError::RepoDirError(format!(
@@ -75,8 +75,8 @@ pub fn modify(
         )));
     }
 
-    let sources = helpers::costom_sources_mut(&mut doc);
-    let entry = helpers::find_costom_mut(sources, name)?;
+    let sources = helpers::custom_sources_mut(&mut doc);
+    let entry = helpers::find_custom_mut(sources, name)?;
     if let Some(b) = new_base {
         if instckr_core::param_hints_for(b).is_none() {
             return Err(RuntimeError::InvalidConfig(format!(
@@ -100,7 +100,7 @@ pub fn modify(
 
 pub fn remove(runtime: &Runtime, name: &str) -> Result<(), RuntimeError> {
     let mut doc = helpers::read_doc(runtime)?;
-    let sources = helpers::costom_sources_mut(&mut doc);
+    let sources = helpers::custom_sources_mut(&mut doc);
 
     if !helpers::remove_from_array(sources, |t| t["name"].as_str() == Some(name)) {
         return Err(RuntimeError::RepoDirError(format!(
@@ -120,8 +120,8 @@ pub fn args_add(
     description: Option<&str>,
 ) -> Result<(), RuntimeError> {
     let mut doc = helpers::read_doc(runtime)?;
-    let sources = helpers::costom_sources_mut(&mut doc);
-    let entry = helpers::find_costom_mut(sources, name)?;
+    let sources = helpers::custom_sources_mut(&mut doc);
+    let entry = helpers::find_custom_mut(sources, name)?;
 
     let args = entry["args"]
         .or_insert(toml_edit::Item::ArrayOfTables(
@@ -161,8 +161,8 @@ pub fn args_modify(
         ));
     }
     let mut doc = helpers::read_doc(runtime)?;
-    let sources = helpers::costom_sources_mut(&mut doc);
-    let entry = helpers::find_costom_mut(sources, name)?;
+    let sources = helpers::custom_sources_mut(&mut doc);
+    let entry = helpers::find_custom_mut(sources, name)?;
     let args = entry["args"]
         .as_array_of_tables_mut()
         .ok_or_else(|| RuntimeError::RepoDirError(format!("no args defined for '{name}'")))?;
@@ -191,8 +191,8 @@ pub fn args_modify(
 
 pub fn args_remove(runtime: &Runtime, name: &str, arg_name: &str) -> Result<(), RuntimeError> {
     let mut doc = helpers::read_doc(runtime)?;
-    let sources = helpers::costom_sources_mut(&mut doc);
-    let entry = helpers::find_costom_mut(sources, name)?;
+    let sources = helpers::custom_sources_mut(&mut doc);
+    let entry = helpers::find_custom_mut(sources, name)?;
 
     let args = entry["args"]
         .as_array_of_tables_mut()
@@ -214,8 +214,8 @@ pub fn params_set(
     condition: Option<(&str, &str)>,
 ) -> Result<(), RuntimeError> {
     let mut doc = helpers::read_doc(runtime)?;
-    let sources = helpers::costom_sources_mut(&mut doc);
-    let entry = helpers::find_costom_mut(sources, name)?;
+    let sources = helpers::custom_sources_mut(&mut doc);
+    let entry = helpers::find_custom_mut(sources, name)?;
 
     let parsed: Vec<(String, toml_edit::Value)> = kvs
         .iter()
@@ -294,8 +294,8 @@ pub fn params_remove(
     condition: Option<(&str, &str)>,
 ) -> Result<(), RuntimeError> {
     let mut doc = helpers::read_doc(runtime)?;
-    let sources = helpers::costom_sources_mut(&mut doc);
-    let entry = helpers::find_costom_mut(sources, name)?;
+    let sources = helpers::custom_sources_mut(&mut doc);
+    let entry = helpers::find_custom_mut(sources, name)?;
 
     match condition {
         Some((arg, cond)) => {

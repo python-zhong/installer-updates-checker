@@ -149,7 +149,7 @@ impl Action for Check {
                 let resolved = resolve_sources(
                     &ch.sources,
                     &sw.source_configs,
-                    &config.costom_sources,
+                    &config.custom_sources,
                     &config.default_config,
                 )?;
                 for (sk, params) in &resolved {
@@ -195,7 +195,7 @@ impl Action for Check {
                 let resolved = resolve_sources(
                     &ch.sources,
                     &sw.source_configs,
-                    &config.costom_sources,
+                    &config.custom_sources,
                     &config.default_config,
                 )?;
 
@@ -206,7 +206,7 @@ impl Action for Check {
                     }
 
                     let resolved_sk =
-                        instckr_core::resolve_kind(original_sk, &config.costom_sources)?;
+                        instckr_core::resolve_kind(original_sk, &config.custom_sources)?;
                     let params = resolved.get(&resolved_sk).cloned().unwrap_or_default();
                     let label =
                         format!("{} - {} ({})", sw.name.bold(), ch.name.green(), original_sk);
@@ -398,7 +398,7 @@ impl Action for Check {
                 break;
             }
             let source = {
-                let resolved_sk = instckr_core::resolve_kind(&item.sk, &config.costom_sources)?;
+                let resolved_sk = instckr_core::resolve_kind(&item.sk, &config.custom_sources)?;
                 let mut cfg = SourceConfig::new();
                 cfg.insert(resolved_sk.clone(), item.params.clone());
                 dispatch_source(&resolved_sk, &cfg)?

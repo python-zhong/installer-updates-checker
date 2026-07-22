@@ -3,12 +3,12 @@ import { useTranslation } from "react-i18next";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
 import { useMenuBlocker } from "../hooks/useMenuBlocker";
-import { SoftwareData, CostomSourceData } from "../components/repository/SourceParamsTable";
+import { SoftwareData, CustomSourceData } from "../components/repository/SourceParamsTable";
 import SoftwareCard from "../components/repository/SoftwareCard";
-import CostomCard from "../components/repository/CostomCard";
+import CustomCard from "../components/repository/CustomCard";
 import RawConfigDialog from "../components/repository/RawConfigDialog";
 import { AddSourceDialog, EditSourceDialog } from "../components/repository/SourceDialogs";
-import AddCostomDialog from "../components/repository/AddCostomDialog";
+import AddCustomDialog from "../components/repository/AddCustomDialog";
 import { AddConfigDialog, EditConfigDialog } from "../components/repository/ConfigDialogs";
 import {
     AddSoftwareDialog,
@@ -19,7 +19,7 @@ import {
 
 interface RepoData {
     softwares?: SoftwareData[];
-    costom_sources?: CostomSourceData[];
+    custom_sources?: CustomSourceData[];
     config?: Record<string, Record<string, unknown>>;
 }
 
@@ -35,8 +35,8 @@ export default function ManageRepository() {
     const [showAddSrc, setShowAddSrc] = useState<{ swId: string; channelName: string } | null>(
         null,
     );
-    const [showAddCostom, setShowAddCostom] = useState(false);
-    const [showEditCostom, setShowEditCostom] = useState<CostomSourceData | null>(null);
+    const [showAddCustom, setShowAddCustom] = useState(false);
+    const [showEditCustom, setShowEditCustom] = useState<CustomSourceData | null>(null);
     const [showEditSw, setShowEditSw] = useState<{
         swId: string;
         name: string;
@@ -63,8 +63,8 @@ export default function ManageRepository() {
         showAddSw ||
         showAddChan ||
         showAddSrc ||
-        showAddCostom ||
-        showEditCostom ||
+        showAddCustom ||
+        showEditCustom ||
         showEditSw ||
         showEditChan ||
         showEditSrc ||
@@ -190,8 +190,8 @@ export default function ManageRepository() {
                 <button className="primary" onClick={() => setShowAddSw(true)}>
                     {t("manage.addSoftware")}
                 </button>
-                <button className="primary" onClick={() => setShowAddCostom(true)}>
-                    {t("manage.addCostomSource")}
+                <button className="primary" onClick={() => setShowAddCustom(true)}>
+                    {t("manage.addCustomSource")}
                 </button>
                 <button className="primary" onClick={() => setShowAddConfig(true)}>
                     {t("manage.addConfig")}
@@ -318,7 +318,7 @@ export default function ManageRepository() {
                     </div>
                 )}
 
-                {/* ── Costom Sources Section ── */}
+                {/* ── Custom Sources Section ── */}
                 <h3
                     style={{
                         fontSize: 16,
@@ -327,36 +327,36 @@ export default function ManageRepository() {
                         color: "var(--text-dim)",
                     }}
                 >
-                    {t("manage.costomSources")}
+                    {t("manage.customSources")}
                 </h3>
-                {!repoData?.costom_sources || repoData.costom_sources.length === 0 ? (
-                    <EmptyState title={t("manage.noCostomSources")} />
+                {!repoData?.custom_sources || repoData.custom_sources.length === 0 ? (
+                    <EmptyState title={t("manage.noCustomSources")} />
                 ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                        {repoData!.costom_sources!.map((cs, idx, arr) => (
-                            <CostomCard
+                        {repoData!.custom_sources!.map((cs, idx, arr) => (
+                            <CustomCard
                                 key={cs.name}
                                 cs={cs}
                                 index={idx}
                                 total={arr.length}
                                 onMoveUp={() =>
-                                    callCmd("move_costom_source", {
+                                    callCmd("move_custom_source", {
                                         name: cs.name,
                                         direction: "up",
                                     })
                                 }
                                 onMoveDown={() =>
-                                    callCmd("move_costom_source", {
+                                    callCmd("move_custom_source", {
                                         name: cs.name,
                                         direction: "down",
                                     })
                                 }
                                 callCmd={callCmd}
-                                onEdit={() => setShowEditCostom(cs)}
+                                onEdit={() => setShowEditCustom(cs)}
                                 onDelete={() => {
                                     if (
                                         !window.confirm(
-                                            t("manage.confirmDeleteCostomSource", {
+                                            t("manage.confirmDeleteCustomSource", {
                                                 name: cs.name,
                                             }),
                                         )
@@ -364,7 +364,7 @@ export default function ManageRepository() {
                                         return;
                                     (async () => {
                                         try {
-                                            await callCmd("remove_costom_source", {
+                                            await callCmd("remove_custom_source", {
                                                 name: cs.name,
                                             });
                                         } catch (err) {
@@ -556,10 +556,10 @@ export default function ManageRepository() {
                     t={t}
                 />
             )}
-            {showAddCostom && (
-                <AddCostomDialog
+            {showAddCustom && (
+                <AddCustomDialog
                     onSave={(name, base, description, args, params) =>
-                        callCmd("add_costom_source", {
+                        callCmd("add_custom_source", {
                             name,
                             base,
                             description,
@@ -567,13 +567,13 @@ export default function ManageRepository() {
                             paramsJson: JSON.stringify(params),
                         })
                     }
-                    onClose={() => setShowAddCostom(false)}
+                    onClose={() => setShowAddCustom(false)}
                     t={t}
                 />
             )}
-            {showEditCostom && (
-                <AddCostomDialog
-                    initial={showEditCostom}
+            {showEditCustom && (
+                <AddCustomDialog
+                    initial={showEditCustom}
                     onSave={(name, base, description, args, params, newName) => {
                         const cmdArgs: Record<string, unknown> = {
                             name,
@@ -583,9 +583,9 @@ export default function ManageRepository() {
                             paramsJson: JSON.stringify(params),
                         };
                         if (newName !== undefined) cmdArgs.newName = newName;
-                        return callCmd("update_costom_source", cmdArgs);
+                        return callCmd("update_custom_source", cmdArgs);
                     }}
-                    onClose={() => setShowEditCostom(null)}
+                    onClose={() => setShowEditCustom(null)}
                     t={t}
                 />
             )}

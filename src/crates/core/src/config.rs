@@ -91,43 +91,43 @@ pub fn parse_config(content: &str) -> Result<Repository, RuntimeError> {
     let raw: RawConfig = toml::from_str(content)?;
     Ok(Repository {
         softwares: parse_softwares(raw.softwares)?,
-        costom_sources: parse_costom_sources(raw.sources)?,
+        custom_sources: parse_custom_sources(raw.sources)?,
         default_config: parse_raw_sources(raw.config)?,
     })
 }
 
-fn parse_costom_sources(
+fn parse_custom_sources(
     mut raw: Vec<RawSourceDefinition>,
-) -> Result<Vec<CostomSource>, RuntimeError> {
+) -> Result<Vec<CustomSource>, RuntimeError> {
     let mut sources = Vec::new();
-    let mut costom_source_names = Vec::new();
-    for mut costom_source in raw.drain(..) {
-        if let SourceKind::Costom(_) = costom_source.source_name.parse()? {
-            if costom_source_names.contains(&costom_source.source_name) {
-                return Err(RuntimeError::SourceExists(costom_source.source_name));
+    let mut custom_source_names = Vec::new();
+    for mut custom_source in raw.drain(..) {
+        if let SourceKind::Custom(_) = custom_source.source_name.parse()? {
+            if custom_source_names.contains(&custom_source.source_name) {
+                return Err(RuntimeError::SourceExists(custom_source.source_name));
             } else {
-                costom_source_names.push(costom_source.source_name.clone());
+                custom_source_names.push(custom_source.source_name.clone());
             }
         } else {
-            return Err(RuntimeError::SourceExists(costom_source.source_name));
+            return Err(RuntimeError::SourceExists(custom_source.source_name));
         }
         validate_version_type(
-            &SourceKind::Costom(costom_source.source_name.clone()),
-            &costom_source.params.params,
-            &format!("custom source '{}'", costom_source.source_name),
+            &SourceKind::Custom(custom_source.source_name.clone()),
+            &custom_source.params.params,
+            &format!("custom source '{}'", custom_source.source_name),
         )?;
-        for cond in &costom_source.params.conditions {
+        for cond in &custom_source.params.conditions {
             validate_version_type(
-                &SourceKind::Costom(costom_source.source_name.clone()),
+                &SourceKind::Custom(custom_source.source_name.clone()),
                 &cond.params,
                 &format!(
                     "custom source '{}', conditional ({} {})",
-                    costom_source.source_name, cond.condition, cond.arg_name
+                    custom_source.source_name, cond.condition, cond.arg_name
                 ),
             )?;
         }
         let mut conditional_params = HashMap::new();
-        for conditional_arg in costom_source.params.conditions {
+        for conditional_arg in custom_source.params.conditions {
             conditional_params.insert(
                 ConditionalParam {
                     arg: conditional_arg.arg_name,
@@ -136,18 +136,18 @@ fn parse_costom_sources(
                 conditional_arg.params,
             );
         }
-        let base: SourceKind = costom_source.source_base.parse()?;
-        if matches!(base, SourceKind::Costom(_)) {
+        let base: SourceKind = custom_source.source_base.parse()?;
+        if matches!(base, SourceKind::Custom(_)) {
             return Err(RuntimeError::InvalidConfig(format!(
                 "custom source '{}' base '{}' must be a built-in source type",
-                costom_source.source_name, costom_source.source_base,
+                custom_source.source_name, custom_source.source_base,
             )));
         }
-        sources.push(CostomSource {
-            name: costom_source.source_name,
-            description: costom_source.description,
+        sources.push(CustomSource {
+            name: custom_source.source_name,
+            description: custom_source.description,
             base,
-            args: costom_source
+            args: custom_source
                 .args
                 .drain(..)
                 .map(|i| {
@@ -160,7 +160,7 @@ fn parse_costom_sources(
                     )
                 })
                 .collect(),
-            params: costom_source.params.params,
+            params: custom_source.params.params,
             conditional_params,
         });
     }
@@ -171,7 +171,7 @@ fn parse_raw_sources(raw: HashMap<String, TOMLTable>) -> Result<SourceConfig, Ru
     let mut config = SourceConfig::new();
     for (kind_str, params) in raw {
         let kind: SourceKind = kind_str.parse()?;
-        if matches!(kind, SourceKind::Costom(_)) {
+        if matches!(kind, SourceKind::Custom(_)) {
             return Err(RuntimeError::SourceError(
                 kind,
                 "custom sources are not supported in [config], only built-in source types (e.g. github-release, webpage-tag).".to_string(),
@@ -195,7 +195,7 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
             }
             for (kind_str, params) in &ch.sources {
                 let kind: SourceKind = kind_str.parse()?;
-                if !matches!(kind, SourceKind::Costom(_)) {
+                if !matches!(kind, SourceKind::Custom(_)) {
                     validate_version_type(
                         &kind,
                         params,
@@ -209,7 +209,7 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
         }
         for (kind_str, params) in &sw.sources {
             let kind: SourceKind = kind_str.parse()?;
-            if !matches!(kind, SourceKind::Costom(_)) {
+            if !matches!(kind, SourceKind::Custom(_)) {
                 validate_version_type(
                     &kind,
                     params,

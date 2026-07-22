@@ -1,6 +1,6 @@
 // ── Shared Types ───────────────────────────────────────────────────────────
 
-export interface CostomSourceData {
+export interface CustomSourceData {
     name: string;
     base: string;
     description?: string;

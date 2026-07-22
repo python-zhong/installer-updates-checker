@@ -60,14 +60,14 @@ fn sources_mut(entry: &mut Table) -> &mut Table {
         .expect("sources key was just inserted as Table")
 }
 
-fn costom_sources_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
+fn custom_sources_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
     doc["sources"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
         .expect("sources key was just inserted as ArrayOfTables")
 }
 
-fn find_costom_mut<'a>(array: &'a mut ArrayOfTables, name: &str) -> Result<&'a mut Table, String> {
+fn find_custom_mut<'a>(array: &'a mut ArrayOfTables, name: &str) -> Result<&'a mut Table, String> {
     let pos = array
         .iter()
         .position(|t| t["name"].as_str() == Some(name))
@@ -108,7 +108,7 @@ fn find_config_source_mut<'a>(
 
 /// Build a params Table, writing the `if` key as ArrayOfTables instead of
 /// an inline array so it renders as [[sources.params.if]].
-fn costom_params_table(params: serde_json::Map<String, serde_json::Value>) -> Table {
+fn custom_params_table(params: serde_json::Map<String, serde_json::Value>) -> Table {
     let mut params_table = Table::new();
     for (key, val) in params {
         if is_empty_param(&val) {
@@ -187,7 +187,7 @@ fn rename_source_kind_in_softwares(
 }
 
 /// Check if any software uses the given custom source kind, returning their names.
-fn costom_in_use_softwares(doc: &DocumentMut, name: &str) -> Vec<String> {
+fn custom_in_use_softwares(doc: &DocumentMut, name: &str) -> Vec<String> {
     let mut result = Vec::new();
     if let Some(softwares) = doc.get("softwares").and_then(|i| i.as_array_of_tables()) {
         for sw in softwares {
@@ -444,7 +444,7 @@ fn doc_to_json(doc: &DocumentMut) -> serde_json::Value {
                 serde_json::Value::Object(cs_map)
             })
             .collect();
-        map.insert("costom_sources".into(), serde_json::Value::Array(cs_list));
+        map.insert("custom_sources".into(), serde_json::Value::Array(cs_list));
     }
 
     // Config
@@ -716,7 +716,7 @@ pub async fn update_source(
 }
 
 #[tauri::command]
-pub async fn add_costom_source(
+pub async fn add_custom_source(
     state: State<'_, AppState>,
     name: String,
     base: String,
@@ -726,7 +726,7 @@ pub async fn add_costom_source(
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
-    let sources = costom_sources_mut(&mut doc);
+    let sources = custom_sources_mut(&mut doc);
 
     if sources.iter().any(|t| t["name"].as_str() == Some(&name)) {
         return Err(format!("custom source '{name}' already exists"));
@@ -774,7 +774,7 @@ pub async fn add_costom_source(
     let params: serde_json::Map<String, serde_json::Value> =
         serde_json::from_str(&params_json).map_err(|e| format!("invalid params JSON: {e}"))?;
     if !params.is_empty() {
-        entry["params"] = Item::Table(costom_params_table(params));
+        entry["params"] = Item::Table(custom_params_table(params));
     }
 
     sources.push(entry);
@@ -782,13 +782,13 @@ pub async fn add_costom_source(
 }
 
 #[tauri::command]
-pub async fn remove_costom_source(state: State<'_, AppState>, name: String) -> Result<(), String> {
+pub async fn remove_custom_source(state: State<'_, AppState>, name: String) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
 
     // Check if any software uses this custom source
     {
-        let in_use = costom_in_use_softwares(&doc, &name);
+        let in_use = custom_in_use_softwares(&doc, &name);
         if !in_use.is_empty() {
             return Err(format!(
                 "cannot remove custom source '{name}': used by software: {}",
@@ -797,7 +797,7 @@ pub async fn remove_costom_source(state: State<'_, AppState>, name: String) -> R
         }
     }
 
-    let sources = costom_sources_mut(&mut doc);
+    let sources = custom_sources_mut(&mut doc);
     if !remove_from_array(sources, |t| t["name"].as_str() == Some(&name)) {
         return Err(format!("custom source '{name}' not found"));
     }
@@ -805,7 +805,7 @@ pub async fn remove_costom_source(state: State<'_, AppState>, name: String) -> R
 }
 
 #[tauri::command]
-pub async fn update_costom_source(
+pub async fn update_custom_source(
     state: State<'_, AppState>,
     name: String,
     new_name: Option<String>,
@@ -837,8 +837,8 @@ pub async fn update_costom_source(
 
     // Phase 1: update the custom source entry itself
     let did_rename = {
-        let sources = costom_sources_mut(&mut doc);
-        let entry = find_costom_mut(sources, &name)?;
+        let sources = custom_sources_mut(&mut doc);
+        let entry = find_custom_mut(sources, &name)?;
 
         let renamed = if let Some(ref nm) = new_name {
             if nm != &name {
@@ -889,7 +889,7 @@ pub async fn update_costom_source(
         let params: serde_json::Map<String, serde_json::Value> =
             serde_json::from_str(&params_json).map_err(|e| format!("invalid params JSON: {e}"))?;
         if !params.is_empty() {
-            entry["params"] = Item::Table(costom_params_table(params));
+            entry["params"] = Item::Table(custom_params_table(params));
         }
 
         renamed
@@ -912,7 +912,7 @@ pub async fn update_costom_source(
 // ── Arg commands ───────────────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn add_costom_arg(
+pub async fn add_custom_arg(
     state: State<'_, AppState>,
     name: String,
     arg_name: String,
@@ -921,8 +921,8 @@ pub async fn add_costom_arg(
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
-    let sources = costom_sources_mut(&mut doc);
-    let entry = find_costom_mut(sources, &name)?;
+    let sources = custom_sources_mut(&mut doc);
+    let entry = find_custom_mut(sources, &name)?;
     let args = entry["args"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
@@ -940,15 +940,15 @@ pub async fn add_costom_arg(
 }
 
 #[tauri::command]
-pub async fn remove_costom_arg(
+pub async fn remove_custom_arg(
     state: State<'_, AppState>,
     name: String,
     arg_name: String,
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
-    let sources = costom_sources_mut(&mut doc);
-    let entry = find_costom_mut(sources, &name)?;
+    let sources = custom_sources_mut(&mut doc);
+    let entry = find_custom_mut(sources, &name)?;
     let args = entry["args"]
         .as_array_of_tables_mut()
         .ok_or_else(|| format!("no args found for custom source '{name}'"))?;
@@ -963,7 +963,7 @@ pub async fn remove_costom_arg(
 // ── Conditional params management ──────────────────────────────────────────
 
 #[tauri::command]
-pub async fn add_costom_condition(
+pub async fn add_custom_condition(
     state: State<'_, AppState>,
     name: String,
     arg: String,
@@ -972,8 +972,8 @@ pub async fn add_costom_condition(
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
-    let sources = costom_sources_mut(&mut doc);
-    let entry = find_costom_mut(sources, &name)?;
+    let sources = custom_sources_mut(&mut doc);
+    let entry = find_custom_mut(sources, &name)?;
 
     let if_arr = entry["params"]["if"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
@@ -1020,7 +1020,7 @@ pub async fn add_costom_condition(
 }
 
 #[tauri::command]
-pub async fn remove_costom_condition(
+pub async fn remove_custom_condition(
     state: State<'_, AppState>,
     name: String,
     arg: String,
@@ -1028,8 +1028,8 @@ pub async fn remove_costom_condition(
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
-    let sources = costom_sources_mut(&mut doc);
-    let entry = find_costom_mut(sources, &name)?;
+    let sources = custom_sources_mut(&mut doc);
+    let entry = find_custom_mut(sources, &name)?;
 
     let if_arr = entry["params"]["if"]
         .as_array_of_tables_mut()
@@ -1118,14 +1118,14 @@ pub async fn move_channel(
 }
 
 #[tauri::command]
-pub async fn move_costom_source(
+pub async fn move_custom_source(
     state: State<'_, AppState>,
     name: String,
     direction: String,
 ) -> Result<(), String> {
     let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
     let mut doc = read_doc(&rt)?;
-    let sources = costom_sources_mut(&mut doc);
+    let sources = custom_sources_mut(&mut doc);
     let pos = sources
         .iter()
         .position(|t| t["name"].as_str() == Some(&name))

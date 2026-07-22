@@ -170,7 +170,7 @@ pub async fn perform_check(
             let resolved = resolve_sources(
                 &ch.sources,
                 &sw.source_configs,
-                &config.costom_sources,
+                &config.custom_sources,
                 &config.default_config,
             )?;
             for (sk, params) in &resolved {
@@ -226,7 +226,7 @@ pub async fn perform_check(
             let resolved = resolve_sources(
                 &ch.sources,
                 &sw.source_configs,
-                &config.costom_sources,
+                &config.custom_sources,
                 &config.default_config,
             )?;
 
@@ -236,7 +236,7 @@ pub async fn perform_check(
                     continue;
                 }
 
-                let resolved_sk = resolve_kind(original_sk, &config.costom_sources)?;
+                let resolved_sk = resolve_kind(original_sk, &config.custom_sources)?;
                 let params = resolved.get(&resolved_sk).cloned().unwrap_or_default();
                 let source = match dispatch_source(&resolved_sk, &resolved) {
                     Ok(s) => s,
@@ -457,7 +457,7 @@ pub async fn perform_check(
     let mut total_retries = 0u32;
     while let Some(mut item) = retry_queue.pop_front() {
         let source = {
-            let resolved_sk = resolve_kind(&item.sk, &config.costom_sources)?;
+            let resolved_sk = resolve_kind(&item.sk, &config.custom_sources)?;
             let mut cfg = SourceConfig::new();
             cfg.insert(resolved_sk.clone(), item.params.clone());
             dispatch_source(&resolved_sk, &cfg)?

@@ -1,5 +1,5 @@
 pub mod channel;
-pub mod costom;
+pub mod custom;
 pub mod helpers;
 pub mod software;
 pub mod source;
@@ -47,9 +47,9 @@ pub enum RepoCommand {
     },
     /// Manage [[sources]] custom source definitions
     #[command(styles = CLAP_STYLING)]
-    CostomSource {
+    CustomSource {
         #[command(subcommand)]
-        command: CostomCmd,
+        command: CustomCmd,
     },
 }
 
@@ -276,7 +276,7 @@ pub enum ChannelSourceDownloadCmd {
 // -- [[sources]] custom source subcommands -----------------------------------
 
 #[derive(Debug, clap::Subcommand)]
-pub enum CostomCmd {
+pub enum CustomCmd {
     /// Add a new custom source definition
     Add {
         name: String,
@@ -305,18 +305,18 @@ pub enum CostomCmd {
     #[command(styles = CLAP_STYLING)]
     Args {
         #[command(subcommand)]
-        command: CostomArgsCmd,
+        command: CustomArgsCmd,
     },
     /// Manage parameter templates for a custom source
     #[command(styles = CLAP_STYLING)]
     Params {
         #[command(subcommand)]
-        command: CostomParamsCmd,
+        command: CustomParamsCmd,
     },
 }
 
 #[derive(Debug, clap::Subcommand)]
-pub enum CostomArgsCmd {
+pub enum CustomArgsCmd {
     /// Add an argument definition
     Add {
         name: String,
@@ -340,7 +340,7 @@ pub enum CostomArgsCmd {
 }
 
 #[derive(Debug, clap::Subcommand)]
-pub enum CostomParamsCmd {
+pub enum CustomParamsCmd {
     /// Set parameter template values
     Set {
         name: String,
@@ -643,21 +643,21 @@ impl Action for Repo {
                 },
             },
 
-            RepoCommand::CostomSource { command } => match command {
-                CostomCmd::Add {
+            RepoCommand::CustomSource { command } => match command {
+                CustomCmd::Add {
                     name,
                     base,
                     description,
                 } => {
-                    costom::add(runtime, name, base, description.as_deref())?;
+                    custom::add(runtime, name, base, description.as_deref())?;
                 }
-                CostomCmd::Modify {
+                CustomCmd::Modify {
                     name,
                     new_name,
                     new_base,
                     description,
                 } => {
-                    costom::modify(
+                    custom::modify(
                         runtime,
                         name,
                         new_name.as_deref(),
@@ -666,7 +666,7 @@ impl Action for Repo {
                     )?;
                     println!("{} custom source '{name}'", "Modified".green().bold());
                 }
-                CostomCmd::Remove { name, yes } => {
+                CustomCmd::Remove { name, yes } => {
                     if !yes {
                         print!("Remove custom source '{name}'? [y/N] ");
                         use std::io::Write;
@@ -678,16 +678,16 @@ impl Action for Repo {
                             return Ok(());
                         }
                     }
-                    costom::remove(runtime, name)?;
+                    custom::remove(runtime, name)?;
                 }
-                CostomCmd::Args { command } => match command {
-                    CostomArgsCmd::Add {
+                CustomCmd::Args { command } => match command {
+                    CustomArgsCmd::Add {
                         name,
                         arg_name,
                         required,
                         description,
                     } => {
-                        costom::args_add(
+                        custom::args_add(
                             runtime,
                             name,
                             arg_name,
@@ -699,13 +699,13 @@ impl Action for Repo {
                             "Added".green().bold()
                         );
                     }
-                    CostomArgsCmd::Modify {
+                    CustomArgsCmd::Modify {
                         name,
                         arg_name,
                         required,
                         description,
                     } => {
-                        costom::args_modify(
+                        custom::args_modify(
                             runtime,
                             name,
                             arg_name,
@@ -714,13 +714,13 @@ impl Action for Repo {
                         )?;
                         println!("Modified arg '{arg_name}' in custom source '{name}'");
                     }
-                    CostomArgsCmd::Remove { name, arg_name } => {
-                        costom::args_remove(runtime, name, arg_name)?;
+                    CustomArgsCmd::Remove { name, arg_name } => {
+                        custom::args_remove(runtime, name, arg_name)?;
                         println!("Removed arg '{arg_name}' from custom source '{name}'");
                     }
                 },
-                CostomCmd::Params { command } => match command {
-                    CostomParamsCmd::Set {
+                CustomCmd::Params { command } => match command {
+                    CustomParamsCmd::Set {
                         name,
                         kvs,
                         value_type,
@@ -735,10 +735,10 @@ impl Action for Repo {
                                 "condition type must be 'exists' or 'not-exist'".to_string(),
                             ));
                         }
-                        costom::params_set(runtime, name, kvs, *value_type, cond)?;
+                        custom::params_set(runtime, name, kvs, *value_type, cond)?;
                         println!("Set params on custom source '{name}'");
                     }
-                    CostomParamsCmd::Remove {
+                    CustomParamsCmd::Remove {
                         name,
                         key,
                         condition,
@@ -752,7 +752,7 @@ impl Action for Repo {
                                 "condition type must be 'exists' or 'not-exist'".to_string(),
                             ));
                         }
-                        costom::params_remove(runtime, name, key, cond)?;
+                        custom::params_remove(runtime, name, key, cond)?;
                         println!("Removed param from custom source '{name}'");
                     }
                 },

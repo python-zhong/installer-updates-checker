@@ -79,14 +79,14 @@ pub fn find_channel_mut<'a>(
     })
 }
 
-pub fn costom_sources_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
+pub fn custom_sources_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
     doc["sources"]
         .or_insert(Item::ArrayOfTables(ArrayOfTables::new()))
         .as_array_of_tables_mut()
         .expect("sources key was just inserted as ArrayOfTables")
 }
 
-pub fn find_costom_mut<'a>(
+pub fn find_custom_mut<'a>(
     array: &'a mut ArrayOfTables,
     name: &str,
 ) -> Result<&'a mut Table, RuntimeError> {

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use instckr_core::{CostomSource, ParamCondition, RuntimeError, SourceKind, resolve_kind};
+use instckr_core::{CustomSource, ParamCondition, RuntimeError, SourceKind, resolve_kind};
 
 // ── SourceKind parsing ──
 
@@ -87,9 +87,9 @@ fn source_kind_parse_webpage_script() {
 }
 
 #[test]
-fn source_kind_parse_unknown_becomes_costom() {
+fn source_kind_parse_unknown_becomes_custom() {
     let kind: SourceKind = "my-custom-thing".parse().unwrap();
-    assert_eq!(kind, SourceKind::Costom("my-custom-thing".into()));
+    assert_eq!(kind, SourceKind::Custom("my-custom-thing".into()));
 }
 
 #[test]
@@ -114,7 +114,7 @@ fn source_kind_display_round_trip() {
 }
 
 #[test]
-fn source_kind_costom_display_round_trip() {
+fn source_kind_custom_display_round_trip() {
     let kind: SourceKind = "my-source".parse().unwrap();
     assert_eq!(kind.to_string(), "my-source");
 }
@@ -163,15 +163,15 @@ fn resolve_kind_builtin_returns_self() {
 }
 
 #[test]
-fn resolve_kind_unknown_costom_returns_error() {
+fn resolve_kind_unknown_custom_returns_error() {
     let empty = vec![];
-    let err = resolve_kind(&SourceKind::Costom("nope".into()), &empty).unwrap_err();
+    let err = resolve_kind(&SourceKind::Custom("nope".into()), &empty).unwrap_err();
     assert!(matches!(err, RuntimeError::UnknownSource(_)));
 }
 
 #[test]
-fn resolve_kind_costom_with_base() {
-    let sources = vec![CostomSource {
+fn resolve_kind_custom_with_base() {
+    let sources = vec![CustomSource {
         name: "my-gh".into(),
         description: None,
         base: SourceKind::GitHubRelease,
@@ -179,6 +179,6 @@ fn resolve_kind_costom_with_base() {
         params: HashMap::new(),
         conditional_params: HashMap::new(),
     }];
-    let kind = resolve_kind(&SourceKind::Costom("my-gh".into()), &sources).unwrap();
+    let kind = resolve_kind(&SourceKind::Custom("my-gh".into()), &sources).unwrap();
     assert_eq!(kind, SourceKind::GitHubRelease);
 }

@@ -19,7 +19,7 @@ pub enum SourceKind {
     WebPageTag,
     WebPageText,
     WinGet,
-    Costom(String),
+    Custom(String),
 }
 
 impl FromStr for SourceKind {
@@ -37,7 +37,7 @@ impl FromStr for SourceKind {
             "webpage-tag" => Ok(Self::WebPageTag),
             "webpage-text" => Ok(Self::WebPageText),
             "winget" => Ok(Self::WinGet),
-            _ => Ok(Self::Costom(s.to_string())),
+            _ => Ok(Self::Custom(s.to_string())),
         }
     }
 }
@@ -56,7 +56,7 @@ impl std::fmt::Display for SourceKind {
             Self::WebPageTag => write!(f, "webpage-tag"),
             Self::WebPageText => write!(f, "webpage-text"),
             Self::WinGet => write!(f, "winget"),
-            Self::Costom(s) => write!(f, "{s}"),
+            Self::Custom(s) => write!(f, "{s}"),
         }
     }
 }
@@ -119,7 +119,7 @@ pub struct ArgDef {
 
 /// A custom source template defined in `[[sources]]`.
 #[derive(Debug, Clone)]
-pub struct CostomSource {
+pub struct CustomSource {
     pub name: String,
     pub description: Option<String>,
     pub base: SourceKind,
@@ -132,7 +132,7 @@ pub struct CostomSource {
 #[derive(Debug, Clone)]
 pub struct Repository {
     pub softwares: Vec<Software>,
-    pub costom_sources: Vec<CostomSource>,
+    pub custom_sources: Vec<CustomSource>,
     pub default_config: SourceConfig,
 }
 
@@ -175,13 +175,13 @@ fn toml_table_to_str_map(table: &TOMLTable) -> HashMap<String, String> {
 pub fn resolve_sources(
     channel_sources: &SourceConfig,
     software_source_config: &SourceConfig,
-    costom_sources: &[CostomSource],
+    custom_sources: &[CustomSource],
     repo_config: &SourceConfig,
 ) -> Result<SourceConfig, RuntimeError> {
     let mut resolved = SourceConfig::new();
-    // Accumulate Costom params across levels so template substitution
+    // Accumulate Custom params across levels so template substitution
     // sees ALL variables at once (e.g. arch from software + edition from channel).
-    let mut costom_acc: HashMap<String, TOMLTable> = HashMap::new();
+    let mut custom_acc: HashMap<String, TOMLTable> = HashMap::new();
 
     let apply_defaults = |entry: &mut TOMLTable, concrete_kind: &SourceKind| {
         if let Some(repo_params) = repo_config.get(concrete_kind) {
@@ -189,7 +189,7 @@ pub fn resolve_sources(
         }
     };
 
-    // Non-Costom sources are merged immediately.  Costom sources are
+    // Non-Custom sources are merged immediately.  Custom sources are
     // accumulated across levels and resolved once at the end.
     let extend_or_accum = |resolved: &mut SourceConfig,
                            acc: &mut HashMap<String, TOMLTable>,
@@ -197,7 +197,7 @@ pub fn resolve_sources(
                            params: &TOMLTable|
      -> Result<(), RuntimeError> {
         match kind {
-            SourceKind::Costom(name) => {
+            SourceKind::Custom(name) => {
                 acc.entry(name.clone())
                     .or_default()
                     .extend(params.iter().map(|(k, v)| (k.clone(), v.clone())));
@@ -212,19 +212,19 @@ pub fn resolve_sources(
     };
 
     for (kind, params) in software_source_config {
-        extend_or_accum(&mut resolved, &mut costom_acc, kind, params)?;
+        extend_or_accum(&mut resolved, &mut custom_acc, kind, params)?;
     }
     for (kind, params) in channel_sources {
-        extend_or_accum(&mut resolved, &mut costom_acc, kind, params)?;
+        extend_or_accum(&mut resolved, &mut custom_acc, kind, params)?;
     }
 
     // Resolve each custom source once with all accumulated params available.
-    for (name, accumulated) in &costom_acc {
-        let costom = costom_sources
+    for (name, accumulated) in &custom_acc {
+        let custom = custom_sources
             .iter()
             .find(|s| s.name == *name)
             .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
-        let (rk, rp) = resolve_costom_source(costom, accumulated)?;
+        let (rk, rp) = resolve_custom_source(custom, accumulated)?;
         let entry = resolved.entry(rk.clone()).or_default();
         apply_defaults(entry, &rk);
         entry.extend(rp);
@@ -234,20 +234,20 @@ pub fn resolve_sources(
 }
 
 /// Resolve a custom source into a concrete source kind and its parameter map.
-fn resolve_costom_source(
-    costom_source: &CostomSource,
+fn resolve_custom_source(
+    custom_source: &CustomSource,
     resolved: &TOMLTable,
 ) -> Result<(SourceKind, TOMLTable), RuntimeError> {
-    let base_kind = costom_source.base.clone();
+    let base_kind = custom_source.base.clone();
     let base_params = TOMLTable::new();
 
     let vars = toml_table_to_str_map(resolved);
 
-    let formatted_params: TOMLTable = costom_source
+    let formatted_params: TOMLTable = custom_source
         .params
         .iter()
         .chain(
-            costom_source
+            custom_source
                 .conditional_params
                 .iter()
                 .filter(|(cond, _)| {
@@ -275,15 +275,15 @@ fn resolve_costom_source(
 /// For built-in kinds, returns the kind itself.
 pub fn resolve_kind(
     kind: &SourceKind,
-    costom_sources: &[CostomSource],
+    custom_sources: &[CustomSource],
 ) -> Result<SourceKind, RuntimeError> {
     match kind {
-        SourceKind::Costom(name) => {
-            let costom = costom_sources
+        SourceKind::Custom(name) => {
+            let custom = custom_sources
                 .iter()
                 .find(|s| s.name == *name)
                 .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
-            Ok(costom.base.clone())
+            Ok(custom.base.clone())
         }
         other => Ok(other.clone()),
     }

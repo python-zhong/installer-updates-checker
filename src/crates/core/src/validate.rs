@@ -67,7 +67,7 @@ pub fn validate_config(config: &Repository) -> Vec<ValidationIssue> {
 
     // 3. Collect custom source names for reference checking
     let custom_source_names: HashSet<&str> = config
-        .costom_sources
+        .custom_sources
         .iter()
         .map(|cs| cs.name.as_str())
         .collect();
@@ -131,7 +131,7 @@ pub fn validate_config(config: &Repository) -> Vec<ValidationIssue> {
 
     // 6. Validate custom source definitions' params against their base kind.
     //    Custom source params are templates — required checks are skipped.
-    for cs in &config.costom_sources {
+    for cs in &config.custom_sources {
         let base_kind_str = cs.base.to_string();
         if let Some(hints) = param_hints_for(&base_kind_str) {
             validate_params_against_hints(
@@ -199,7 +199,7 @@ fn validate_source_params(
     }
 
     match kind {
-        SourceKind::Costom(name) => {
+        SourceKind::Custom(name) => {
             if !custom_source_names.contains(name.as_str()) {
                 issues.push(ctx.issue(format!(
                     "custom source '{}' is not defined in [[sources]]",

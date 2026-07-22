@@ -20,7 +20,7 @@ pub use config::parse_config;
 pub use database::{LastCheckInfo, SoftwareInfoDB};
 pub use params::{Param, ParamHint, ParamType};
 pub use repo::{
-    ArgDef, Channel, ConditionalParam, CostomSource, DownloadEntry, DownloadEntryConfig,
+    ArgDef, Channel, ConditionalParam, CustomSource, DownloadEntry, DownloadEntryConfig,
     DownloadEntrySource, ParamCondition, Repository, Software, SourceConfig, SourceKind, TOMLTable,
     format_download_urls, resolve_kind, resolve_sources,
 };

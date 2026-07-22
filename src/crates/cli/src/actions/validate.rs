@@ -82,7 +82,7 @@ impl Action for Validate {
         let issues = instckr_core::validate::validate_config(&config);
 
         let sw_count = config.softwares.len();
-        let cs_count = config.costom_sources.len();
+        let cs_count = config.custom_sources.len();
 
         match self.format {
             ValidateFormat::Text => {

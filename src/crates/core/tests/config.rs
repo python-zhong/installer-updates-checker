@@ -131,7 +131,7 @@ repo = "user/repo"
     let err = parse_config(toml).unwrap_err();
     assert!(matches!(
         err,
-        RuntimeError::SourceError(SourceKind::Costom(_), _)
+        RuntimeError::SourceError(SourceKind::Custom(_), _)
     ));
 }
 
@@ -186,8 +186,8 @@ name = "stable"
 token = "ghp_abc123"
 "#;
     let repo = parse_config(toml).unwrap();
-    assert_eq!(repo.costom_sources.len(), 1);
-    let cs = &repo.costom_sources[0];
+    assert_eq!(repo.custom_sources.len(), 1);
+    let cs = &repo.custom_sources[0];
     assert_eq!(cs.name, "gh-with-key");
     assert_eq!(cs.base, SourceKind::GitHubRelease);
     assert_eq!(cs.args.len(), 1);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CostomSourceData } from "./SourceParamsTable";
+import { CustomSourceData } from "./SourceParamsTable";
 import { Modal } from "./BasicDialogs";
 
 // ── Condition Dialog ───────────────────────────────────────────────────────
@@ -157,9 +157,9 @@ function ConditionDialog({
     );
 }
 
-// ── Costom Card ────────────────────────────────────────────────────────────
+// ── Custom Card ────────────────────────────────────────────────────────────
 
-function CostomCard({
+function CustomCard({
     cs,
     index,
     total,
@@ -170,7 +170,7 @@ function CostomCard({
     callCmd,
     t,
 }: {
-    cs: CostomSourceData;
+    cs: CustomSourceData;
     index: number;
     total: number;
     onMoveUp: () => void;
@@ -209,7 +209,7 @@ function CostomCard({
                 <div>
                     <span style={{ fontWeight: 600, fontSize: 14 }}>{cs.name}</span>
                     <span style={{ color: "var(--text-dim)", fontSize: 13, marginLeft: 8 }}>
-                        ({t("manage.costomBase")}: {cs.base})
+                        ({t("manage.customBase")}: {cs.base})
                     </span>
                     {cs.description && (
                         <div
@@ -250,7 +250,7 @@ function CostomCard({
                         onClick={onDelete}
                         style={{ fontSize: 12, padding: "4px 10px", color: "var(--red)" }}
                     >
-                        {t("manage.deleteCostomSource")}
+                        {t("manage.deleteCustomSource")}
                     </button>
                 </div>
             </div>
@@ -307,7 +307,7 @@ function CostomCard({
                                             )
                                         )
                                             return;
-                                        await callCmd("remove_costom_arg", {
+                                        await callCmd("remove_custom_arg", {
                                             name: cs.name,
                                             argName: a.name,
                                         });
@@ -354,7 +354,7 @@ function CostomCard({
                         style={{ fontSize: 11, padding: "2px 8px" }}
                         disabled={!newArgName.trim()}
                         onClick={async () => {
-                            await callCmd("add_costom_arg", {
+                            await callCmd("add_custom_arg", {
                                 name: cs.name,
                                 argName: newArgName.trim(),
                                 required: newArgRequired,
@@ -489,7 +489,7 @@ function CostomCard({
                                                     }),
                                                 )
                                             ) {
-                                                await callCmd("remove_costom_condition", {
+                                                await callCmd("remove_custom_condition", {
                                                     name: cs.name,
                                                     arg: c.arg,
                                                     condition: c.condition,
@@ -529,7 +529,7 @@ function CostomCard({
                             : undefined
                     }
                     onSave={async (arg, condition, params) => {
-                        await callCmd("add_costom_condition", {
+                        await callCmd("add_custom_condition", {
                             name: cs.name,
                             arg,
                             condition,
@@ -549,4 +549,4 @@ function CostomCard({
     );
 }
 
-export default CostomCard;
+export default CustomCard;

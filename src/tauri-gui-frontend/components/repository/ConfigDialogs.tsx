@@ -29,20 +29,20 @@ export function AddConfigDialog({
         paramDescriptions,
     } = useSourceKinds();
 
-    const [costomNames, setCostomNames] = useState<string[]>([]);
+    const [customNames, setCustomNames] = useState<string[]>([]);
 
     useEffect(() => {
         import("@tauri-apps/api/core").then(async ({ invoke }) => {
             try {
                 const json = await invoke<string>("get_repository_json");
                 const repo = JSON.parse(json);
-                const names: string[] = (repo.costom_sources || []).map((cs: any) => cs.name);
-                setCostomNames(names);
+                const names: string[] = (repo.custom_sources || []).map((cs: any) => cs.name);
+                setCustomNames(names);
             } catch {}
         });
     }, []);
 
-    const allKinds = [...kinds, ...costomNames];
+    const allKinds = [...kinds, ...customNames];
     const [kind, setKind] = useState(allKinds[0]);
 
     // Sync kind when kinds finish loading

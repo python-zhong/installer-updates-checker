@@ -56,7 +56,7 @@ export function AddSourceDialog({
         paramDescriptions,
     } = useSourceKinds();
 
-    const [costomNames, setCostomNames] = useState<string[]>([]);
+    const [customNames, setCustomNames] = useState<string[]>([]);
     const [customSourceBase, setCustomSourceBase] = useState<string | null>(null);
     const [customParams, setCustomParams] = useState<string[]>([]);
     const [customDefaults, setCustomDefaults] = useState<Record<string, string>>({});
@@ -72,13 +72,13 @@ export function AddSourceDialog({
             try {
                 const json = await invoke<string>("get_repository_json");
                 const repo = JSON.parse(json);
-                const names: string[] = (repo.costom_sources || []).map((cs: any) => cs.name);
-                setCostomNames(names);
+                const names: string[] = (repo.custom_sources || []).map((cs: any) => cs.name);
+                setCustomNames(names);
             } catch {}
         });
     }, []);
 
-    const allKinds = [...kinds, ...costomNames];
+    const allKinds = [...kinds, ...customNames];
     const [kind, setKind] = useState(allKinds[0]);
 
     // Sync kind when kinds finish loading after mount
@@ -100,7 +100,7 @@ export function AddSourceDialog({
             setConditionals([]);
             return;
         }
-        if (!costomNames.includes(kind)) return;
+        if (!customNames.includes(kind)) return;
         import("@tauri-apps/api/core").then(async ({ invoke }) => {
             try {
                 const info = JSON.parse(await invoke<string>("get_source_params_info", { kind }));
@@ -113,7 +113,7 @@ export function AddSourceDialog({
                 setConditionals(info.conditionals || []);
             } catch {}
         });
-    }, [kind, sourceParams, costomNames]);
+    }, [kind, sourceParams, customNames]);
 
     const [params, setParams] = useState<
         {

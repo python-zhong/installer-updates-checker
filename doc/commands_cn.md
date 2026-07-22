@@ -245,55 +245,55 @@ instckr repo software channel source remove some.id stable json
 > - `json` — 解析为 JSON 值
 > - `number` — 解析为整数或浮点数
 
-### `repo costom-source` — 自定义源模板
+### `repo custom-source` — 自定义源模板
 
 管理 `[[sources]]` 部分，定义可复用的源模板。
 
 ```bash
 # 定义基于 github-release 的新自定义源
-instckr repo costom-source add my-rel --base github-release
-instckr repo costom-source add my-rel --base github-release --description "我的自定义源"
+instckr repo custom-source add my-rel --base github-release
+instckr repo custom-source add my-rel --base github-release --description "我的自定义源"
 
 # 修改名称、基础类型和/或描述
-instckr repo costom-source modify my-rel --new-name my-rel2 --new-base json
-instckr repo costom-source modify my-rel --description "更新后的描述"
-instckr repo costom-source modify my-rel --description ""  # 清除描述
+instckr repo custom-source modify my-rel --new-name my-rel2 --new-base json
+instckr repo custom-source modify my-rel --description "更新后的描述"
+instckr repo custom-source modify my-rel --description ""  # 清除描述
 
 # 删除自定义源
-instckr repo costom-source remove my-rel
-instckr repo costom-source remove my-rel -y
+instckr repo custom-source remove my-rel
+instckr repo custom-source remove my-rel -y
 ```
 
-#### `repo costom-source args` — 参数定义
+#### `repo custom-source args` — 参数定义
 
 管理 `[[sources.args]]` 数组，声明模板的必需和可选参数。
 
 ```bash
 # 添加必需参数
-instckr repo costom-source args add my-rel repo --required
-instckr repo costom-source args add my-rel repo --required --description "仓库名"
+instckr repo custom-source args add my-rel repo --required
+instckr repo custom-source args add my-rel repo --required --description "仓库名"
 
 # 添加可选参数
-instckr repo costom-source args add my-rel token --required false
+instckr repo custom-source args add my-rel token --required false
 
 # 修改已有参数的必需标志或描述
-instckr repo costom-source args modify my-rel token --description "API 令牌"
-instckr repo costom-source args modify my-rel token --required true
+instckr repo custom-source args modify my-rel token --description "API 令牌"
+instckr repo custom-source args modify my-rel token --required true
 
 # 删除参数定义
-instckr repo costom-source args remove my-rel repo
+instckr repo custom-source args remove my-rel repo
 ```
 
-#### `repo costom-source params` — 参数模板
+#### `repo custom-source params` — 参数模板
 
 管理 `[sources.params]` 表和条件参数（`[[sources.params.if]]`）。
 
 ```bash
 # 设置模板参数（使用 {arg_name} 替换）
-instckr repo costom-source params set my-rel repo={repo} token={api-key} --value-type string
+instckr repo custom-source params set my-rel repo={repo} token={api-key} --value-type string
 
 # 或仅当参数不存在时注入
-instckr repo costom-source params set my-rel use-default=true \
+instckr repo custom-source params set my-rel use-default=true \
   --condition token not-exist
 
 # 删除普通参数

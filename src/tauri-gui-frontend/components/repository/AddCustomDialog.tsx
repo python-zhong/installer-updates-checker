@@ -2,15 +2,15 @@ import { useState, useEffect } from "react";
 import { Modal } from "./BasicDialogs";
 import { useSourceKinds } from "../../hooks/useSourceKinds";
 import { ParamInputRow, ExtraParamFields } from "./SourceParamEditor";
-import { CostomSourceData } from "./SourceParamsTable";
+import { CustomSourceData } from "./SourceParamsTable";
 
-function AddCostomDialog({
+function AddCustomDialog({
     initial,
     onSave,
     onClose,
     t,
 }: {
-    initial?: CostomSourceData;
+    initial?: CustomSourceData;
     onSave: (
         name: string,
         base: string,
@@ -151,7 +151,7 @@ function AddCostomDialog({
     }, [base, sourceParams, objectParams, kinds]);
 
     return (
-        <Modal title={initial ? t("manage.editCostomSource") : t("manage.addCostomSource")}>
+        <Modal title={initial ? t("manage.editCustomSource") : t("manage.addCustomSource")}>
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {hasConditionalParams && (
                     <div
@@ -177,7 +177,7 @@ function AddCostomDialog({
                             marginBottom: 4,
                         }}
                     >
-                        {t("manage.costomName")}
+                        {t("manage.customName")}
                     </label>
                     <input
                         value={name}
@@ -194,7 +194,7 @@ function AddCostomDialog({
                             marginBottom: 4,
                         }}
                     >
-                        {t("manage.costomBase")}
+                        {t("manage.customBase")}
                     </label>
                     <select value={base} onChange={(e) => changeBase(e.target.value)}>
                         {kinds.map((k) => (
@@ -439,4 +439,4 @@ function AddCostomDialog({
     );
 }
 
-export default AddCostomDialog;
+export default AddCustomDialog;

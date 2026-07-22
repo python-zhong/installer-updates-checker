@@ -51,7 +51,7 @@ Descriptions are **displayed** in:
 
 Descriptions are **edited** in:
 
-- CLI `repo` subcommands (`software add/modify`, `channel add/modify`, `costom-source add/modify`, `costom-source args add/modify`)
+- CLI `repo` subcommands (`software add/modify`, `channel add/modify`, `custom-source add/modify`, `custom-source args add/modify`)
 - GUI Manage Repository editor (all Add/Edit dialogs)
 
 ---
@@ -607,8 +607,8 @@ version-regex = '(?P<version>.+)'
 1. `resolve_sources()` merges source configurations from the **repo level**, **software level** and **channel level**, in that order
 2. Channel-level parameters override software-level parameters, which override repo-level parameters, for the same source type
 3. If a channel has no sources defined, only software-level and repo-level sources are used (no override needed)
-4. Custom sources (`Costom`) are recursively resolved into concrete types via the `[[sources]]` template definitions
-5. The final `SourceConfig` contains only concrete source types (`GitHubRelease`, `WinGet`, etc. — no `Costom` entries remain)
+4. Custom sources (`Custom`) are recursively resolved into concrete types via the `[[sources]]` template definitions
+5. The final `SourceConfig` contains only concrete source types (`GitHubRelease`, `WinGet`, etc. — no `Custom` entries remain)
 
 ## Version Regex Convention
 

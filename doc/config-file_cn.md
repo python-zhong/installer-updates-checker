@@ -51,7 +51,7 @@ description = "Stable releases"  # 频道描述（可选）
 
 描述可通过以下方式**编辑**：
 
-- CLI `repo` 子命令（`software add/modify`、`channel add/modify`、`costom-source add/modify`、`costom-source args add/modify`）
+- CLI `repo` 子命令（`software add/modify`、`channel add/modify`、`custom-source add/modify`、`custom-source args add/modify`）
 - GUI Manage Repository 编辑器（所有 Add/Edit 对话框）
 
 ---
@@ -603,8 +603,8 @@ version-regex = '(?P<version>.+)'
 1. `resolve_sources()` 按顺序合并 **repo 级别**、**software 级别** 和 **channel 级别** 的来源配置
 2. channel 参数覆盖 software 参数，software 参数覆盖 repo 参数
 3. 若 channel 未定义任何来源，则仅使用 software 级别和 repo 级别的来源（无需覆盖）
-4. 自定义来源（`Costom`）通过 `[[sources]]` 定义的模板递归解析为具体类型
-5. 最终的 `SourceConfig` 只包含具体来源类型（`GitHubRelease`、`WinGet` 等，不含 `Costom`）
+4. 自定义来源（`Custom`）通过 `[[sources]]` 定义的模板递归解析为具体类型
+5. 最终的 `SourceConfig` 只包含具体来源类型（`GitHubRelease`、`WinGet` 等，不含 `Custom`）
 
 ## 版本正则规则
 
