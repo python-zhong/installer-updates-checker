@@ -5,6 +5,7 @@ pub const APP_UA: &str = concat!("instckr/", env!("CARGO_PKG_VERSION"));
 
 pub mod external_command;
 pub mod fixed_link;
+pub mod gitcode;
 pub mod github;
 pub mod json;
 pub mod sourceforge;
@@ -78,6 +79,9 @@ pub fn dispatch_source(
         SourceKind::GitHubRelease => Ok(Box::new(github::GitHubRelease::new(params)?)),
         SourceKind::GitHubRepoArchive => Ok(Box::new(github::GitHubRepoArchive::new(params)?)),
         SourceKind::GitHubTag => Ok(Box::new(github::GitHubTag::new(params)?)),
+        SourceKind::GitCodeRelease => Ok(Box::new(gitcode::GitCodeRelease::new(params)?)),
+        SourceKind::GitCodeTag => Ok(Box::new(gitcode::GitCodeTag::new(params)?)),
+        SourceKind::GitCodeRepoArchive => Ok(Box::new(gitcode::GitCodeRepoArchive::new(params)?)),
         SourceKind::Json => Ok(Box::new(json::Json::new(params)?)),
         SourceKind::SourceForgeRelease => {
             Ok(Box::new(sourceforge::SourceForgeRelease::new(params)?))
@@ -102,6 +106,9 @@ pub fn param_hints_for(kind: &str) -> Option<&'static [ParamHint]> {
         "github-release" => Some(github::GitHubReleaseParams::param_hints()),
         "github-repo" => Some(github::GitHubRepoArchiveParams::param_hints()),
         "github-tag" => Some(github::GitHubTagParams::param_hints()),
+        "gitcode-release" => Some(gitcode::GitCodeReleaseParams::param_hints()),
+        "gitcode-repo" => Some(gitcode::GitCodeRepoArchiveParams::param_hints()),
+        "gitcode-tag" => Some(gitcode::GitCodeTagParams::param_hints()),
         "json" => Some(json::JsonParams::param_hints()),
         "sourceforge-release" => Some(sourceforge::SourceForgeReleaseParams::param_hints()),
         "webpage-script" => Some(web_page_script::WebPageScriptParams::param_hints()),
@@ -120,6 +127,9 @@ pub fn source_description_for(kind: &str) -> &'static str {
         "github-release" => github::GitHubReleaseParams::source_description(),
         "github-repo" => github::GitHubRepoArchiveParams::source_description(),
         "github-tag" => github::GitHubTagParams::source_description(),
+        "gitcode-release" => gitcode::GitCodeReleaseParams::source_description(),
+        "gitcode-repo" => gitcode::GitCodeRepoArchiveParams::source_description(),
+        "gitcode-tag" => gitcode::GitCodeTagParams::source_description(),
         "json" => json::JsonParams::source_description(),
         "sourceforge-release" => sourceforge::SourceForgeReleaseParams::source_description(),
         "webpage-script" => web_page_script::WebPageScriptParams::source_description(),
@@ -152,6 +162,9 @@ pub static ALL_BUILTIN_KINDS: &[&str] = &[
     "github-release",
     "github-repo",
     "github-tag",
+    "gitcode-release",
+    "gitcode-repo",
+    "gitcode-tag",
     "json",
     "sourceforge-release",
     "webpage-script",

@@ -112,31 +112,39 @@ download-url = "https://example.com/file-{version}.exe"
 
 `prefix-type` pre-computes common URL prefixes so you only write the filename part:
 
-| prefix-type        | Pre-computed URL base                    | Available for                   |
-| ------------------ | ---------------------------------------- | ------------------------------- |
-| `release-download` | `…/releases/download/{tag}`              | github-release                  |
-| `tag-archive`      | `…/archive/refs/tags/{tag}`              | github-tag                      |
-| `commit-archive`   | `…/archive/{sha}`                        | github-repo                     |
-| `repo-raw`         | `…/raw/refs/tags/{tag}` or `…/raw/{sha}` | github-release/tag/repo         |
-| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`              | github-repo (when `branch` set) |
-| `sf-download`      | SourceForge download base URL            | sourceforge-release             |
-| `url`              | Final URL without filename               | fixed-link                      |
+| prefix-type        | Pre-computed URL base                    | Available for                    |
+| ------------------ | ---------------------------------------- | -------------------------------- |
+| `release-download` | `…/releases/download/{tag}`              | github-release, gitcode-release  |
+| `tag-archive`      | `…/archive/refs/tags/{tag}`              | github-tag                       |
+| `tag-archive`      | `…/releases/download/{tag}`              | gitcode-tag                      |
+| `commit-archive`   | `…/archive/{sha}`                        | github-repo, gitcode-repo        |
+| `repo-raw`         | `…/raw/refs/tags/{tag}` or `…/raw/{sha}` | github-release/tag/repo          |
+| `repo-raw`         | `…/raw/{ref}` (tag or sha)               | gitcode-release/tag/repo         |
+| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`              | github-repo (when `branch` set)  |
+| `repo-raw-branch`  | `…/raw/branch/{branch}`                  | gitcode-repo (when `branch` set) |
+| `sf-download`      | SourceForge download base URL            | sourceforge-release              |
+| `url`              | Final URL without filename               | fixed-link                       |
 
 ### Per-source metadata keys
 
-| Source                | Metadata keys                                                                                                                                 |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `github-release`      | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url` |
-| `github-tag`          | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url`                                                          |
-| `github-repo`         | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url`                 |
-| `json`                | `raw_value` (value at json-path before regex)                                                                                                 |
-| `sourceforge-release` | `filename`, `download_url`, `release_name`, `release_date`                                                                                    |
-| `fixed-link`          | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length`                                                            |
-| `webpage-tag`         | `page_url`, `matched_text`, `matched_html`, element attributes (`href`, `src`, …)                                                             |
-| `webpage-text`        | `page_url`                                                                                                                                    |
-| `webpage-script`      | `page_url`                                                                                                                                    |
-| `winget`              | `winget_id`, `raw_version`                                                                                                                    |
-| `external-command`    | —                                                                                                                                             |
+| Source                | Metadata keys                                                                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github-release`      | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url`                                                       |
+| `github-tag`          | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url`                                                                                                                |
+| `github-repo`         | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url`                                                                       |
+| `gitcode-release`     | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `published_at`, `asset_name`, `asset_url`, `release_download_prefix`, `repo_raw_prefix`                                                   |
+| `gitcode-tag`         | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `tag_archive_prefix`, `repo_raw_prefix`                                                                                                     |
+| `gitcode-repo`        | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url`, `commit_archive_prefix`, `repo_raw_prefix`, `repo_raw_branch_prefix` |
+| `gitcode-tag`         | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`                                                                                                                                              |
+| `gitcode-repo`        | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`                                                                                                     |
+| `json`                | `raw_value` (value at json-path before regex)                                                                                                                                                       |
+| `sourceforge-release` | `filename`, `download_url`, `release_name`, `release_date`                                                                                                                                          |
+| `fixed-link`          | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length`                                                                                                                  |
+| `webpage-tag`         | `page_url`, `matched_text`, `matched_html`, element attributes (`href`, `src`, …)                                                                                                                   |
+| `webpage-text`        | `page_url`                                                                                                                                                                                          |
+| `webpage-script`      | `page_url`                                                                                                                                                                                          |
+| `winget`              | `winget_id`, `raw_version`                                                                                                                                                                          |
+| `external-command`    | —                                                                                                                                                                                                   |
 
 `{version}` is **always** available for every source type.
 
@@ -308,6 +316,72 @@ version-regex = 'v(?P<version>[0-9.]+)'
 ```
 
 > **Note:** Tags are fetched from the GitHub API sorted by creation time (most recent first). The first tag matching `version-regex` is returned.
+
+### `gitcode-release`
+
+Fetches version info from the latest GitCode Release (gitcode.com).
+
+| Parameter            | Required | Default                          | Description                                                                                 |
+| -------------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------- |
+| `repo`               | Yes      | —                                | GitCode repository, format `owner/repo`                                                     |
+| `type`               | Yes      | —                                | Type of release data to fetch. Allowed: `"tag"` (release tag) or `"title"` (release title). |
+| `version-regex`      | Yes      | —                                | Regex to extract version from tag/title                                                     |
+| `base-url`           | No       | `https://api.gitcode.com/api/v5` | GitCode API base URL (for self-hosted instances)                                            |
+| `api-key`            | No       | —                                | GitCode API token (increases rate limit); falls back to `GITCODE_TOKEN` env var             |
+| `include-prerelease` | No       | `false`                          | When `true`, also match pre-releases                                                        |
+| `timeout`            | No       | `30`                             | Timeout in seconds for HTTP requests                                                        |
+
+```toml
+[softwares.sources.gitcode-release]
+repo = "owner/repo"
+type = "tag"
+version-regex = '(?P<version>.+)'
+```
+
+> **Notes:**
+>
+> - GitCode API lists all releases sorted by creation time (newest first). The source iterates over them and returns the first one matching `version-regex`.
+> - By default, pre-releases are skipped. Set `include-prerelease = true` to also consider pre-releases.
+> - The GitCode API returns `browser_download_url` with the `api.gitcode.com` domain. The source automatically rewrites it to `gitcode.com` so that download URLs (glob match, `{asset_url}`) are functional.
+
+### `gitcode-repo`
+
+Retrieves the latest commit SHA from a GitCode repository (useful for tracking development builds).
+
+| Parameter    | Required | Default                          | Description                                                 |
+| ------------ | -------- | -------------------------------- | ----------------------------------------------------------- |
+| `repo`       | Yes      | —                                | GitCode repository, format `owner/repo`                     |
+| `branch`     | No       | Default branch                   | Target branch name                                          |
+| `sha-length` | No       | `12`                             | Length of short SHA (range 6–40); e.g. `7` for a 7-char SHA |
+| `base-url`   | No       | `https://api.gitcode.com/api/v5` | GitCode API base URL                                        |
+| `api-key`    | No       | —                                | GitCode API token; falls back to `GITCODE_TOKEN` env var    |
+| `timeout`    | No       | `30`                             | Timeout in seconds for HTTP requests                        |
+
+```toml
+[softwares.sources.gitcode-repo]
+repo = "owner/repo"
+branch = "main"
+```
+
+### `gitcode-tag`
+
+Fetches git tags from a GitCode repository and extracts the version from the tag name. Useful when a project tags their repo but does not use GitCode Releases.
+
+| Parameter       | Required | Default                          | Description                                                                     |
+| --------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------- |
+| `repo`          | Yes      | —                                | GitCode repository, format `owner/repo`                                         |
+| `version-regex` | Yes      | —                                | Regex to extract version from the tag name                                      |
+| `base-url`      | No       | `https://api.gitcode.com/api/v5` | GitCode API base URL (for self-hosted instances)                                |
+| `api-key`       | No       | —                                | GitCode API token (increases rate limit); falls back to `GITCODE_TOKEN` env var |
+| `timeout`       | No       | `30`                             | Timeout in seconds for HTTP requests                                            |
+
+```toml
+[softwares.sources.gitcode-tag]
+repo = "my-org/my-repo"
+version-regex = 'v(?P<version>[0-9.]+)'
+```
+
+> **Note:** Tags are fetched from the GitCode API sorted by creation time (most recent first). The first tag matching `version-regex` is returned. The GitCode API returns some URLs with the `api.gitcode.com` domain; the source automatically rewrites them to `gitcode.com` for functional download links.
 
 ### `json`
 

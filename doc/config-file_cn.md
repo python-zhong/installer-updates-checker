@@ -111,31 +111,37 @@ download-url = "https://example.com/file-{version}.exe"
 
 `prefix-type` 预计算常用 URL 前缀，只需写文件名部分：
 
-| prefix-type        | 预计算的 URL 基址                        | 可用来源                       |
-| ------------------ | ---------------------------------------- | ------------------------------ |
-| `release-download` | `…/releases/download/{tag}`              | github-release                 |
-| `tag-archive`      | `…/archive/refs/tags/{tag}`              | github-tag                     |
-| `commit-archive`   | `…/archive/{sha}`                        | github-repo                    |
-| `repo-raw`         | `…/raw/refs/tags/{tag}` 或 `…/raw/{sha}` | github-release/tag/repo        |
-| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`              | github-repo（需设置 `branch`） |
-| `sf-download`      | SourceForge 下载基址                     | sourceforge-release            |
-| `url`              | 最终 URL 去除文件名后                    | fixed-link                     |
+| prefix-type        | 预计算的 URL 基址                        | 可用来源                        |
+| ------------------ | ---------------------------------------- | ------------------------------- |
+| `release-download` | `…/releases/download/{tag}`              | github-release, gitcode-release |
+| `tag-archive`      | `…/archive/refs/tags/{tag}`              | github-tag                      |
+| `tag-archive`      | `…/releases/download/{tag}`              | gitcode-tag                     |
+| `commit-archive`   | `…/archive/{sha}`                        | github-repo, gitcode-repo       |
+| `repo-raw`         | `…/raw/refs/tags/{tag}` 或 `…/raw/{sha}` | github-release/tag/repo         |
+| `repo-raw`         | `…/raw/{ref}` (tag 或 sha)               | gitcode-release/tag/repo        |
+| `repo-raw-branch`  | `…/raw/refs/heads/{branch}`              | github-repo（需设置 `branch`）  |
+| `repo-raw-branch`  | `…/raw/branch/{branch}`                  | gitcode-repo（需设置 `branch`） |
+| `sf-download`      | SourceForge 下载基址                     | sourceforge-release             |
+| `url`              | 最终 URL 去除文件名后                    | fixed-link                      |
 
 ### 各来源 metadata 键
 
-| 来源                  | Metadata 键                                                                                                                                   |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `github-release`      | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url` |
-| `github-tag`          | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url`                                                          |
-| `github-repo`         | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url`                 |
-| `json`                | `raw_value`（json-path 提取的原始值）                                                                                                         |
-| `sourceforge-release` | `filename`, `download_url`, `release_name`, `release_date`                                                                                    |
-| `fixed-link`          | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length`                                                            |
-| `webpage-tag`         | `page_url`, `matched_text`, `matched_html`, 元素属性（`href`, `src`, …）                                                                      |
-| `webpage-text`        | `page_url`                                                                                                                                    |
-| `webpage-script`      | `page_url`                                                                                                                                    |
-| `winget`              | `winget_id`, `raw_version`                                                                                                                    |
-| `external-command`    | —                                                                                                                                             |
+| 来源                  | Metadata 键                                                                                                                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `github-release`      | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `html_url`, `tarball_url`, `zipball_url`, `published_at`, `asset_name`, `asset_url`                                                       |
+| `github-tag`          | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `zipball_url`, `tarball_url`                                                                                                                |
+| `github-repo`         | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url`                                                                       |
+| `gitcode-release`     | `repo`, `owner`, `repo_name`, `tag_name`, `release_name`, `published_at`, `asset_name`, `asset_url`, `release_download_prefix`, `repo_raw_prefix`                                                   |
+| `gitcode-tag`         | `repo`, `owner`, `repo_name`, `tag_name`, `commit_sha`, `tag_archive_prefix`, `repo_raw_prefix`                                                                                                     |
+| `gitcode-repo`        | `repo`, `owner`, `repo_name`, `full_sha`, `branch`, `html_url`, `commit_message`, `commit_date`, `zipball_url`, `tarball_url`, `commit_archive_prefix`, `repo_raw_prefix`, `repo_raw_branch_prefix` |
+| `json`                | `raw_value`（json-path 提取的原始值）                                                                                                                                                               |
+| `sourceforge-release` | `filename`, `download_url`, `release_name`, `release_date`                                                                                                                                          |
+| `fixed-link`          | `final_url`, `filename`, `content_type`, `last_modified`, `etag`, `content_length`                                                                                                                  |
+| `webpage-tag`         | `page_url`, `matched_text`, `matched_html`, 元素属性（`href`, `src`, …）                                                                                                                            |
+| `webpage-text`        | `page_url`                                                                                                                                                                                          |
+| `webpage-script`      | `page_url`                                                                                                                                                                                          |
+| `winget`              | `winget_id`, `raw_version`                                                                                                                                                                          |
+| `external-command`    | —                                                                                                                                                                                                   |
 
 `{version}` **始终**对所有来源类型可用。
 
@@ -305,6 +311,72 @@ version-regex = 'v(?P<version>[0-9.]+)'
 ```
 
 > **说明：** Tags 从 GitHub API 按创建时间排序（最新的在前）。返回第一个匹配 `version-regex` 的 tag。
+
+### `gitcode-release`
+
+从 GitCode（gitcode.com）发布版获取版本信息。
+
+| 参数                 | 必需 | 默认值                           | 说明                                                                      |
+| -------------------- | ---- | -------------------------------- | ------------------------------------------------------------------------- |
+| `repo`               | 是   | —                                | GitCode 仓库名，格式 `owner/repo`                                         |
+| `type`               | 是   | —                                | 获取的数据类型。可选：`"tag"`（发布标签）或 `"title"`（发布标题）         |
+| `version-regex`      | 是   | —                                | 从 tag/title 提取版本的正则表达式                                         |
+| `base-url`           | 否   | `https://api.gitcode.com/api/v5` | GitCode API 基础 URL（用于自托管）                                        |
+| `api-key`            | 否   | —                                | GitCode API 密钥（提高速率限制）；未设置时回退到 `GITCODE_TOKEN` 环境变量 |
+| `include-prerelease` | 否   | `false`                          | 当为 `true` 时，也会匹配预发布版                                          |
+| `timeout`            | 否   | `30`                             | HTTP 请求超时时间（秒）                                                   |
+
+```toml
+[softwares.sources.gitcode-release]
+repo = "owner/repo"
+type = "tag"
+version-regex = '(?P<version>.+)'
+```
+
+> **说明：**
+>
+> - GitCode API 按创建时间列出所有发布版（最新的在前）。遍历并返回第一个匹配 `version-regex` 的发布版。
+> - 默认跳过预发布版。设置 `include-prerelease = true` 也会考虑预发布版。
+> - GitCode API 返回的 `browser_download_url` 域名是 `api.gitcode.com`，源内部会自动改写为 `gitcode.com`，以确保 glob 匹配和 `{asset_url}` 模板生成的下载链接可用。
+
+### `gitcode-repo`
+
+获取 GitCode 仓库的最新提交 SHA（用于跟踪开发版本）。
+
+| 参数         | 必需 | 默认值                           | 说明                                                      |
+| ------------ | ---- | -------------------------------- | --------------------------------------------------------- |
+| `repo`       | 是   | —                                | GitCode 仓库名，格式 `owner/repo`                         |
+| `branch`     | 否   | 默认分支                         | 目标分支名                                                |
+| `sha-length` | 否   | `12`                             | 短 SHA 长度（范围 6–40）；如 `7` 表示 7 字符 SHA          |
+| `base-url`   | 否   | `https://api.gitcode.com/api/v5` | GitCode API 基础 URL                                      |
+| `api-key`    | 否   | —                                | GitCode API 密钥；未设置时回退到 `GITCODE_TOKEN` 环境变量 |
+| `timeout`    | 否   | `30`                             | HTTP 请求超时时间（秒）                                   |
+
+```toml
+[softwares.sources.gitcode-repo]
+repo = "owner/repo"
+branch = "main"
+```
+
+### `gitcode-tag`
+
+从 GitCode 仓库获取 git 标签，并从标签名提取版本。适用于项目只打 tag 但不使用 GitCode Releases 的情况。
+
+| 参数            | 必需 | 默认值                           | 说明                                                                      |
+| --------------- | ---- | -------------------------------- | ------------------------------------------------------------------------- |
+| `repo`          | 是   | —                                | GitCode 仓库名，格式 `owner/repo`                                         |
+| `version-regex` | 是   | —                                | 从 tag 名提取版本的正则表达式                                             |
+| `base-url`      | 否   | `https://api.gitcode.com/api/v5` | GitCode API 基础 URL（用于自托管）                                        |
+| `api-key`       | 否   | —                                | GitCode API 密钥（提高速率限制）；未设置时回退到 `GITCODE_TOKEN` 环境变量 |
+| `timeout`       | 否   | `30`                             | HTTP 请求超时时间（秒）                                                   |
+
+```toml
+[softwares.sources.gitcode-tag]
+repo = "my-org/my-repo"
+version-regex = 'v(?P<version>[0-9.]+)'
+```
+
+> **说明：** Tags 从 GitCode API 按创建时间排序（最新的在前）。返回第一个匹配 `version-regex` 的 tag。GitCode API 返回的部分 URL 使用 `api.gitcode.com` 域名，源内部会自动改写为 `gitcode.com`。
 
 ### `json`
 

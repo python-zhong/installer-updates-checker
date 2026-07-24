@@ -103,6 +103,9 @@ description = "安装包"
 | `github-release`      | GitHub 最新 Release（tag 或 title）             |
 | `github-repo`         | 仓库分支的最新 commit SHA                       |
 | `github-tag`          | GitHub 仓库的最新 git tag                       |
+| `gitcode-release`     | GitCode 最新 Release（tag 或 title）            |
+| `gitcode-repo`        | 仓库分支的最新 commit SHA（GitCode）            |
+| `gitcode-tag`         | GitCode 仓库的最新 git tag                      |
 | `json`                | 从 URL 获取 JSON 并提取值                       |
 | `sourceforge-release` | SourceForge 最新发布版本（`best_release.json`） |
 | `webpage-script`      | 从网页获取 JS 文件并从脚本内容中提取版本        |

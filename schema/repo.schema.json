@@ -159,6 +159,9 @@
                 { "$ref": "#/$defs/params/github-release" },
                 { "$ref": "#/$defs/params/github-tag" },
                 { "$ref": "#/$defs/params/github-repo" },
+                { "$ref": "#/$defs/params/gitcode-release" },
+                { "$ref": "#/$defs/params/gitcode-tag" },
+                { "$ref": "#/$defs/params/gitcode-repo" },
                 { "$ref": "#/$defs/params/webpage-tag" },
                 { "$ref": "#/$defs/params/webpage-text" },
                 { "$ref": "#/$defs/params/fixed-link" },
@@ -186,7 +189,10 @@
                 "description": "Fetches the latest release from a GitHub repository and extracts the version from the tag name or release title.\n\nIf version-regex does not match the latest release, falls back to listing all releases and returns the newest match. Pre-releases are skipped during fallback unless include-prerelease is true.",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "repo": {
                         "type": "string",
                         "description": "GitHub repository in owner/repo format.",
@@ -233,7 +239,10 @@
                 "description": "Fetches git tags from a GitHub repository and extracts the version from the tag name. Useful when a project tags their repo but does not use GitHub Releases.",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "repo": {
                         "type": "string",
                         "description": "GitHub repository in owner/repo format.",
@@ -270,7 +279,10 @@
                 "description": "Retrieves the latest commit SHA from a GitHub repository branch. Useful for tracking development builds.",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "repo": {
                         "type": "string",
                         "description": "GitHub repository in owner/repo format.",
@@ -307,12 +319,150 @@
                 "additionalProperties": false
             },
 
+            "gitcode-release": {
+                "title": "gitcode-release",
+                "description": "Fetches the latest release from a GitCode repository and extracts the version from the tag name or release title.\n\nIf version-regex does not match the latest release, falls back to listing all releases and returns the newest match. Pre-releases are skipped during fallback unless include-prerelease is true.",
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
+                    "repo": {
+                        "type": "string",
+                        "description": "GitCode repository in owner/repo format.",
+                        "examples": ["owner/repo"]
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": ["tag", "title"],
+                        "description": "Extract version from the release tag_name (tag) or release title (title)."
+                    },
+                    "version-regex": {
+                        "type": "string",
+                        "description": "Regular expression with a (?P<version>...) named capture group.",
+                        "examples": ["(?P<version>.+)"]
+                    },
+                    "version-type": { "$ref": "#/$defs/version-type-def" },
+                    "base-url": {
+                        "type": "string",
+                        "description": "GitCode API base URL for self-hosted GitCode instances.",
+                        "default": "https://api.gitcode.com/api/v5"
+                    },
+                    "api-key": {
+                        "type": "string",
+                        "description": "GitCode personal access token for higher API rate limits."
+                    },
+                    "include-prerelease": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "When true, also consider pre-releases during the fallback listing."
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 30,
+                        "description": "Timeout in seconds for HTTP requests."
+                    }
+                },
+                "required": ["repo", "type", "version-regex"],
+                "additionalProperties": false
+            },
+
+            "gitcode-tag": {
+                "title": "gitcode-tag",
+                "description": "Fetches git tags from a GitCode repository and extracts the version from the tag name. Useful when a project tags their repo but does not use GitCode Releases.",
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
+                    "repo": {
+                        "type": "string",
+                        "description": "GitCode repository in owner/repo format.",
+                        "examples": ["owner/repo"]
+                    },
+                    "version-regex": {
+                        "type": "string",
+                        "description": "Regular expression with a (?P<version>...) named capture group.",
+                        "examples": ["(?P<version>.+)"]
+                    },
+                    "version-type": { "$ref": "#/$defs/version-type-def" },
+                    "base-url": {
+                        "type": "string",
+                        "description": "GitCode API base URL for self-hosted GitCode instances.",
+                        "default": "https://api.gitcode.com/api/v5"
+                    },
+                    "api-key": {
+                        "type": "string",
+                        "description": "GitCode personal access token for higher API rate limits."
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 30,
+                        "description": "Timeout in seconds for HTTP requests."
+                    }
+                },
+                "required": ["repo", "version-regex"],
+                "additionalProperties": false
+            },
+
+            "gitcode-repo": {
+                "title": "gitcode-repo",
+                "description": "Retrieves the latest commit SHA from a GitCode repository branch. Useful for tracking development builds.",
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
+                    "repo": {
+                        "type": "string",
+                        "description": "GitCode repository in owner/repo format.",
+                        "examples": ["owner/repo"]
+                    },
+                    "branch": {
+                        "type": "string",
+                        "description": "Target branch name. Defaults to the repository's default branch."
+                    },
+                    "sha-length": {
+                        "type": "integer",
+                        "minimum": 6,
+                        "maximum": 40,
+                        "default": 12,
+                        "description": "Length of the abbreviated commit SHA."
+                    },
+                    "base-url": {
+                        "type": "string",
+                        "description": "GitCode API base URL for self-hosted instances.",
+                        "default": "https://api.gitcode.com/api/v5"
+                    },
+                    "api-key": {
+                        "type": "string",
+                        "description": "GitCode personal access token."
+                    },
+                    "timeout": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 30,
+                        "description": "Timeout in seconds for HTTP requests."
+                    }
+                },
+                "required": ["repo"],
+                "additionalProperties": false
+            },
+
             "webpage-tag": {
                 "title": "webpage-tag",
                 "description": "Scrapes the text content of an element matched by a CSS selector from a web page, then extracts the version via regex.",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "url": {
                         "type": "string",
                         "description": "Target web page URL.",
@@ -356,7 +506,10 @@
                 "description": "Fetches the full text of a web page and searches for the version pattern.",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "url": {
                         "type": "string",
                         "description": "Target web page URL.",
@@ -389,7 +542,10 @@
                 "description": "Sends a HEAD request to a fixed URL. Determines the version from:\n- version-in-url: extract from final URL after redirects\n- version-in-filename: extract from filename (URL path or Content-Disposition header)\n- otherwise: use Last-Modified or Date response header (formatted as YYYY-MM-DD HH:MM:SS)",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "url": {
                         "type": "string",
                         "description": "Target file URL.",
@@ -427,7 +583,10 @@
                 "description": "Executes an external command and extracts the version from its standard output.",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "args": {
                         "type": "array",
                         "items": { "type": "string" },
@@ -474,7 +633,10 @@
                 "description": "Fetches JSON from a URL and extracts a value using a dot-separated path.",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "url": {
                         "type": "string",
                         "description": "Target URL returning JSON.",
@@ -523,7 +685,10 @@
                 "description": "Queries the Windows Package Manager (WinGet) cache for the latest version. Uses WinGet Source V2 index (source2.msix).",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "winget-id": {
                         "type": "string",
                         "description": "WinGet package identifier.",
@@ -555,7 +720,10 @@
                 "description": "Fetches the best release for a SourceForge project using the best_release.json API and extracts the version from the filename.",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "project": {
                         "type": "string",
                         "description": "SourceForge project name.",
@@ -588,7 +756,10 @@
                 "description": "Fetches a web page, discovers <script src=\"...\"> tags, fetches the matching scripts, and extracts the version from the combined JavaScript content.",
                 "type": "object",
                 "properties": {
-                    "description": { "description": "User-editable description for this source instance.", "type": "string" },
+                    "description": {
+                        "description": "User-editable description for this source instance.",
+                        "type": "string"
+                    },
                     "url": {
                         "type": "string",
                         "description": "Target web page URL.",

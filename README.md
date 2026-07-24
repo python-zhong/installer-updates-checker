@@ -111,6 +111,9 @@ for details.
 | `github-release`      | Latest GitHub Release (tag or title)                            |
 | `github-repo`         | Latest commit SHA of a repo branch                              |
 | `github-tag`          | Latest git tag from a GitHub repository                         |
+| `gitcode-release`     | Latest GitCode Release (tag or title)                           |
+| `gitcode-repo`        | Latest commit SHA of a repo branch (GitCode)                    |
+| `gitcode-tag`         | Latest git tag from a GitCode repository                        |
 | `json`                | Fetch JSON from a URL and extract a value                       |
 | `sourceforge-release` | Latest release from SourceForge (`best_release.json`)           |
 | `webpage-script`      | Fetches scripts from web page, extracts version from JS content |
