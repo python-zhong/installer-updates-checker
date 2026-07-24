@@ -1564,6 +1564,7 @@ fn download_array_mut<'a>(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn add_download_entry(
     state: State<'_, AppState>,
     sw_id: String,
@@ -1607,6 +1608,7 @@ pub async fn add_download_entry(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn modify_download_entry(
     state: State<'_, AppState>,
     sw_id: String,
