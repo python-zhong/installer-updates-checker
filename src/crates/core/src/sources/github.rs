@@ -11,6 +11,10 @@ use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
 use crate::sources::{CheckResult, Source};
 
+/// Default GitHub API base, used when `base-url` is not configured.
+/// Override it to point at a GitHub Enterprise instance.
+const DEFAULT_API_BASE: &str = "https://api.github.com";
+
 /// Resolve the API key: check param first, fall back to the GH_TOKEN environment variable.
 fn resolve_api_key(api_key: Option<&str>) -> Option<String> {
     api_key
@@ -21,7 +25,7 @@ fn resolve_api_key(api_key: Option<&str>) -> Option<String> {
 /// Build HTTP headers for a GitHub API request, optionally including an Authorization header.
 fn build_headers(kind: &SourceKind, api_key: &Option<String>) -> Result<HeaderMap, RuntimeError> {
     let mut headers = HeaderMap::new();
-    headers.insert(USER_AGENT, HeaderValue::from_static("instckr/0.0.1"));
+    headers.insert(USER_AGENT, HeaderValue::from_static(crate::sources::APP_UA));
     headers.insert(
         ACCEPT,
         HeaderValue::from_static("application/vnd.github+json"),
@@ -49,9 +53,18 @@ async fn github_get(
         RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
     })?;
 
-    if !response.status().is_success() {
-        let status = response.status();
+    let status = response.status();
+    if !status.is_success() {
+        // Drain the body so the connection can be reused, and so the message can
+        // carry GitHub's own explanation (rate limit hints, bad credentials, …).
         let body = response.text().await.unwrap_or_default();
+        if matches!(status.as_u16(), 401 | 403 | 429) || status.is_server_error() {
+            // Retryable: credentials/rate-limit/upstream failures may be transient.
+            return Err(RuntimeError::TransientError(
+                kind.clone(),
+                format!("GitHub API returned {status}: {body}"),
+            ));
+        }
         return Err(RuntimeError::SourceError(
             kind.clone(),
             format!("GitHub API returned {status}: {body}"),
@@ -268,7 +281,7 @@ pub struct GitHubRelease {
     params: GitHubReleaseParams,
     release_type: ReleaseType,
     version_regex: Regex,
-    _base_url: String,
+    base_url: String,
     api_key: Option<String>,
     client: reqwest::Client,
 }
@@ -299,10 +312,12 @@ impl Source for GitHubRelease {
             )
         })?;
 
-        let _base_url = p
+        let api_base = p
             .base_url
-            .clone()
-            .unwrap_or_else(|| "https://api.github.com".to_string());
+            .as_deref()
+            .unwrap_or(DEFAULT_API_BASE)
+            .trim_end_matches('/')
+            .to_string();
         let api_key = resolve_api_key(p.api_key.as_deref());
         let timeout = p.timeout;
 
@@ -310,7 +325,7 @@ impl Source for GitHubRelease {
             params: p,
             release_type,
             version_regex,
-            _base_url,
+            base_url: api_base,
             api_key,
             client: reqwest::Client::builder()
                 .timeout(Duration::from_secs(timeout))
@@ -342,25 +357,39 @@ impl Source for GitHubRelease {
                 (version, tag_name, name)
             };
 
+        // Try the dedicated "latest release" endpoint first. Only fall back to
+        // listing releases when it *succeeds* but carries no version the regex
+        // accepts — an API error (401/403/404/rate limit) must surface as-is
+        // instead of being silently retried against a different endpoint.
         let latest_url = format!(
             "{}/repos/{}/releases/latest",
-            self._base_url, self.params.repo
+            self.base_url, self.params.repo
         );
-        if let Ok(json) = github_get(&self.client, &kind, &latest_url, headers.clone()).await
-            && let (Some(version), tag_name, release_name) = extract(&json)
-        {
-            return build_release_metadata(
-                &self.params.repo,
-                version,
-                &json,
-                tag_name,
-                release_name,
-            );
+        let mut latest_no_match: Option<String> = None;
+        match github_get(&self.client, &kind, &latest_url, headers.clone()).await {
+            Ok(json) => {
+                let (version, tag_name, release_name) = extract(&json);
+                if let Some(version) = version {
+                    return build_release_metadata(
+                        &self.params.repo,
+                        version,
+                        &json,
+                        tag_name,
+                        release_name,
+                    );
+                }
+                latest_no_match = release_name.or(tag_name);
+            }
+            Err(e) if e.is_retryable() => return Err(e),
+            Err(_) => {
+                // e.g. 404 for a repository that has no releases at all — the
+                // list endpoint may still be able to answer.
+            }
         }
 
         let all_url = format!(
             "{}/repos/{}/releases?per_page=100",
-            self._base_url, self.params.repo
+            self.base_url, self.params.repo
         );
         let json = github_get(&self.client, &kind, &all_url, headers).await?;
 
@@ -395,11 +424,24 @@ impl Source for GitHubRelease {
             }
         }
 
-        let tried_display = format!("[{}]", tried.join(", "));
+        // `tried` is empty when every release was filtered out as a prerelease.
+        // Say so instead of printing an empty list, which reads like a bug.
+        let detail = if tried.is_empty() && !releases.is_empty() && !self.params.include_prerelease
+        {
+            "every release was a prerelease — set include-prerelease = true to accept them"
+                .to_string()
+        } else if let Some(latest) = &latest_no_match {
+            format!(
+                "latest release is \"{latest}\"; no release matched. tried: [{}]",
+                tried.join(", ")
+            )
+        } else {
+            format!("tried: [{}]", tried.join(", "))
+        };
 
         Err(RuntimeError::SourceError(
             kind.clone(),
-            format!("version-regex did not match any release, tried: {tried_display}"),
+            format!("version-regex did not match any release, {detail}"),
         ))
     }
 }
@@ -439,7 +481,7 @@ pub struct GitHubTagParams {
 pub struct GitHubTag {
     params: GitHubTagParams,
     version_regex: Regex,
-    _base_url: String,
+    base_url: String,
     api_key: Option<String>,
     client: reqwest::Client,
 }
@@ -453,17 +495,19 @@ impl Source for GitHubTag {
             RuntimeError::SourceError(SourceKind::GitHubTag, format!("invalid version-regex: {e}"))
         })?;
 
-        let _base_url = p
+        let api_base = p
             .base_url
-            .clone()
-            .unwrap_or_else(|| "https://api.github.com".to_string());
+            .as_deref()
+            .unwrap_or(DEFAULT_API_BASE)
+            .trim_end_matches('/')
+            .to_string();
         let api_key = resolve_api_key(p.api_key.as_deref());
         let timeout = p.timeout;
 
         Ok(Self {
             params: p,
             version_regex,
-            _base_url,
+            base_url: api_base,
             api_key,
             client: reqwest::Client::builder()
                 .timeout(Duration::from_secs(timeout))
@@ -480,7 +524,7 @@ impl Source for GitHubTag {
 
         let url = format!(
             "{}/repos/{}/tags?per_page=100",
-            self._base_url, self.params.repo
+            self.base_url, self.params.repo
         );
         let json = github_get(&self.client, &kind, &url, headers).await?;
 
@@ -542,7 +586,10 @@ pub struct GitHubRepoArchiveParams {
     #[param(toml = "branch", type = ParamType::String, template)]
     pub branch: Option<String>,
     /// Number of characters to truncate the commit SHA to (range 6–40, default 12).
-    #[param(toml = "sha-length", parser = parse_sha_length)]
+    /// `hint_type` makes the GUI render a numeric field: without it the
+    /// parameter has no declared type and a value typed there is written as a
+    /// quoted string, which `parse_sha_length` then rejects.
+    #[param(toml = "sha-length", parser = parse_sha_length, hint_name = "sha-length", hint_type = ParamType::Number)]
     pub sha_length: Option<i64>,
     /// GitHub API token for private repository access.
     #[param(toml = "api-key", type = ParamType::String)]
@@ -559,7 +606,7 @@ pub struct GitHubRepoArchiveParams {
 /// The SHA is truncated to `sha-length` characters (default 12, range 6–40).
 pub struct GitHubRepoArchive {
     params: GitHubRepoArchiveParams,
-    _base_url: String,
+    base_url: String,
     api_key: Option<String>,
     sha_length: usize,
     client: reqwest::Client,
@@ -570,10 +617,12 @@ impl Source for GitHubRepoArchive {
     fn new(config: &TOMLTable) -> Result<Self, RuntimeError> {
         let p = GitHubRepoArchiveParams::from_table(config)?;
 
-        let _base_url = p
+        let api_base = p
             .base_url
-            .clone()
-            .unwrap_or_else(|| "https://api.github.com".to_string());
+            .as_deref()
+            .unwrap_or(DEFAULT_API_BASE)
+            .trim_end_matches('/')
+            .to_string();
         let api_key = resolve_api_key(p.api_key.as_deref());
         let timeout = p.timeout;
 
@@ -587,7 +636,7 @@ impl Source for GitHubRepoArchive {
 
         Ok(Self {
             params: p,
-            _base_url,
+            base_url: api_base,
             api_key,
             sha_length,
             client: reqwest::Client::builder()
@@ -603,7 +652,7 @@ impl Source for GitHubRepoArchive {
         let kind = SourceKind::GitHubRepoArchive;
         let mut url = format!(
             "{}/repos/{}/commits?per_page=1",
-            self._base_url, self.params.repo
+            self.base_url, self.params.repo
         );
         if let Some(ref branch) = self.params.branch {
             url.push_str(&format!("&sha={branch}"));
@@ -612,11 +661,26 @@ impl Source for GitHubRepoArchive {
         let headers = build_headers(&kind, &self.api_key)?;
         let json = github_get(&self.client, &kind, &url, headers).await?;
 
-        let sha = json[0]["sha"].as_str().ok_or_else(|| {
+        // Guard against an empty array: indexing `json[0]` blindly would panic
+        // (or produce a misleading "missing commit sha" error) instead of
+        // reporting that the branch simply does not exist.
+        let first = json.as_array().and_then(|arr| arr.first()).ok_or_else(|| {
+            RuntimeError::SourceError(
+                kind.clone(),
+                format!(
+                    "no commits found for '{}' (branch {:?}) — the repository or branch may not exist",
+                    self.params.repo,
+                    self.params.branch.as_deref().unwrap_or("default")
+                ),
+            )
+        })?;
+
+        let sha = first["sha"].as_str().ok_or_else(|| {
             RuntimeError::SourceError(kind, "GitHub API response missing commit sha".to_string())
         })?;
 
         let full_sha = sha.to_string();
+        // SHAs are ASCII hex, so byte slicing cannot split a UTF-8 char.
         let len = self.sha_length.min(sha.len());
         let version = sha[..len].to_string();
         build_repo_metadata(

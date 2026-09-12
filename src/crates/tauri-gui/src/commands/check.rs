@@ -85,35 +85,6 @@ pub async fn cancel_check(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn run_check(
-    app_handle: tauri::AppHandle,
-    state: State<'_, AppState>,
-) -> Result<CheckResultDto, String> {
-    let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
-
-    let cancel = Arc::new(AtomicBool::new(false));
-    *state.cancel_check.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
-
-    let (tx, _fwd) = spawn_progress_forwarder(&app_handle);
-
-    let config = rt.load_config().await.map_err(|e| e.to_string())?;
-    let summary = check::perform_check(
-        &rt,
-        &config,
-        CheckFilters::default(),
-        0,
-        Some(tx),
-        Some(cancel),
-    )
-    .await
-    .map_err(|e| e.to_string())?;
-
-    *state.cancel_check.lock().map_err(|e| e.to_string())? = None;
-
-    Ok(summary.into())
-}
-
-#[tauri::command]
 pub async fn run_check_filtered(
     app_handle: tauri::AppHandle,
     state: State<'_, AppState>,

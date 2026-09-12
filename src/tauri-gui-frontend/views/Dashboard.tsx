@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { errorMessage, isLocked } from "../utils/errors";
 import { useMenuBlocker } from "../hooks/useMenuBlocker";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
@@ -106,12 +107,13 @@ export default function Dashboard() {
                 load();
             }
         } catch (err) {
-            const msg = String(err);
-            if (msg.includes("repo.lock")) {
+            // A held lock is explained in a native dialog (it names the PID and
+            // the recovery step); everything else belongs inline.
+            if (isLocked(err)) {
                 const { message } = await import("@tauri-apps/plugin-dialog");
-                await message(msg, { title: t("common.error"), kind: "error" });
+                await message(errorMessage(err), { title: t("common.error"), kind: "error" });
             } else {
-                setError(String(err));
+                setError(errorMessage(err));
             }
         }
     }, [load]);

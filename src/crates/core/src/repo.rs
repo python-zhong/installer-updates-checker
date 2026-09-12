@@ -541,58 +541,6 @@ fn glob_match(pattern: &str, text: &str) -> bool {
     true
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn glob_match_simple() {
-        assert!(glob_match("*.zip", "file.zip"));
-        assert!(!glob_match("*.zip", "file.exe"));
-        assert!(glob_match(
-            "*-x86_64-*.tar.gz",
-            "ripgrep-14.1.1-x86_64-unknown-linux-musl.tar.gz"
-        ));
-    }
-
-    #[test]
-    fn glob_star_no_match_no_hang() {
-        // Pattern with * that matches nothing, followed by chars not in text.
-        // The old code would infinite-loop here.
-        assert!(!glob_match(
-            "*-aarch64-apple-darwin.tar.gz",
-            "bat-v0.26.1-x86_64-pc-windows-msvc.zip"
-        ));
-        // Pattern longer than text with a star early
-        assert!(!glob_match("*-arm64.dmg", "file.exe"));
-    }
-
-    #[test]
-    fn glob_at_end() {
-        assert!(glob_match("ripgrep-*", "ripgrep-14.1.1"));
-        assert!(glob_match("*", "anything"));
-        assert!(glob_match("?", "x"));
-        assert!(!glob_match("?", ""));
-    }
-
-    #[test]
-    fn template_expand_simple() {
-        let mut metadata = HashMap::new();
-        metadata.insert("tag_name".into(), "v1.2.3".into());
-        let params = TOMLTable::new();
-        let result = expand_template("{tag_name}-{version}.zip", "1.2.3", &params, &metadata);
-        assert_eq!(result, "v1.2.3-1.2.3.zip");
-    }
-
-    #[test]
-    fn template_unresolved_stays() {
-        let metadata = HashMap::new();
-        let params = TOMLTable::new();
-        let result = expand_template("{nonexistent}-{version}", "1.0", &params, &metadata);
-        assert_eq!(result, "{nonexistent}-1.0");
-    }
-}
-
 /// Expand `{key}` placeholders in a template string.
 ///
 /// Resolution order: metadata > `version` > params.
@@ -742,4 +690,56 @@ pub fn format_download_urls(
         Some(serde_json::to_string(&entries).unwrap_or_default()),
         warnings,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn glob_match_simple() {
+        assert!(glob_match("*.zip", "file.zip"));
+        assert!(!glob_match("*.zip", "file.exe"));
+        assert!(glob_match(
+            "*-x86_64-*.tar.gz",
+            "ripgrep-14.1.1-x86_64-unknown-linux-musl.tar.gz"
+        ));
+    }
+
+    #[test]
+    fn glob_star_no_match_no_hang() {
+        // Pattern with * that matches nothing, followed by chars not in text.
+        // The old code would infinite-loop here.
+        assert!(!glob_match(
+            "*-aarch64-apple-darwin.tar.gz",
+            "bat-v0.26.1-x86_64-pc-windows-msvc.zip"
+        ));
+        // Pattern longer than text with a star early
+        assert!(!glob_match("*-arm64.dmg", "file.exe"));
+    }
+
+    #[test]
+    fn glob_at_end() {
+        assert!(glob_match("ripgrep-*", "ripgrep-14.1.1"));
+        assert!(glob_match("*", "anything"));
+        assert!(glob_match("?", "x"));
+        assert!(!glob_match("?", ""));
+    }
+
+    #[test]
+    fn template_expand_simple() {
+        let mut metadata = HashMap::new();
+        metadata.insert("tag_name".into(), "v1.2.3".into());
+        let params = TOMLTable::new();
+        let result = expand_template("{tag_name}-{version}.zip", "1.2.3", &params, &metadata);
+        assert_eq!(result, "v1.2.3-1.2.3.zip");
+    }
+
+    #[test]
+    fn template_unresolved_stays() {
+        let metadata = HashMap::new();
+        let params = TOMLTable::new();
+        let result = expand_template("{nonexistent}-{version}", "1.0", &params, &metadata);
+        assert_eq!(result, "{nonexistent}-1.0");
+    }
 }

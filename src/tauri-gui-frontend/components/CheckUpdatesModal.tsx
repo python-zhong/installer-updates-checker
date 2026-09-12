@@ -1,7 +1,8 @@
-import React, { useState, useCallback, useEffect, useRef } from "react";
+import React, { useState, useCallback, useEffect, useRef , useId} from "react";
 import { useTranslation } from "react-i18next";
 import ScrollableTable from "./ScrollableTable";
 import { useMenuBlocker } from "../hooks/useMenuBlocker";
+import { useDialogA11y } from "../hooks/useDialogA11y";
 
 interface SingleCheckResult {
     sw_id: string;
@@ -115,6 +116,9 @@ interface Props {
 }
 
 export default function CheckUpdatesModal({ open, onClose }: Props) {
+    const titleId = useId();
+    // Dialog semantics, Escape and a focus trap for this bespoke overlay.
+    const dialogRef = useDialogA11y({ onClose, active: open });
     const { t } = useTranslation();
     useMenuBlocker(open);
     const [result, setResult] = useState<CheckResult | null>(null);
@@ -319,6 +323,11 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
             }}
         >
             <div
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
                 style={{
                     background: "var(--bg)",
@@ -342,7 +351,7 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
                     }}
                 >
                     <div>
-                        <h3 style={{ fontSize: 22, fontWeight: 700 }}>{t("check.title")}</h3>
+                        <h3 id={titleId} style={{ fontSize: 22, fontWeight: 700 }}>{t("check.title")}</h3>
                         <p style={{ color: "var(--text-dim)", fontSize: 14, marginTop: 4 }}>
                             {t("check.subtitle")}
                         </p>

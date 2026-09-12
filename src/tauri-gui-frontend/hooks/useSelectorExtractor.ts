@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 
 interface FetchHtmlResult {
     html: string;
@@ -11,6 +12,7 @@ interface OpenFileResult {
 }
 
 export function useSelectorExtractor() {
+    const { t } = useTranslation();
     const [html, setHtml] = useState<string>("");
     const [url, setUrl] = useState<string>("");
     const [filePath, setFilePath] = useState<string>("");
@@ -21,7 +23,7 @@ export function useSelectorExtractor() {
     const fetchHtml = useCallback(
         async (pageUrl: string, customHeaders?: Record<string, string>) => {
             if (!pageUrl) {
-                setError("Please enter a valid URL");
+                setError(t("selector.invalidUrl"));
                 return;
             }
 
@@ -52,7 +54,7 @@ export function useSelectorExtractor() {
                 setLoading(false);
             }
         },
-        [],
+        [t],
     );
 
     const loadLocalFile = useCallback(async () => {
@@ -62,7 +64,7 @@ export function useSelectorExtractor() {
             if (result) {
                 setHtml(result.html);
                 setFilePath(result.path);
-                setUrl("local file");
+                setUrl(t("selector.localFile"));
                 setError(null);
                 setHttpError(null);
             }

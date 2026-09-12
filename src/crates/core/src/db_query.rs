@@ -29,7 +29,13 @@ pub fn fetch_source_info(
     let current = current_db.fetch_info(sw, &ch, sk)?;
     let local = local_db.fetch_info(sw, &ch, sk)?;
     let version_type = lookup_version_type(sw, channel_name, sk);
-    if let Some(info) = &current {
+    // `lookup_version_type` returns the *effective* type, which for an
+    // unannotated source is a heuristic guess. Enforcing a guess would reject
+    // perfectly good values (an unannotated source reporting `nightly-9` is
+    // otherwise fine), so only an explicitly declared type is validated.
+    if let Some(info) = &current
+        && has_declared_version_type(sw, channel_name, sk)
+    {
         version::validate_version(&info.version_info, &version_type).map_err(|e| {
             RuntimeError::InvalidValue(format!(
                 "software '{}', channel '{}', source '{}': {e}",
@@ -79,6 +85,25 @@ pub fn lookup_version_type(sw: &Software, channel_name: &str, sk: &SourceKind) -
         merged.extend(p.iter().map(|(k, v)| (k.clone(), v.clone())));
     }
     version::default_version_type(sk, &merged).to_string()
+}
+
+/// Whether this source instance explicitly declares a `version-type`.
+///
+/// Distinct from [`lookup_version_type`], which substitutes a source-aware
+/// heuristic when nothing is declared: the heuristic is what merging and
+/// comparison rely on, but it must not be enforced as if the user chose it.
+fn has_declared_version_type(sw: &Software, channel_name: &str, sk: &SourceKind) -> bool {
+    let ch_params = sw
+        .channels
+        .iter()
+        .find(|c| c.name == channel_name)
+        .and_then(|c| c.sources.get(sk));
+    let sw_params = sw.source_configs.get(sk);
+
+    [ch_params, sw_params]
+        .into_iter()
+        .flatten()
+        .any(|params| params.get("version-type").is_some())
 }
 
 /// Determine whether an update is available using type-aware comparison.

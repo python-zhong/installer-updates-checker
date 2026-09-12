@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use regex::Regex;
-use reqwest::header::{ACCEPT, HeaderMap, HeaderName, HeaderValue};
+use reqwest::header::{ACCEPT, HeaderMap, HeaderValue};
 use scraper::{Html, Selector};
 
 use crate::common::RuntimeError;
@@ -56,27 +56,6 @@ fn diagnose_selector(document: &Html, selector_str: &str) -> String {
 
     lines.insert(0, format!("selector '{}'  did not match:", selector_str));
     lines.join("\n")
-}
-
-/// Build a `HeaderMap` from a list of custom header name-value pairs.
-fn build_header_map(
-    custom: &[(String, String)],
-    kind: &SourceKind,
-) -> Result<HeaderMap, RuntimeError> {
-    let mut map = HeaderMap::new();
-    for (name, value) in custom {
-        let n = HeaderName::from_bytes(name.as_bytes()).map_err(|e| {
-            RuntimeError::SourceError(kind.clone(), format!("invalid header name '{name}': {e}"))
-        })?;
-        let v = HeaderValue::from_str(value).map_err(|e| {
-            RuntimeError::SourceError(
-                kind.clone(),
-                format!("invalid header value for '{name}': {e}"),
-            )
-        })?;
-        map.insert(n, v);
-    }
-    Ok(map)
 }
 
 // ---------------------------------------------------------------------------
@@ -170,7 +149,7 @@ impl Source for WebPageTag {
         })?;
         let mut request = client.get(&self.params.url);
         if let Some(ref hdrs) = self.custom_headers {
-            let map = build_header_map(hdrs, &kind)?;
+            let map = super::build_header_map(hdrs, &kind)?;
             request = request.headers(map);
         }
 
@@ -321,7 +300,7 @@ impl Source for WebPageText {
         })?;
         let mut request = client.get(&self.params.url);
         if let Some(ref hdrs) = self.custom_headers {
-            let map = build_header_map(hdrs, &kind)?;
+            let map = super::build_header_map(hdrs, &kind)?;
             request = request.headers(map);
         }
 

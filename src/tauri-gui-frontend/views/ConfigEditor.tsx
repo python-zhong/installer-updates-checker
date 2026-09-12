@@ -5,6 +5,7 @@ import { useMonacoSetup } from "../hooks/useMonaco";
 import { useTheme } from "../hooks/useTheme";
 import PageHeader from "../components/PageHeader";
 import EmptyState from "../components/EmptyState";
+import { errorMessage, isMissingRepo, isValidationError } from "../utils/errors";
 
 export default function ConfigEditor() {
     const { t } = useTranslation();
@@ -14,6 +15,10 @@ export default function ConfigEditor() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [noConfig, setNoConfig] = useState(false);
+    // Whether the buffer differs from what is on disk. Drives the unsaved
+    // indicator and the guard that stops a reload from discarding edits.
+    const [dirty, setDirty] = useState(false);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [validationMsg, setValidationMsg] = useState<{
         ok: boolean;
         msg: string;
@@ -22,48 +27,63 @@ export default function ConfigEditor() {
         // noop
     }, []);
 
+    // The file is read once per mount. `t` is deliberately NOT a dependency:
+    // it used to be, so switching the UI language re-ran `load()` and silently
+    // threw away everything the user had typed but not saved.
     const load = useCallback(async () => {
         setLoading(true);
         setNoConfig(false);
+        setLoadError(null);
         try {
             const { invoke } = await import("@tauri-apps/api/core");
             const data = await invoke<string>("read_config");
             setContent(data);
+            setDirty(false);
         } catch (err) {
-            const msg = String(err);
-            if (
-                msg.includes("No such file") ||
-                msg.includes("os error 2") ||
-                msg.includes("NotFound")
-            ) {
+            if (isMissingRepo(err)) {
                 setNoConfig(true);
             } else {
-                setContent(`# ${t("config.loadError")}: ${err}`);
+                // Never write the error into the editor buffer: the editor is
+                // the file's contents, and saving would persist the message.
+                setLoadError(errorMessage(err));
             }
         } finally {
             setLoading(false);
         }
-    }, [t]);
+    }, []);
 
     useEffect(() => {
         load();
     }, [load]);
+
+    // Warn before the window closes with unsaved edits.
+    useEffect(() => {
+        if (!dirty) return;
+        const handler = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = "";
+        };
+        window.addEventListener("beforeunload", handler);
+        return () => window.removeEventListener("beforeunload", handler);
+    }, [dirty]);
 
     const handleSave = useCallback(async () => {
         setSaving(true);
         setValidationMsg(null);
         try {
             const { invoke } = await import("@tauri-apps/api/core");
-            // Validate first
-            await invoke("validate_config", { content });
-            // Then save
+            // `write_config` validates the document before writing it, so there
+            // is no separate pre-validate call: it only doubled the work and
+            // made the two failure modes hard to tell apart.
             await invoke("write_config", { content });
+            setDirty(false);
             setValidationMsg({ ok: true, msg: t("config.saved") });
         } catch (err) {
-            const msg = String(err);
-            // Distinguish validation error vs save error
-            if (msg.includes("Invalid config")) {
-                setValidationMsg({ ok: false, msg: msg });
+            const msg = errorMessage(err);
+            // A validation rejection means the document was understood but is
+            // wrong; anything else (I/O, unwritable path) is a save failure.
+            if (isValidationError(err)) {
+                setValidationMsg({ ok: false, msg });
             } else {
                 setValidationMsg({ ok: false, msg: `${t("config.saveError")}: ${msg}` });
             }
@@ -97,6 +117,11 @@ export default function ConfigEditor() {
     return (
         <div>
             <PageHeader title={t("config.title")} subtitle={t("config.subtitle")}>
+                {dirty && (
+                    <span style={{ color: "var(--text-dim)", fontSize: 13, alignSelf: "center" }}>
+                        {t("config.unsaved")}
+                    </span>
+                )}
                 <button
                     onClick={handleValidate}
                     disabled={loading}
@@ -113,6 +138,23 @@ export default function ConfigEditor() {
                     {saving ? t("config.saving") : t("config.save")}
                 </button>
             </PageHeader>
+
+            {loadError && (
+                <div
+                    role="alert"
+                    style={{
+                        background: "var(--surface)",
+                        border: "1px solid var(--red)",
+                        borderRadius: 8,
+                        padding: "10px 14px",
+                        color: "var(--red)",
+                        fontSize: 14,
+                        marginBottom: 16,
+                    }}
+                >
+                    {t("config.loadError")}: {loadError}
+                </div>
+            )}
 
             {validationMsg && (
                 <div
@@ -150,6 +192,7 @@ export default function ConfigEditor() {
                         onMount={handleEditorMount}
                         onChange={(val) => {
                             setContent(val ?? "");
+                            setDirty(true);
                             setValidationMsg(null);
                         }}
                         options={{

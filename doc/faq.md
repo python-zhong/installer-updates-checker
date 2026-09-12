@@ -168,11 +168,24 @@ api-key = "ghp_xxxxxxxxxxxxxxxxxxxx"
 
 The key is used as a Bearer token in the `Authorization` header.
 
+Alternatively, you can set the `GH_TOKEN` environment variable. It will be used
+as a fallback when `api-key` is not specified in the config:
+
+```bash
+export GH_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"
+instckr check
+```
+
 ## What is `repo.lock`?
 
-When you run `instckr check` or other commands, the CLI creates a `repo.lock`
-file in the data directory containing its process ID. The lock is automatically
-deleted when the command finishes or is interrupted.
+When you run `instckr check` or other commands that read or write the instance
+data, the CLI creates a `repo.lock` file in the data directory containing its
+process ID. Because the lock is released by a drop guard, it is removed when the
+command finishes, fails, panics, or is interrupted with Ctrl-C.
+
+It is **not** removed if the process is killed outright (`kill -9`, power loss,
+or a crash inside the OS), because no cleanup code can run in that case. That is
+what the manual recovery note below is for.
 
 If you see an error like:
 
@@ -184,11 +197,3 @@ If that PID no longer exists, delete repo.lock and try again.
 It means another `instckr` process is already using this directory, or a
 previous process left a stale lock file behind. Check if PID 12345 is still
 alive; if not, delete `repo.lock` manually and retry.
-
-Alternatively, you can set the `GH_TOKEN` environment variable. It will be used
-as a fallback when `api-key` is not specified in the config:
-
-```bash
-export GH_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"
-instckr check
-```

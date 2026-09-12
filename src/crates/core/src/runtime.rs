@@ -1,10 +1,27 @@
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::common::RuntimeError;
 use crate::config::parse_config;
 use crate::database::SoftwareInfoDB;
 use crate::repo::Repository;
+
+/// A held `repo.lock`.
+///
+/// The file is removed in `Drop` so the lock is released on normal return *and*
+/// while unwinding a panic — without this, a crash would leave a stale lock that
+/// blocks every later command until the user deletes the file by hand.
+#[derive(Debug)]
+pub struct RepoLock {
+    path: PathBuf,
+}
+
+impl Drop for RepoLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
 
 /// Provides access to runtime paths, config loading, and database access.
 #[derive(Clone)]
@@ -151,24 +168,77 @@ impl Runtime {
     }
 
     /// Acquire an exclusive lock on this repo directory by writing a `repo.lock` file
-    /// containing the current process PID.  Returns an error if a lock already exists.
-    pub fn lock_repo(&self) -> Result<(), RuntimeError> {
+    /// containing the current process PID.
+    ///
+    /// The returned guard releases the lock when dropped.  The file is created with
+    /// `create_new` so the existence check and the creation are one atomic step —
+    /// `exists()` followed by a write would let two processes both "win" the race.
+    pub fn lock_repo(&self) -> Result<RepoLock, RuntimeError> {
         let lock = self.data_dir().join("repo.lock");
-        if lock.exists() {
-            let content = std::fs::read_to_string(&lock)?;
-            let pid = content.trim().to_string();
-            return Err(RuntimeError::RepoDirError(format!(
-                "repo.lock found (PID {pid}) — another instance may be using this directory. \
-                 If that PID no longer exists, delete repo.lock and try again."
-            )));
-        }
-        std::fs::write(&lock, std::process::id().to_string())?;
-        Ok(())
+        let mut file = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock)
+        {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                // Another process may still be writing its PID, so a missing or
+                // empty body is reported instead of failing the read.
+                let content = fs::read_to_string(&lock).unwrap_or_default();
+                let pid = content.trim();
+                let pid = if pid.is_empty() { "unknown" } else { pid };
+                return Err(RuntimeError::RepoDirError(format!(
+                    "repo.lock found (PID {pid}) — another instance may be using this directory. \
+                     If that PID no longer exists, delete repo.lock and try again."
+                )));
+            }
+            Err(e) => return Err(e.into()),
+        };
+
+        // Created before the PID write so a failed write cannot leave a lock
+        // file with no owner behind.
+        let guard = RepoLock { path: lock };
+        file.write_all(std::process::id().to_string().as_bytes())?;
+        Ok(guard)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "instckr-lock-test-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ))
     }
 
-    /// Release the lock on this repo directory by deleting `repo.lock`.
-    pub fn unlock_repo(&self) {
-        let lock = self.data_dir().join("repo.lock");
-        let _ = std::fs::remove_file(lock);
+    #[test]
+    fn repo_lock_is_exclusive_and_released_on_drop() {
+        let dir = temp_dir("exclusive");
+        fs::create_dir_all(&dir).unwrap();
+        let runtime = Runtime::new(Some(dir.clone()));
+
+        let guard = runtime.lock_repo().expect("first lock succeeds");
+
+        let err = runtime
+            .lock_repo()
+            .expect_err("second lock must be rejected");
+        let message = err.to_string();
+        assert!(
+            message.contains(&std::process::id().to_string()),
+            "error should name the owning PID, got: {message}"
+        );
+
+        drop(guard);
+        assert!(!dir.join("repo.lock").exists());
+        assert!(runtime.lock_repo().is_ok(), "lock is reusable after drop");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

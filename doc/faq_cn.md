@@ -161,11 +161,19 @@ api-key = "ghp_xxxxxxxxxxxxxxxxxxxx"
 也可以设置 `GH_TOKEN` 环境变量。当 `api-key` 未在配置中指定时，
 会自动回退到环境变量：
 
+```bash
+export GH_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"
+instckr check
+```
+
 ## `repo.lock` 是什么？
 
-当你运行 `instckr check` 等命令时，CLI 会在数据目录中创建一个
-`repo.lock` 文件，里面存放当前进程的 PID。命令正常结束或被中断后，
-该文件会自动删除。
+当你运行 `instckr check` 等需要读写实例数据的命令时，CLI 会在数据目录中
+创建一个 `repo.lock` 文件，里面存放当前进程的 PID。该锁由 drop guard 释放，
+因此命令正常结束、报错、panic 或被 Ctrl-C 中断时都会被删除。
+
+但如果进程被强制杀死（`kill -9`、断电，或操作系统层面的崩溃），清理代码
+无法执行，该文件**不会**被删除 —— 这正是下面这段手工恢复说明的用途。
 
 如果看到类似下面的错误：
 
@@ -177,8 +185,3 @@ If that PID no longer exists, delete repo.lock and try again.
 说明另一个 `instckr` 进程正在使用该目录，或者之前的进程遗留下了无效的
 lock 文件。请检查 PID 12345 是否仍在运行；如果已经不存在，手动删除
 `repo.lock` 后重试。
-
-```bash
-export GH_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"
-instckr check
-```

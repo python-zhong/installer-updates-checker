@@ -52,6 +52,33 @@ pub fn parse_timeout(config: &TOMLTable) -> Result<u64, RuntimeError> {
     }
 }
 
+/// Build a `HeaderMap` from configured `headers` name/value pairs.
+///
+/// Invalid names/values are reported as `SourceError` against `kind` so the
+/// user sees which source rejected the config. Shared by every HTTP source —
+/// this used to be copy-pasted verbatim into four modules.
+pub fn build_header_map(
+    custom: &[(String, String)],
+    kind: &SourceKind,
+) -> Result<reqwest::header::HeaderMap, RuntimeError> {
+    use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+
+    let mut map = HeaderMap::new();
+    for (name, value) in custom {
+        let n = HeaderName::from_bytes(name.as_bytes()).map_err(|e| {
+            RuntimeError::SourceError(kind.clone(), format!("invalid header name '{name}': {e}"))
+        })?;
+        let v = HeaderValue::from_str(value).map_err(|e| {
+            RuntimeError::SourceError(
+                kind.clone(),
+                format!("invalid header value for '{name}': {e}"),
+            )
+        })?;
+        map.insert(n, v);
+    }
+    Ok(map)
+}
+
 /// A version source that can be checked for the latest available version.
 #[async_trait]
 pub trait Source: Send + Sync {

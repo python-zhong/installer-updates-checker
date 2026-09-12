@@ -1,26 +1,46 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anstream::{eprintln, println};
 use async_trait::async_trait;
 use colored::Colorize;
 use tokio::sync::Semaphore;
 
-use crate::CANCELLED;
 use crate::actions::Action;
+use crate::actions::filters;
 use instckr_core::Runtime;
 use instckr_core::RuntimeError;
 use instckr_core::{
-    Channel, Software, Source, SourceConfig, SourceKind, TOMLTable, dispatch_source,
-    resolve_sources,
+    Software, Source, SourceConfig, SourceKind, TOMLTable, dispatch_source, resolve_sources,
 };
 
 /// The "check" subcommand: queries all configured sources and stores results in `current.db`.
+///
+/// # Why this exists alongside `instckr_core::check::perform_check`
+///
+/// The CLI keeps its own pipeline because it streams per-item results as they
+/// arrive (`Checked …`, `Failed … (retry 1/3)`, download-url warnings), which
+/// the core's `ProgressEvent` channel does not carry — the GUI renders what it
+/// needs from those events instead. The GUI uses `perform_check`; the CLI uses
+/// this.
+///
+/// That duplication has already caused one real bug: the "a version that
+/// contradicts an explicitly configured `version-type` must not be stored" rule
+/// was implemented in the core path only, so `instckr check` accepted data that
+/// made the next `instckr list` fail on the whole listing.
+///
+/// Anything you change in one pipeline almost certainly has to change in the
+/// other. `instckr_core::check` is the reference; prefer calling into it (as the
+/// filters and the version-type gate already do) over re-implementing.
 pub struct Check {
     quiet: bool,
     exclude_ids: Option<String>,
     include_ids: Option<String>,
     retry: u32,
+    /// Set by the Ctrl-C handler (same handle `perform_check` accepts); `None`
+    /// disables cancellation, which is what unit tests want.
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 /// A queued source check that failed and will be retried.
@@ -30,6 +50,8 @@ struct RetryItem {
     sw_id: String,
     ch_name: String,
     sk: SourceKind,
+    /// Carried over from `CheckItem` so a retry is validated the same way.
+    version_type: String,
     params: TOMLTable,
     retries_left: u32,
     total_retries: u32,
@@ -41,86 +63,41 @@ impl Check {
         exclude_ids: Option<String>,
         include_ids: Option<String>,
         retry: u32,
+        cancel: Option<Arc<AtomicBool>>,
     ) -> Self {
         Self {
             quiet,
             exclude_ids,
             include_ids,
             retry,
+            cancel,
         }
+    }
+
+    /// Whether the user pressed Ctrl-C. Mirrors the check `perform_check` does
+    /// with the same flag, so both frontends stop at the same points.
+    fn is_cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|cancel| cancel.load(Ordering::Relaxed))
     }
 
     /// Software-level filter: only matches plain sw_id tokens (no channel suffix).
+    /// Delegates to `instckr_core::check` so every frontend shares one
+    /// implementation — this used to be a private copy that drifted.
     fn is_sw_filtered(&self, sw: &Software) -> bool {
-        if let Some(ref exclude) = self.exclude_ids
-            && exclude
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .any(|t| {
-                    Self::parse_token(t).1.is_none()
-                        && Self::parse_token(t).0.eq_ignore_ascii_case(&sw.id)
-                })
-        {
-            return true;
-        }
-        if let Some(ref include) = self.include_ids {
-            let all_ids: Vec<&str> = include
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(|t| {
-                    let (id, _) = Self::parse_token(t);
-                    id
-                })
-                .collect();
-            if !all_ids.is_empty() && !all_ids.iter().any(|id| id.eq_ignore_ascii_case(&sw.id)) {
-                return true;
-            }
-        }
-        false
+        instckr_core::check::is_sw_filtered(sw, &self.filters())
     }
 
     /// Item-level filter: checks both `sw_id` and `sw_id:channel_name` tokens.
-    /// Channel can specify multiple values separated by `:` (e.g. `curl:stable:beta`).
     fn is_item_filtered(&self, sw_id: &str, channel_name: &str) -> bool {
-        let ch_match = |ch: &str| {
-            ch.split(':')
-                .any(|part| part.eq_ignore_ascii_case(channel_name))
-        };
-        if let Some(ref exclude) = self.exclude_ids
-            && exclude
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .any(|t| {
-                    let (id, ch) = Self::parse_token(t);
-                    id.eq_ignore_ascii_case(sw_id) && ch.is_none_or(&ch_match)
-                })
-        {
-            return true;
-        }
-        if let Some(ref include) = self.include_ids {
-            let matched = include
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .any(|t| {
-                    let (id, ch) = Self::parse_token(t);
-                    id.eq_ignore_ascii_case(sw_id) && ch.is_none_or(&ch_match)
-                });
-            if !matched {
-                return true;
-            }
-        }
-        false
+        instckr_core::check::is_item_filtered(sw_id, channel_name, &self.filters())
     }
 
-    fn parse_token(token: &str) -> (&str, Option<&str>) {
-        match token.split_once(':') {
-            Some((id, ch)) if !ch.trim().is_empty() => (id.trim(), Some(ch.trim())),
-            Some((id, _)) => (id.trim(), None),
-            _ => (token.trim(), None),
+    fn filters(&self) -> instckr_core::check::CheckFilters {
+        instckr_core::check::CheckFilters {
+            exclude_ids: self.exclude_ids.clone(),
+            include_ids: self.include_ids.clone(),
         }
     }
 }
@@ -129,8 +106,12 @@ impl Check {
 impl Action for Check {
     async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
         let config = runtime.load_config().await?;
-        let db = runtime.load_database("current.db")?;
+        let mut db = runtime.load_database("current.db")?;
         db.create_tables()?;
+
+        // Buffer writes and flush them in one transaction, so an interrupted
+        // run cannot leave `current.db` partially updated.
+        let mut pending: Vec<instckr_core::database::VersionUpdate> = Vec::new();
 
         let mut success = 0u32;
         let mut failed = 0u32;
@@ -179,6 +160,9 @@ impl Action for Check {
             sw_id: String,
             ch_name: String,
             sk: SourceKind,
+            /// The `version-type` this source *declares*, or the `"auto"`
+            /// sentinel when it declares none.
+            version_type: String,
             params: TOMLTable,
         }
 
@@ -230,6 +214,8 @@ impl Action for Check {
                         sw_id: sw.id.clone(),
                         ch_name: ch.name.clone(),
                         sk: original_sk.clone(),
+                        version_type: instckr_core::check::configured_version_type(&params)
+                            .to_string(),
                         params,
                     });
                 }
@@ -237,61 +223,11 @@ impl Action for Check {
         }
 
         // Warn if any --include-ids / --exclude-ids don't match any software or channel
-        let warn_unmatched = |list: &str, label: &str| {
-            for raw in list.split(',') {
-                let token = raw.trim();
-                if token.is_empty() {
-                    continue;
-                }
-                if token == ":" {
-                    eprintln!(
-                        "  {}: ':' has no id or channel, skipped",
-                        "Warning".yellow().bold()
-                    );
-                    continue;
-                }
-                if token.starts_with(':') {
-                    eprintln!(
-                        "  {}: \"{}\" has no id before ':', skipped",
-                        "Warning".yellow().bold(),
-                        token
-                    );
-                    continue;
-                }
-                if token.ends_with(':') && token.len() > 1 {
-                    eprintln!(
-                        "  {}: \"{}\" has trailing ':', skipped",
-                        "Warning".yellow().bold(),
-                        token
-                    );
-                    continue;
-                }
-                let (id, ch) = Self::parse_token(token);
-                let matched = config.softwares.iter().any(|sw| {
-                    sw.id.eq_ignore_ascii_case(id)
-                        && ch.is_none_or(|c| {
-                            c.split(':').any(|part| {
-                                sw.channels
-                                    .iter()
-                                    .any(|ch| ch.name.eq_ignore_ascii_case(part))
-                            })
-                        })
-                });
-                if !matched {
-                    eprintln!(
-                        "{}: {} \"{}\" not found",
-                        "Warning".yellow().bold(),
-                        label,
-                        token.bold()
-                    );
-                }
-            }
-        };
         if let Some(ref include) = self.include_ids {
-            warn_unmatched(include, "include-id");
+            filters::warn_unmatched(include, "include-id", &config.softwares);
         }
         if let Some(ref exclude) = self.exclude_ids {
-            warn_unmatched(exclude, "exclude-id");
+            filters::warn_unmatched(exclude, "exclude-id", &config.softwares);
         }
 
         // Run all checks concurrently, limited by a semaphore so we don't
@@ -309,19 +245,48 @@ impl Action for Check {
             });
         }
 
-        while let Some(joined) = join_set.join_next().await {
-            // Check for Ctrl-C
-            if CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
-                if !self.quiet {
-                    println!("{}", "Interrupted — saving partial results...".yellow());
-                }
+        loop {
+            // Check for Ctrl-C before waiting for the next result, so a cancel
+            // that arrived while the previous result was being processed stops
+            // the run immediately instead of after one more network round-trip.
+            if self.is_cancelled() {
                 break;
             }
+            // Poll while waiting: a single source can take seconds to answer, and
+            // Ctrl-C must not wait for the next result to be noticed.
+            let joined = tokio::select! {
+                joined = join_set.join_next() => joined,
+                () = tokio::time::sleep(std::time::Duration::from_millis(200)) => continue,
+            };
+            let Some(joined) = joined else {
+                break;
+            };
 
             let (result, item) = joined.map_err(|e| RuntimeError::TaskPanicked(e.to_string()))?;
 
             match result {
                 Ok(check_result) => {
+                    // Same gate the GUI path applies (core::perform_check): a
+                    // version that contradicts an explicit `version-type` must
+                    // not reach the database, or the next `list` fails on it.
+                    if let Err(e) = instckr_core::check::check_configured_version_type(
+                        &item.sw_id,
+                        &item.ch_name,
+                        &item.sk,
+                        &item.version_type,
+                        &check_result.version,
+                    ) {
+                        if !self.quiet {
+                            eprintln!(
+                                "{} {} ... {}",
+                                "Failed".bold().red(),
+                                item.label,
+                                format!("{e}").bright_black(),
+                            );
+                        }
+                        failed += 1;
+                        continue;
+                    }
                     let version = check_result.version.clone();
                     let metadata = check_result.metadata;
                     success += 1;
@@ -333,19 +298,15 @@ impl Action for Check {
                         instckr_core::format_download_urls(&item.params, &version, &metadata)
                             .unwrap_or((None, Vec::new()));
 
-                    let sw = Software {
-                        id: item.sw_id,
-                        name: item.sw_name,
-                        description: None,
-                        channels: vec![],
-                        source_configs: Default::default(),
-                    };
-                    let ch = Channel {
-                        name: item.ch_name,
-                        description: None,
-                        sources: Default::default(),
-                    };
-                    db.update_info(&sw, &ch, &item.sk, &version, &now, download_urls.as_deref())?;
+                    pending.push(instckr_core::database::VersionUpdate {
+                        sw_id: item.sw_id.clone(),
+                        sw_name: item.sw_name.clone(),
+                        channel: item.ch_name.clone(),
+                        source: item.sk.clone(),
+                        version_info: version.clone(),
+                        last_check: now,
+                        download_urls,
+                    });
                     if !self.quiet {
                         println!(
                             "{} {} ... {}",
@@ -372,6 +333,7 @@ impl Action for Check {
                             sw_id: item.sw_id,
                             ch_name: item.ch_name,
                             sk: item.sk,
+                            version_type: item.version_type,
                             params: item.params,
                             retries_left: self.retry,
                             total_retries: self.retry,
@@ -389,9 +351,22 @@ impl Action for Check {
             }
         }
 
+        // Mirrors `perform_check`: once cancelled, the results still in flight are
+        // abandoned and queued retries are dropped rather than started, so Ctrl-C
+        // does not kick off new network work.
+        if self.is_cancelled() {
+            if !self.quiet {
+                println!("{}", "Interrupted — saving partial results...".yellow());
+            }
+            join_set.abort_all();
+            retry_queue.clear();
+        }
+
         // Process retry queue (FIFO) — sequential, retries are rare.
         while let Some(mut item) = retry_queue.pop_front() {
-            if CANCELLED.load(std::sync::atomic::Ordering::Relaxed) {
+            if self.is_cancelled() {
+                // Reached only when the cancel arrived during the retries; the
+                // queue is already gone if it was cancelled earlier.
                 if !self.quiet {
                     println!("{}", "Interrupted — saving partial results...".yellow());
                 }
@@ -405,6 +380,27 @@ impl Action for Check {
             };
             match source.check(runtime).await {
                 Ok(check_result) => {
+                    // Same gate the GUI path applies (core::perform_check): a
+                    // version that contradicts an explicit `version-type` must
+                    // not reach the database, or the next `list` fails on it.
+                    if let Err(e) = instckr_core::check::check_configured_version_type(
+                        &item.sw_id,
+                        &item.ch_name,
+                        &item.sk,
+                        &item.version_type,
+                        &check_result.version,
+                    ) {
+                        if !self.quiet {
+                            eprintln!(
+                                "{} {} ... {}",
+                                "Failed".bold().red(),
+                                item.label,
+                                format!("{e}").bright_black(),
+                            );
+                        }
+                        failed += 1;
+                        continue;
+                    }
                     let version = check_result.version.clone();
                     let metadata = check_result.metadata;
                     success += 1;
@@ -415,19 +411,15 @@ impl Action for Check {
                         instckr_core::format_download_urls(&item.params, &version, &metadata)
                             .unwrap_or((None, Vec::new()));
 
-                    let sw = Software {
-                        id: item.sw_id,
-                        name: item.sw_name,
-                        description: None,
-                        channels: vec![],
-                        source_configs: Default::default(),
-                    };
-                    let ch = Channel {
-                        name: item.ch_name,
-                        description: None,
-                        sources: Default::default(),
-                    };
-                    db.update_info(&sw, &ch, &item.sk, &version, &now, download_urls.as_deref())?;
+                    pending.push(instckr_core::database::VersionUpdate {
+                        sw_id: item.sw_id.clone(),
+                        sw_name: item.sw_name.clone(),
+                        channel: item.ch_name.clone(),
+                        source: item.sk.clone(),
+                        version_info: version.clone(),
+                        last_check: now,
+                        download_urls,
+                    });
                     if !self.quiet {
                         println!(
                             "{} {} ... {}",
@@ -468,10 +460,11 @@ impl Action for Check {
             }
         }
 
+        db.apply_updates(&pending)?;
         db.remove_unused(&config.softwares)?;
 
         if !self.quiet {
-            let was_cancelled = CANCELLED.load(std::sync::atomic::Ordering::Relaxed);
+            let was_cancelled = self.is_cancelled();
             let completed = success + failed;
             let cancelled = total_items.saturating_sub(completed as usize);
             let title = if was_cancelled {
@@ -510,6 +503,7 @@ impl Action for Check {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use instckr_core::Channel;
 
     #[test]
     fn test_warn_unmatched_curl() {
@@ -524,7 +518,7 @@ mod tests {
             }],
             source_configs: Default::default(),
         };
-        let check = Check::new(false, None, Some("curl.curl:latest/stable".into()), 0);
+        let check = Check::new(false, None, Some("curl.curl:latest/stable".into()), 0, None);
 
         // is_sw_filtered: has channel suffix → not a plain id → not filtered
         assert!(!check.is_sw_filtered(&sw));
@@ -533,7 +527,7 @@ mod tests {
         assert!(!check.is_item_filtered("curl.curl", "latest/stable"));
 
         // Simulate what warn_unmatched does
-        let (id, ch) = Check::parse_token("curl.curl:latest/stable");
+        let (id, ch) = instckr_core::check::parse_filter_token("curl.curl:latest/stable");
         assert_eq!(id, "curl.curl");
         assert_eq!(ch, Some("latest/stable"));
 
@@ -559,7 +553,13 @@ mod tests {
             source_configs: Default::default(),
         };
         // "a" doesn't exist, but curl.curl:latest/stable does
-        let check = Check::new(false, None, Some("a,curl.curl:latest/stable".into()), 0);
+        let check = Check::new(
+            false,
+            None,
+            Some("a,curl.curl:latest/stable".into()),
+            0,
+            None,
+        );
 
         // is_sw_filtered: should NOT filter curl.curl because its id appears in include_ids
         assert!(
@@ -585,5 +585,80 @@ mod tests {
             check.is_sw_filtered(&other_sw),
             "other.app should be filtered since it's not in include_ids"
         );
+    }
+
+    /// A repo whose single source is a local `echo`, so a check run is fast and
+    /// never touches the network.
+    fn write_temp_repo(tag: &str) -> (Runtime, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "instckr-check-test-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let runtime = Runtime::new(Some(dir.clone()));
+        runtime.create_data_dir().unwrap();
+        std::fs::write(
+            runtime.repo_file_path(),
+            r#"
+[[softwares]]
+id = "test.app"
+name = "Test App"
+
+[[softwares.channels]]
+name = "stable"
+
+[softwares.channels.sources.external-command]
+args = ["echo", "v1.2.3"]
+version-regex = 'v(?P<version>[0-9.]+)'
+"#,
+        )
+        .unwrap();
+        (runtime, dir)
+    }
+
+    fn stored_version(runtime: &Runtime) -> Option<String> {
+        let db = runtime.load_database("current.db").unwrap();
+        let sw = Software {
+            id: "test.app".into(),
+            name: String::new(),
+            description: None,
+            channels: vec![],
+            source_configs: Default::default(),
+        };
+        let ch = Channel {
+            name: "stable".into(),
+            description: None,
+            sources: Default::default(),
+        };
+        db.fetch_info(&sw, &ch, &SourceKind::ExternalCommand)
+            .unwrap()
+            .map(|info| info.version_info)
+    }
+
+    #[tokio::test]
+    async fn cancel_flag_stops_collection_instead_of_only_relabelling_summary() {
+        // Baseline: an uncancelled run records the version the source reports.
+        let (runtime, dir) = write_temp_repo("uncancelled");
+        Check::new(true, None, None, 0, None)
+            .invoke(&runtime)
+            .await
+            .expect("uncancelled run succeeds");
+        assert_eq!(stored_version(&runtime), Some("1.2.3".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // Same run with the flag already set: results must not be collected
+        // (so nothing is written) and the run must not report a failure.
+        let (runtime, dir) = write_temp_repo("cancelled");
+        let cancel = Arc::new(AtomicBool::new(true));
+        Check::new(true, None, None, 0, Some(cancel))
+            .invoke(&runtime)
+            .await
+            .expect("cancelled run must not report a failure");
+        assert_eq!(stored_version(&runtime), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -16,16 +16,17 @@ fn main() {
     };
     println!("cargo:rustc-env=INSTCKR_GUI_VERSION={}", full_version);
 
-    let mut attrs = tauri_build::Attributes::new();
-
+    // The Windows manifest is only embedded on Windows. Declaring `attrs` as
+    // `mut` unconditionally makes every other target warn about an unused
+    // mutability, and CI runs clippy with `-D warnings`.
     #[cfg(target_os = "windows")]
-    // Embed Windows manifest (common controls v6, longPathAware, Win10+ compat).
-    // Skipped on non-Windows — manifest is Win32-specific.
-    {
+    let attrs = {
         let windows = tauri_build::WindowsAttributes::new()
             .app_manifest(include_str!("../../../windows/manifest.xml"));
-        attrs = attrs.windows_attributes(windows);
-    }
+        tauri_build::Attributes::new().windows_attributes(windows)
+    };
+    #[cfg(not(target_os = "windows"))]
+    let attrs = tauri_build::Attributes::new();
 
     tauri_build::try_build(attrs).expect("failed to run build script");
 }

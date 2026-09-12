@@ -4,33 +4,13 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::DateTime;
 use regex::Regex;
-use reqwest::header::{ACCEPT, HeaderMap, HeaderName, HeaderValue};
+use reqwest::header::{ACCEPT, HeaderMap, HeaderValue};
 
 use crate::common::RuntimeError;
 use crate::params::Param;
 use crate::repo::{SourceKind, TOMLTable};
 use crate::runtime::Runtime;
 use crate::sources::{CheckResult, Source};
-
-fn build_header_map(
-    custom: &[(String, String)],
-    kind: &SourceKind,
-) -> Result<HeaderMap, RuntimeError> {
-    let mut map = HeaderMap::new();
-    for (name, value) in custom {
-        let n = HeaderName::from_bytes(name.as_bytes()).map_err(|e| {
-            RuntimeError::SourceError(kind.clone(), format!("invalid header name '{name}': {e}"))
-        })?;
-        let v = HeaderValue::from_str(value).map_err(|e| {
-            RuntimeError::SourceError(
-                kind.clone(),
-                format!("invalid header value for '{name}': {e}"),
-            )
-        })?;
-        map.insert(n, v);
-    }
-    Ok(map)
-}
 
 /// Typed parameters for FixedLink.
 #[derive(Param, Clone)]
@@ -182,7 +162,7 @@ impl Source for FixedLink {
         });
 
         if let Some(ref hdrs) = self.custom_headers {
-            let map = build_header_map(hdrs, &kind)?;
+            let map = super::build_header_map(hdrs, &kind)?;
             client_builder = client_builder.default_headers(map);
         }
 

@@ -29,3 +29,6 @@ __pycache__/
 
 # AtomCode local-scope configs (machine-specific)
 .atomcode/local/
+
+# npm cache when using a workspace-local cache dir
+/.npm-cache

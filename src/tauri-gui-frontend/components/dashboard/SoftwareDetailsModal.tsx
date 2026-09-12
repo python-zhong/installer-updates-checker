@@ -19,6 +19,20 @@ interface EntryInfo {
     update_available: boolean;
 }
 
+
+/**
+ * Open a fetched download URL in the user's browser.
+ *
+ * A plain `<a target="_blank">` does not reach the system browser from inside a
+ * Tauri webview, so the URL is handed to the opener plugin. The capability
+ * grants `opener:allow-open-url` scoped to http/https only, so a non-web scheme
+ * in a scraped URL is refused by the backend rather than launched by the OS.
+ */
+async function openDownloadUrl(url: string) {
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
+}
+
 export default function SoftwareDetailsModal({
     swId,
     open,
@@ -257,10 +271,29 @@ export default function SoftwareDetailsModal({
                                                                                 )}{" "}
                                                                                 <a
                                                                                     href={dl.url}
-                                                                                    target="_blank"
-                                                                                    rel="noopener noreferrer"
+                                                                                    onClick={(e) => {
+                                                                                        // Let modified clicks fall through to the webview
+                                                                                        // (e.g. middle-click), but send plain clicks to the
+                                                                                        // system browser.
+                                                                                        if (
+                                                                                            e.defaultPrevented ||
+                                                                                            e.button !== 0 ||
+                                                                                            e.metaKey ||
+                                                                                            e.ctrlKey ||
+                                                                                            e.shiftKey ||
+                                                                                            e.altKey
+                                                                                        ) {
+                                                                                            return;
+                                                                                        }
+                                                                                        e.preventDefault();
+                                                                                        openDownloadUrl(dl.url).catch(
+                                                                                            () => {},
+                                                                                        );
+                                                                                    }}
+                                                                                    title={dl.url}
                                                                                     style={{
                                                                                         color: "var(--accent)",
+                                                                                        cursor: "pointer",
                                                                                     }}
                                                                                 >
                                                                                     {dl.url}

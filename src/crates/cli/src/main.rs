@@ -7,17 +7,21 @@ use crate::cli::{Cli, Command};
 use anstream::eprintln;
 use clap::Parser;
 use colored::Colorize;
-use instckr_core::{Runtime, RuntimeError};
+use instckr_core::{RepoLock, Runtime, RuntimeError};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-
-pub static CANCELLED: AtomicBool = AtomicBool::new(false);
 
 #[tokio::main]
 async fn main() {
+    // Shared with the Ctrl-C handler and long-running actions, which stop as soon
+    // as it is set (the same handle the core `perform_check` API expects).
+    let cancelled = Arc::new(AtomicBool::new(false));
+
     // Set up Ctrl-C handler for graceful shutdown
-    tokio::spawn(async {
+    let handler_flag = cancelled.clone();
+    tokio::spawn(async move {
         tokio::signal::ctrl_c().await.ok();
-        CANCELLED.store(true, Ordering::SeqCst);
+        handler_flag.store(true, Ordering::SeqCst);
     });
 
     let Cli {
@@ -31,6 +35,8 @@ async fn main() {
     color.apply();
 
     let runtime = Runtime::new(data_dir);
+    // Held for the whole command; dropping it removes `repo.lock`.
+    let mut repo_lock: Option<RepoLock> = None;
     // `init` and `validate` skip repo.toml existence check and lock
     if !matches!(command, Command::Init {} | Command::Validate { .. }) {
         if !runtime.repo_file_path().exists() {
@@ -45,9 +51,12 @@ async fn main() {
             eprintln!("{}: {}", "error".red().bold(), e);
             std::process::exit(1);
         }
-        if let Err(e) = runtime.lock_repo() {
-            eprintln!("{}: {}", "error".red().bold(), e);
-            std::process::exit(1);
+        match runtime.lock_repo() {
+            Ok(lock) => repo_lock = Some(lock),
+            Err(e) => {
+                eprintln!("{}: {}", "error".red().bold(), e);
+                std::process::exit(1);
+            }
         }
     }
     let action: Box<dyn Action> = match command {
@@ -61,6 +70,7 @@ async fn main() {
             exclude_ids,
             include_ids,
             retry,
+            Some(cancelled.clone()),
         )),
         Command::List {
             format,
@@ -89,17 +99,22 @@ async fn main() {
         Command::Repo { command } => Box::new(actions::repo::Repo::new(command)),
         Command::Validate { format } => Box::new(actions::validate::Validate::new(format)),
     };
-    if let Err(e) = action.invoke(&runtime).await {
-        runtime.unlock_repo();
-        if CANCELLED.load(Ordering::SeqCst) {
-            // Don't show error on Ctrl-C
-            std::process::exit(130);
-        }
+    let result = action.invoke(&runtime).await;
+    // `process::exit` does not run destructors, so the lock guard must be
+    // dropped explicitly or `repo.lock` would outlive this process.
+    drop(repo_lock.take());
+    if cancelled.load(Ordering::SeqCst) {
+        // Ctrl-C is not a failure: exit like a signal-terminated process and
+        // don't print a spurious error. A cancelled check returns `Ok` (the
+        // remaining items are "cancelled", not "failed"), so this must be
+        // checked before reporting the error of an otherwise failed run.
+        std::process::exit(130);
+    }
+    if let Err(e) = result {
         // CheckFailed already printed its own summary
         if !matches!(e, RuntimeError::CheckFailed(_)) {
             eprintln!("{}: {}", "error".red().bold(), e);
         }
         std::process::exit(1);
     }
-    runtime.unlock_repo();
 }

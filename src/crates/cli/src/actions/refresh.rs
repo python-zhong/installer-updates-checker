@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 
-use anstream::{eprintln, println};
+use anstream::println;
 use async_trait::async_trait;
 use colored::Colorize;
 
 use crate::actions::Action;
+use crate::actions::filters;
 use instckr_core::Runtime;
 use instckr_core::RuntimeError;
 
@@ -31,75 +32,20 @@ impl Refresh {
     }
 
     /// Software-level filter: only matches plain sw_id tokens (no channel suffix).
+    /// Delegates to `instckr_core::check` — this used to be a private copy.
     fn is_sw_filtered(&self, sw: &instckr_core::Software) -> bool {
-        if let Some(ref exclude) = self.exclude_ids
-            && exclude
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .any(|t| {
-                    Self::parse_token(t).1.is_none()
-                        && Self::parse_token(t).0.eq_ignore_ascii_case(&sw.id)
-                })
-        {
-            return true;
-        }
-        if let Some(ref include) = self.include_ids {
-            let all_ids: Vec<&str> = include
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(|t| {
-                    let (id, _) = Self::parse_token(t);
-                    id
-                })
-                .collect();
-            if !all_ids.is_empty() && !all_ids.iter().any(|id| id.eq_ignore_ascii_case(&sw.id)) {
-                return true;
-            }
-        }
-        false
+        instckr_core::check::is_sw_filtered(sw, &self.filters())
     }
 
     /// Item-level filter: checks both `sw_id` and `sw_id:channel_name` tokens.
     fn is_item_filtered(&self, sw_id: &str, channel_name: &str) -> bool {
-        let ch_match = |ch: &str| {
-            ch.split(':')
-                .any(|part| part.eq_ignore_ascii_case(channel_name))
-        };
-        if let Some(ref exclude) = self.exclude_ids
-            && exclude
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .any(|t| {
-                    let (id, ch) = Self::parse_token(t);
-                    id.eq_ignore_ascii_case(sw_id) && ch.is_none_or(&ch_match)
-                })
-        {
-            return true;
-        }
-        if let Some(ref include) = self.include_ids {
-            let matched = include
-                .split(',')
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .any(|t| {
-                    let (id, ch) = Self::parse_token(t);
-                    id.eq_ignore_ascii_case(sw_id) && ch.is_none_or(&ch_match)
-                });
-            if !matched {
-                return true;
-            }
-        }
-        false
+        instckr_core::check::is_item_filtered(sw_id, channel_name, &self.filters())
     }
 
-    fn parse_token(token: &str) -> (&str, Option<&str>) {
-        match token.split_once(':') {
-            Some((id, ch)) if !ch.trim().is_empty() => (id.trim(), Some(ch.trim())),
-            Some((id, _)) => (id.trim(), None),
-            _ => (token.trim(), None),
+    fn filters(&self) -> instckr_core::check::CheckFilters {
+        instckr_core::check::CheckFilters {
+            exclude_ids: self.exclude_ids.clone(),
+            include_ids: self.include_ids.clone(),
         }
     }
 }
@@ -120,66 +66,19 @@ impl Action for Refresh {
         current_db.remove_unused(&config.softwares)?;
 
         // Warn if any --include-ids / --exclude-ids don't match
-        let warn_unmatched = |list: &str, label: &str| {
-            for raw in list.split(',') {
-                let token = raw.trim();
-                if token.is_empty() {
-                    continue;
-                }
-                if token == ":" {
-                    eprintln!(
-                        "  {}: ':' has no id or channel, skipped",
-                        "Warning".yellow().bold()
-                    );
-                    continue;
-                }
-                if token.starts_with(':') {
-                    eprintln!(
-                        "  {}: \"{}\" has no id before ':', skipped",
-                        "Warning".yellow().bold(),
-                        token
-                    );
-                    continue;
-                }
-                if token.ends_with(':') && token.len() > 1 {
-                    eprintln!(
-                        "  {}: \"{}\" has trailing ':', skipped",
-                        "Warning".yellow().bold(),
-                        token
-                    );
-                    continue;
-                }
-                let (id, ch) = Self::parse_token(token);
-                let matched = config.softwares.iter().any(|sw| {
-                    sw.id.eq_ignore_ascii_case(id)
-                        && ch.is_none_or(|c| {
-                            c.split(':').any(|part| {
-                                sw.channels
-                                    .iter()
-                                    .any(|ch| ch.name.eq_ignore_ascii_case(part))
-                            })
-                        })
-                });
-                if !matched {
-                    eprintln!(
-                        "{}: {} \"{}\" not found",
-                        "Warning".yellow().bold(),
-                        label,
-                        token.bold()
-                    );
-                }
-            }
-        };
         if let Some(ref include) = self.include_ids {
-            warn_unmatched(include, "include-id");
+            filters::warn_unmatched(include, "include-id", &config.softwares);
         }
         if let Some(ref exclude) = self.exclude_ids {
-            warn_unmatched(exclude, "exclude-id");
+            filters::warn_unmatched(exclude, "exclude-id", &config.softwares);
         }
 
         let mut count = 0u32;
 
-        // Move entries from current.db to local.db — only if an update is available.
+        // Acknowledge every checked entry as the new baseline. This is
+        // deliberately not gated on `is_update_available`: a version that moved
+        // backwards (withdrawn release, wrong channel) must still be able to
+        // correct `local.db`, otherwise `list` reports a phantom update forever.
         for sw in &config.softwares {
             if self.is_sw_filtered(sw) {
                 continue;
@@ -196,7 +95,7 @@ impl Action for Refresh {
                         continue;
                     }
 
-                    let (current_version, last_check, local_version, _download_urls, version_type) =
+                    let (current_version, last_check, _, download_urls, _) =
                         instckr_core::db_query::fetch_source_info(
                             &current_db,
                             &local_db,
@@ -205,36 +104,34 @@ impl Action for Refresh {
                             sk,
                         )?;
 
-                    if let Some(ref v) = current_version
-                        && instckr_core::is_update_available(
-                            Some(v.as_str()),
-                            local_version.as_deref(),
-                            &version_type,
-                        )
-                    {
-                        let ch_obj = instckr_core::Channel {
-                            name: ch.name.clone(),
-                            description: None,
-                            sources: Default::default(),
-                        };
-                        local_db.update_info(
-                            sw,
-                            &ch_obj,
-                            sk,
-                            v,
-                            last_check.as_deref().unwrap_or(""),
-                            None,
-                        )?;
-                        count += 1;
-                        if !self.quiet {
-                            println!(
-                                "{} {} {} - {}",
-                                "Refreshed".green().bold(),
-                                sw.name.bold(),
-                                format!("({})", ch.name).dimmed(),
-                                v.magenta(),
-                            );
-                        }
+                    // Nothing was ever checked for this entry, so there is no
+                    // baseline to acknowledge.
+                    let Some(ref v) = current_version else {
+                        continue;
+                    };
+
+                    let ch_obj = instckr_core::Channel {
+                        name: ch.name.clone(),
+                        description: None,
+                        sources: Default::default(),
+                    };
+                    local_db.update_info(
+                        sw,
+                        &ch_obj,
+                        sk,
+                        v,
+                        last_check.as_deref().unwrap_or(""),
+                        download_urls.as_deref(),
+                    )?;
+                    count += 1;
+                    if !self.quiet {
+                        println!(
+                            "{} {} {} - {}",
+                            "Refreshed".green().bold(),
+                            sw.name.bold(),
+                            format!("({})", ch.name).dimmed(),
+                            v.magenta(),
+                        );
                     }
                 }
             }
@@ -245,5 +142,111 @@ impl Action for Refresh {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use instckr_core::SourceKind;
+
+    const CONFIG: &str = r#"
+[[softwares]]
+id = "test.app"
+name = "Test App"
+
+[[softwares.channels]]
+name = "stable"
+
+[softwares.channels.sources.github-release]
+repo = "owner/repo"
+"#;
+
+    /// Seed `current.db` (and optionally `local.db`) for one entry, run `refresh`
+    /// and report what `local.db` holds afterwards. No network is involved:
+    /// `refresh` only reads the databases.
+    async fn refresh_and_read_local(
+        current_version: Option<&str>,
+        local_version: Option<&str>,
+    ) -> (Option<String>, Option<String>) {
+        let tag = format!(
+            "{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let dir = std::env::temp_dir().join(format!("instckr-refresh-test-{tag}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let runtime = Runtime::new(Some(dir.clone()));
+        runtime.create_data_dir().unwrap();
+        std::fs::write(runtime.repo_file_path(), CONFIG).unwrap();
+
+        let config = runtime.load_config().await.unwrap();
+        let sw = &config.softwares[0];
+        let ch = &sw.channels[0];
+        let sk = SourceKind::GitHubRelease;
+
+        let current_db = runtime.load_database("current.db").unwrap();
+        if let Some(version) = current_version {
+            current_db
+                .update_info(
+                    sw,
+                    ch,
+                    &sk,
+                    version,
+                    "2024-01-01 00:00:00",
+                    Some("https://example.com/app.exe"),
+                )
+                .unwrap();
+        }
+        let local_db = runtime.load_database("local.db").unwrap();
+        if let Some(version) = local_version {
+            local_db
+                .update_info(sw, ch, &sk, version, "2023-01-01 00:00:00", None)
+                .unwrap();
+        }
+
+        Refresh::new(true, None, None)
+            .invoke(&runtime)
+            .await
+            .expect("refresh succeeds");
+
+        let info = local_db.fetch_info(sw, ch, &sk).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        (
+            info.as_ref().map(|i| i.version_info.clone()),
+            info.and_then(|i| i.download_urls),
+        )
+    }
+
+    #[tokio::test]
+    async fn accepts_downgrade_and_keeps_download_urls() {
+        let (version, urls) = refresh_and_read_local(Some("1.0.0"), Some("2.0.0")).await;
+        assert_eq!(
+            version.as_deref(),
+            Some("1.0.0"),
+            "a version that moved backwards must still update the baseline"
+        );
+        assert_eq!(urls.as_deref(), Some("https://example.com/app.exe"));
+    }
+
+    #[tokio::test]
+    async fn accepts_equal_version() {
+        let (version, urls) = refresh_and_read_local(Some("1.0.0"), Some("1.0.0")).await;
+        assert_eq!(version.as_deref(), Some("1.0.0"));
+        assert_eq!(urls.as_deref(), Some("https://example.com/app.exe"));
+    }
+
+    #[tokio::test]
+    async fn skips_entries_without_a_current_version() {
+        let (version, urls) = refresh_and_read_local(None, Some("1.0.0")).await;
+        assert_eq!(
+            version.as_deref(),
+            Some("1.0.0"),
+            "an unchecked entry must not be touched"
+        );
+        assert_eq!(urls, None);
     }
 }

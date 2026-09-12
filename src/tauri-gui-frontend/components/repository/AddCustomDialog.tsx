@@ -182,7 +182,7 @@ function AddCustomDialog({
                     <input
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. my-source"
+                        placeholder={t("manage.phSourceName")}
                     />
                 </div>
                 <div>

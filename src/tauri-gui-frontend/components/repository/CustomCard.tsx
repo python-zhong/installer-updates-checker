@@ -53,7 +53,7 @@ function ConditionDialog({
                     <input
                         value={arg}
                         onChange={(e) => setArg(e.target.value)}
-                        placeholder="e.g. my-arg"
+                        placeholder={t("manage.phArgName")}
                     />
                 </div>
                 <div>

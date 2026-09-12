@@ -13,6 +13,7 @@
         "@monaco-editor/react": "^4.7.0",
         "@tauri-apps/api": "^2.11.1",
         "@tauri-apps/plugin-dialog": "^2.7.2",
+        "@tauri-apps/plugin-opener": "^2.5.5",
         "i18next": "^26.3.6",
         "monaco-editor": "^0.55.1",
         "react": "^19.2.8",

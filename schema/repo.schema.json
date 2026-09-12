@@ -1,7 +1,7 @@
 {
     "$schema": "https://json-schema.org/draft-07/schema#",
     "title": "repo.toml",
-    "description": "Configuration file for installer-updates-checker.",
+    "description": "Configuration file for installer-updates-checker. NOTE: maintained by hand — there is no generator. It is kept honest by src/crates/core/tests/schema_drift.rs, which asserts every built-in source type and version-type value known to the code appears here; update this file in the same change that adds or removes a source type.",
     "type": "object",
     "properties": {
         "config": {

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useDialogA11y } from "../../hooks/useDialogA11y";
 
 // ── Modal ─────────────────────────────────────────────────────────────────
 
@@ -11,6 +13,12 @@ export function Modal({
     onClose?: () => void;
     children: React.ReactNode;
 }) {
+    const { t } = useTranslation();
+    const titleId = useId();
+    // Behaviour (dialog role, Escape, focus trap, focus restore) lives in one
+    // hook, shared with the larger dialogs that render their own overlays.
+    const dialogRef = useDialogA11y({ onClose });
+
     return (
         <div
             style={{
@@ -25,6 +33,12 @@ export function Modal({
             onClick={onClose}
         >
             <div
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                // Focusable so the dialog can hold focus when it has no controls.
+                tabIndex={-1}
                 style={{
                     background: "var(--surface)",
                     borderRadius: 12,
@@ -33,6 +47,7 @@ export function Modal({
                     resize: "both",
                     overflow: "auto",
                     maxHeight: "90vh",
+                    outline: "none",
                 }}
                 onClick={(e) => e.stopPropagation()}
             >
@@ -40,11 +55,32 @@ export function Modal({
                     style={{
                         display: "flex",
                         justifyContent: "space-between",
-                        alignItems: "center",
+                        alignItems: "baseline",
                         marginBottom: 16,
                     }}
                 >
-                    <h3 style={{ fontSize: 16, fontWeight: 700 }}>{title}</h3>
+                    <h3 id={titleId} style={{ fontSize: 16, fontWeight: 700 }}>
+                        {title}
+                    </h3>
+                    {onClose && (
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            aria-label={t("common.close")}
+                            title={t("common.close")}
+                            style={{
+                                background: "none",
+                                border: "none",
+                                color: "var(--text-dim)",
+                                cursor: "pointer",
+                                fontSize: 18,
+                                lineHeight: 1,
+                                padding: "0 4px",
+                            }}
+                        >
+                            ×
+                        </button>
+                    )}
                 </div>
                 {children}
             </div>
@@ -85,7 +121,7 @@ export function AddSoftwareDialog({
                     <input
                         value={id}
                         onChange={(e) => setId(e.target.value)}
-                        placeholder="e.g. my.app"
+                        placeholder={t("manage.phSoftwareId")}
                     />
                 </div>
                 <div>
@@ -102,7 +138,7 @@ export function AddSoftwareDialog({
                     <input
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. My App"
+                        placeholder={t("manage.phSoftwareName")}
                         className="input-sans"
                     />
                 </div>
@@ -180,7 +216,7 @@ export function AddChannelDialog({
                     <input
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. stable"
+                        placeholder={t("manage.phChannelName")}
                     />
                 </div>
                 <div>
@@ -261,7 +297,7 @@ export function EditSoftwareDialog({
                     <input
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. My App"
+                        placeholder={t("manage.phSoftwareName")}
                         className="input-sans"
                     />
                 </div>
@@ -343,7 +379,7 @@ export function EditChannelDialog({
                     <input
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="e.g. stable"
+                        placeholder={t("manage.phChannelName")}
                     />
                 </div>
                 <div>

@@ -6,7 +6,24 @@ use crate::common::RuntimeError;
 use crate::repo::{Channel, Software, SourceKind};
 
 /// A stored version check result retrieved from the database.
+#[derive(Debug, Clone)]
 pub struct LastCheckInfo {
+    pub version_info: String,
+    pub last_check: String,
+    pub download_urls: Option<String>,
+}
+
+/// A pending write for one (software, channel, source) row.
+///
+/// Produced while a check runs and applied in one transaction by
+/// [`SoftwareInfoDB::apply_updates`], so an interrupted run cannot leave
+/// `current.db` holding only part of the results.
+#[derive(Debug, Clone)]
+pub struct VersionUpdate {
+    pub sw_id: String,
+    pub sw_name: String,
+    pub channel: String,
+    pub source: SourceKind,
     pub version_info: String,
     pub last_check: String,
     pub download_urls: Option<String>,
@@ -76,9 +93,36 @@ impl SoftwareInfoDB {
         Ok(())
     }
 
-    /// Commit the current transaction.
-    pub fn commit(&self) -> Result<(), RuntimeError> {
-        self.conn.execute("COMMIT", [])?;
+    /// Apply a batch of version updates inside a single transaction.
+    ///
+    /// Either every row lands or none does, so a failure part-way through a
+    /// check run can no longer leave `current.db` half-updated (which used to
+    /// make some softwares look checked and others not).
+    pub fn apply_updates(&mut self, updates: &[VersionUpdate]) -> Result<(), RuntimeError> {
+        let tx = self.conn.transaction()?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO softwares (name, id, channel, source, version_info, last_check, download_urls)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(id, channel, source) DO UPDATE SET
+                    name = excluded.name,
+                    version_info = excluded.version_info,
+                    last_check = excluded.last_check,
+                    download_urls = excluded.download_urls",
+            )?;
+            for u in updates {
+                stmt.execute(rusqlite::params![
+                    u.sw_name,
+                    u.sw_id,
+                    u.channel,
+                    u.source.to_string(),
+                    u.version_info,
+                    u.last_check,
+                    u.download_urls,
+                ])?;
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
 

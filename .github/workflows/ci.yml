@@ -1,0 +1,170 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+# Cancel superseded runs on the same ref: this is a small repo where rapid
+# pushes are common, and a stale run's result is never useful.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Fail fast on network flakiness instead of retrying forever.
+  CARGO_NET_RETRY: 3
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Fast job: no system libraries, no frontend build. Keep this cheap so it can
+  # be the required status check. It covers every crate EXCEPT the Tauri GUI.
+  # ---------------------------------------------------------------------------
+  core:
+    name: core & cli (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      # One failing OS must not hide the result on the others.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: core-${{ matrix.os }}
+
+      # Formatting is platform independent, so checking it three times is
+      # redundant; run it once.
+      - name: Check formatting
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all --check
+
+      - name: Clippy (deny warnings)
+        run: >-
+          cargo clippy
+          -p instckr-core
+          -p instckr-cli
+          -p instckr-derive
+          --all-targets
+          -- -D warnings
+
+      - name: Test
+        run: cargo test -p instckr-core -p instckr-cli -p instckr-derive
+
+      # Catches platform-gated code that a `check` would not: the CLI's
+      # `build.rs` compiles Windows version resources via `embed-resource`
+      # under `#[cfg(windows)]`, and this is the only job that exercises it.
+      - name: Build the CLI binary
+        run: cargo build -p instckr-cli
+
+  # ---------------------------------------------------------------------------
+  # GUI job: the Tauri crate. Only Ubuntu needs system packages (WebKitGTK);
+  # macOS uses the system WebKit framework, and the Windows runners already ship
+  # WebView2. It is NOT marked continue-on-error: a broken GUI build should be
+  # visible.
+  # ---------------------------------------------------------------------------
+  gui:
+    name: tauri gui (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # First run compiles the whole Tauri/WebKit dependency tree (locally that was
+    # ~8 minutes on Linux, and Windows/macOS runners are slower).
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      # Tauri's documented dependency set for Linux. Pinned to ubuntu-22.04
+      # rather than -latest because that is the combination Tauri documents.
+      - name: Install Tauri system dependencies (Linux only)
+        if: startsWith(matrix.os, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libjavascriptcoregtk-4.1-dev \
+            libgtk-3-dev \
+            libsoup-3.0-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: gui-${{ matrix.os }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # Required, not cosmetic: `tauri.conf.json` points `frontendDist` at
+      # `../../tauri-gui-frontend/dist`, and `generate_context!` (expanded while
+      # compiling this crate) needs that directory to exist.
+      - name: Build the frontend
+        run: npm run build
+
+      - name: Clippy
+        run: cargo clippy -p instckr-tauri --all-targets -- -D warnings
+
+      # A real build, not just `cargo check`: it also runs `generate_context!`
+      # (which resolves the bundle icon) and the linker, both of which have
+      # failed here historically. Still no `tauri build`, so no installers.
+      - name: Build
+        run: cargo build -p instckr-tauri
+
+  # ---------------------------------------------------------------------------
+  # Frontend type-check. Single platform: TypeScript has no platform-specific
+  # behaviour, and keeping it on Linux avoids tripling an unrelated job.
+  # ---------------------------------------------------------------------------
+  frontend:
+    name: frontend (tsc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      # The app's inline theme script is allowed by a sha256 hash rather than
+      # 'unsafe-inline', so any edit to it (even reformatting) silently breaks
+      # theming unless the CSP is updated too. Fail loudly instead.
+      # `python` rather than `python3`: the latter is not guaranteed on the
+      # Windows runners, and this command should stay portable.
+      - name: CSP hash matches index.html
+        run: python tools/check_csp_hash.py
+
+      # No formatting step here on purpose: the repo ships a .prettierrc but has
+      # no formatting script and prettier is not a dependency, so `npx prettier`
+      # would download an unpinned version on every run. To add one, first
+      # `npm i -D prettier`, run `npx prettier --write`, and only then add
+      # `npx prettier --check` as a blocking step.

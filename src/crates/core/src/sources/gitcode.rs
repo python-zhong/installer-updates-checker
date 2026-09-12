@@ -23,7 +23,7 @@ fn resolve_api_key(api_key: Option<&str>) -> Option<String> {
 /// GitCode API v5 supports both `PRIVATE-TOKEN` and `Authorization: Bearer` header styles.
 fn build_headers(api_key: &Option<String>) -> Result<HeaderMap, RuntimeError> {
     let mut headers = HeaderMap::new();
-    headers.insert(USER_AGENT, HeaderValue::from_static("instckr/0.0.1"));
+    headers.insert(USER_AGENT, HeaderValue::from_static(crate::sources::APP_UA));
     if let Some(key) = api_key {
         // Use PRIVATE-TOKEN header (GitCode's primary auth mechanism)
         headers.insert(

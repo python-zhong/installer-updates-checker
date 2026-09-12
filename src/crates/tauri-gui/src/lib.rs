@@ -1,6 +1,6 @@
 pub mod commands;
 
-use instckr_core::Runtime;
+use instckr_core::{RepoLock, Runtime};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -14,17 +14,24 @@ use crate::commands::config::{load_config, save_config};
 pub struct AppState {
     pub runtime: Mutex<Runtime>,
     pub cancel_check: Mutex<Option<Arc<AtomicBool>>>,
+    /// Held while a repo directory is open; dropping the guard deletes
+    /// `repo.lock`.
+    pub repo_lock: Mutex<Option<RepoLock>>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_shell::init())
+        // Opens a fetched download URL in the user's browser. The capability
+        // restricts it to http/https through an explicit scope, so the frontend
+        // cannot ask the OS to launch arbitrary schemes or local paths.
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(AppState {
             runtime: Mutex::new(Runtime::new(None)),
             cancel_check: Mutex::new(None),
+            repo_lock: Mutex::new(None),
         })
         .setup(|app| {
             // Create native menu handles during setup (fast, on main thread).
@@ -133,8 +140,8 @@ pub fn run() {
                 window.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { .. } = event {
                         let state = win.state::<AppState>();
-                        if let Ok(rt) = state.runtime.lock() {
-                            rt.unlock_repo();
+                        if let Ok(mut repo_lock) = state.repo_lock.lock() {
+                            drop(repo_lock.take());
                         }
                     }
                 });
@@ -146,8 +153,9 @@ pub fn run() {
             let id = event.id().as_ref().to_string();
             if id == "quit" {
                 let state = app.state::<AppState>();
-                if let Ok(rt) = state.runtime.lock() {
-                    rt.unlock_repo();
+                // `app.exit` skips destructors, so drop the guard explicitly.
+                if let Ok(mut repo_lock) = state.repo_lock.lock() {
+                    drop(repo_lock.take());
                 }
                 app.exit(0);
             } else {
@@ -155,7 +163,6 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            commands::check::run_check,
             commands::check::run_check_filtered,
             commands::check::cancel_check,
             commands::list::list_software,
@@ -174,7 +181,6 @@ pub fn run() {
             commands::fetch::fetch_html,
             commands::fetch::open_file_dialog,
             commands::repo_edit::get_repository_json,
-            commands::repo_edit::get_source_kinds,
             commands::repo_edit::add_software,
             commands::repo_edit::remove_software,
             commands::repo_edit::add_channel,
@@ -190,7 +196,6 @@ pub fn run() {
             commands::repo_edit::add_config,
             commands::repo_edit::remove_config,
             commands::repo_edit::set_config,
-            commands::repo_edit::unset_config_param,
             commands::repo_edit::move_software,
             commands::repo_edit::move_channel,
             commands::repo_edit::move_custom_source,
@@ -200,9 +205,6 @@ pub fn run() {
             commands::repo_edit::remove_custom_condition,
             commands::repo_edit::get_source_params_info,
             commands::repo_edit::get_resolved_source_params,
-            commands::repo_edit::add_download_entry,
-            commands::repo_edit::modify_download_entry,
-            commands::repo_edit::remove_download_entry,
             commands::repo_edit::set_download_entries,
             commands::source_schema::get_source_schemas,
             commands::refresh::run_refresh,

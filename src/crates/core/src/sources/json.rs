@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use regex::Regex;
-use reqwest::header::{ACCEPT, HeaderMap, HeaderName, HeaderValue};
+use reqwest::header::{ACCEPT, HeaderMap, HeaderValue};
 use serde_json::Value;
 
 use crate::common::RuntimeError;
@@ -52,26 +52,6 @@ pub struct Json {
     method: reqwest::Method,
     data: Option<String>,
     custom_headers: Option<Vec<(String, String)>>,
-}
-
-fn build_header_map(
-    custom: &[(String, String)],
-    kind: &SourceKind,
-) -> Result<HeaderMap, RuntimeError> {
-    let mut map = HeaderMap::new();
-    for (name, value) in custom {
-        let n = HeaderName::from_bytes(name.as_bytes()).map_err(|e| {
-            RuntimeError::SourceError(kind.clone(), format!("invalid header name '{name}': {e}"))
-        })?;
-        let v = HeaderValue::from_str(value).map_err(|e| {
-            RuntimeError::SourceError(
-                kind.clone(),
-                format!("invalid header value for '{name}': {e}"),
-            )
-        })?;
-        map.insert(n, v);
-    }
-    Ok(map)
 }
 
 fn resolve_json_path<'a>(
@@ -187,7 +167,7 @@ impl Source for Json {
         });
 
         if let Some(ref hdrs) = self.custom_headers {
-            let map = build_header_map(hdrs, &kind)?;
+            let map = super::build_header_map(hdrs, &kind)?;
             client_builder = client_builder.default_headers(map);
         }
 

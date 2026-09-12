@@ -1,17 +1,11 @@
-use instckr_core::{param_hints_for, param_type};
+use instckr_core::{ALL_BUILTIN_KINDS, param_hints_for, param_type};
 
-const BUILTIN_KINDS: &[&str] = &[
-    "github-release",
-    "github-tag",
-    "github-repo",
-    "winget",
-    "webpage-tag",
-    "webpage-text",
-    "fixed-link",
-    "external-command",
-    "json",
-    "sourceforge-release",
-];
+/// The canonical list from the library.
+///
+/// This used to be re-declared here by hand, which meant the very test meant to
+/// catch drift was itself drifting: `webpage-script` and the three `gitcode-*`
+/// kinds were silently untested.
+const BUILTIN_KINDS: &[&str] = ALL_BUILTIN_KINDS;
 
 #[test]
 fn all_builtin_known_kinds_have_hints() {

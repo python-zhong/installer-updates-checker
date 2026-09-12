@@ -24,7 +24,7 @@ pub use repo::{
     DownloadEntrySource, ParamCondition, Repository, Software, SourceConfig, SourceKind, TOMLTable,
     format_download_urls, resolve_kind, resolve_sources,
 };
-pub use runtime::Runtime;
+pub use runtime::{RepoLock, Runtime};
 pub use sources::{
     ALL_BUILTIN_KINDS, APP_UA, BROWSER_UA, CheckResult, Source, dispatch_source,
     known_param_names_for, param_hints_for, param_type, required_param_names_for,

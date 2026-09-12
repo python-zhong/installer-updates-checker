@@ -7,6 +7,7 @@ use tauri::Manager;
 use tauri::State;
 
 use crate::AppState;
+use crate::commands::CommandError;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
@@ -59,11 +60,18 @@ pub(crate) fn save_config(app: &tauri::AppHandle, config: &AppConfig) {
 
 #[tauri::command]
 pub async fn read_config(state: State<'_, AppState>) -> Result<String, String> {
-    let path = state
-        .runtime
-        .lock()
-        .map_err(|e| e.to_string())?
-        .repo_file_path();
+    let rt = state.runtime.lock().map_err(|e| e.to_string())?;
+    // Report "not open yet" with a stable token rather than letting the OS
+    // produce "No such file" — or, worse, reading whatever repo.toml happens to
+    // sit in the process working directory, which `Runtime::data_dir()` falls
+    // back to.
+    if !rt.is_configured() || !rt.repo_file_path().exists() {
+        return Err(format!(
+            "{}: no repository is open (repo.toml not found)",
+            crate::commands::MISSING_REPO_BRAND
+        ));
+    }
+    let path = rt.repo_file_path();
     std::fs::read_to_string(&path).map_err(|e| e.to_string())
 }
 
@@ -85,14 +93,21 @@ pub async fn write_config(state: State<'_, AppState>, content: String) -> Result
 }
 
 #[tauri::command]
-pub async fn validate_config(content: String) -> Result<String, String> {
-    let config = parse_config(&content).map_err(|e| format!("Invalid config: {e}"))?;
+pub async fn validate_config(content: String) -> Result<String, CommandError> {
+    // A typed error keeps the two outcomes apart without the caller having to
+    // pattern-match English text: `Validation` means "parsed, but wrong", while
+    // `Message` covers a parse failure or anything else.
+    let config = parse_config(&content).map_err(|e| CommandError::Message {
+        message: format!("Invalid config: {e}"),
+    })?;
     let issues = validate_repo_config(&config);
     if issues.is_empty() {
         Ok("Valid configuration".to_string())
     } else {
         let msg: Vec<String> = issues.iter().map(|i| i.description.clone()).collect();
-        Err(msg.join("\n"))
+        Err(CommandError::Validation {
+            issues: msg.join("\n"),
+        })
     }
 }
 
@@ -125,11 +140,26 @@ pub async fn set_data_dir(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     path: String,
-) -> Result<(), String> {
-    let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
-    rt.set_data_dir(PathBuf::from(&path));
-    rt.create_data_dir().map_err(|e| e.to_string())?;
-    rt.lock_repo().map_err(|e| e.to_string())?;
+) -> Result<(), CommandError> {
+    // Acquire the lock while holding the runtime guard, then release the
+    // runtime guard before touching `repo_lock`: taking two std mutexes in a
+    // nested, inconsistent order is how deadlocks start.
+    let lock = {
+        let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
+        rt.set_data_dir(PathBuf::from(&path));
+        rt.create_data_dir().map_err(|e| e.to_string())?;
+        // The lock conflict is the one failure the Dashboard treats specially
+        // (it shows the explanation in a native dialog rather than inline), so
+        // it gets a stable variant instead of a message to match on.
+        rt.lock_repo().map_err(|e| match e {
+            instckr_core::RuntimeError::RepoDirError(message) => CommandError::Locked { message },
+            other => CommandError::from(other.to_string()),
+        })?
+    };
+    // Keeping the guard for as long as this directory stays open is what makes
+    // the lock meaningful; storing it also drops the guard of a previously
+    // opened directory, releasing that lock.
+    *state.repo_lock.lock().map_err(|e| e.to_string())? = Some(lock);
 
     // Persist last_dir
     let mut config = load_config(&app);
@@ -144,9 +174,14 @@ pub async fn set_data_dir(
 
 #[tauri::command]
 pub async fn close_repo(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
-    rt.unlock_repo();
-    rt.clear_data_dir();
+    {
+        let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
+        rt.clear_data_dir();
+    }
+    // Dropping the guard removes repo.lock.
+    if let Ok(mut repo_lock) = state.repo_lock.lock() {
+        drop(repo_lock.take());
+    }
 
     let _ = app.emit("dir-changed", serde_json::json!({"path": null}));
 

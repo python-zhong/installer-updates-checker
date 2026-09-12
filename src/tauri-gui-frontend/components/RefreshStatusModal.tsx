@@ -1,7 +1,8 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect , useId} from "react";
 import { useTranslation } from "react-i18next";
 import ScrollableTable from "./ScrollableTable";
 import { useMenuBlocker } from "../hooks/useMenuBlocker";
+import { useDialogA11y } from "../hooks/useDialogA11y";
 
 interface ListEntry {
     sw_name: string;
@@ -32,6 +33,9 @@ interface Props {
 }
 
 export default function RefreshStatusModal({ open, onClose }: Props) {
+    const titleId = useId();
+    // Dialog semantics, Escape and a focus trap for this bespoke overlay.
+    const dialogRef = useDialogA11y({ onClose, active: open });
     const { t } = useTranslation();
     useMenuBlocker(open);
     const [running, setRunning] = useState(false);
@@ -163,6 +167,11 @@ export default function RefreshStatusModal({ open, onClose }: Props) {
             }}
         >
             <div
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
                 style={{
                     background: "var(--bg)",
@@ -186,7 +195,7 @@ export default function RefreshStatusModal({ open, onClose }: Props) {
                     }}
                 >
                     <div>
-                        <h3 style={{ fontSize: 22, fontWeight: 700 }}>
+                        <h3 id={titleId} style={{ fontSize: 22, fontWeight: 700 }}>
                             {t("dashboard.refreshVersionStatus")}
                         </h3>
                         <p style={{ color: "var(--text-dim)", fontSize: 14, marginTop: 4 }}>

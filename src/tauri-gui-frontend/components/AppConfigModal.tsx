@@ -1,6 +1,7 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef , useId} from "react";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../hooks/useTheme";
+import { useDialogA11y } from "../hooks/useDialogA11y";
 
 function applyFont(font: string) {
     document.documentElement.style.setProperty(
@@ -16,6 +17,9 @@ interface Props {
 }
 
 export default function AppConfigModal({ open, onClose }: Props) {
+    const titleId = useId();
+    // Dialog semantics, Escape and a focus trap for this bespoke overlay.
+    const dialogRef = useDialogA11y({ onClose, active: open });
     const { t, i18n } = useTranslation();
     const { mode, setMode } = useTheme();
     const [fontValue, setFontValue] = useState("");
@@ -101,6 +105,11 @@ export default function AppConfigModal({ open, onClose }: Props) {
             }}
         >
             <div
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                tabIndex={-1}
                 onClick={(e) => e.stopPropagation()}
                 style={{
                     background: "var(--bg)",
@@ -114,7 +123,7 @@ export default function AppConfigModal({ open, onClose }: Props) {
                     gap: 20,
                 }}
             >
-                <h3 style={{ fontSize: 18, fontWeight: 700 }}>{t("common.appConfig")}</h3>
+                <h3 id={titleId} style={{ fontSize: 18, fontWeight: 700 }}>{t("common.appConfig")}</h3>
 
                 {/* Theme */}
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

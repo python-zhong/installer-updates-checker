@@ -6,7 +6,23 @@ use crate::AppState;
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
+/// Error string for "no repository is open", recognisable by the frontend.
+///
+/// All 20-odd write commands funnel through [`read_doc`], so tagging this one
+/// case here gives every caller a stable signal and removes the frontend's need
+/// to guess from OS text (`"No such file"`, `"os error 2"`, ...), which varies
+/// by platform and locale and used to swallow unrelated failures.
+fn missing_repo_error() -> String {
+    format!(
+        "{}: no repository is open (repo.toml not found)",
+        crate::commands::MISSING_REPO_BRAND
+    )
+}
+
 fn read_doc(runtime: &Runtime) -> Result<DocumentMut, String> {
+    if !runtime.is_configured() || !runtime.repo_file_path().exists() {
+        return Err(missing_repo_error());
+    }
     let path = runtime.repo_file_path();
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     content
@@ -15,8 +31,48 @@ fn read_doc(runtime: &Runtime) -> Result<DocumentMut, String> {
 }
 
 fn write_doc(runtime: &Runtime, doc: &DocumentMut) -> Result<(), String> {
+    // Parse the rendered document before touching the file. Every write command
+    // edits an already-working config, so producing something the parser rejects
+    // is always a bug in the command; refusing the write keeps check/list usable
+    // and surfaces the fault instead of silently corrupting repo.toml.
+    let rendered = doc.to_string();
+    instckr_core::parse_config(&rendered).map_err(|e| format!("Invalid config: {e}"))?;
+
     let path = runtime.repo_file_path();
-    std::fs::write(&path, doc.to_string()).map_err(|e| e.to_string())
+    atomic_write(&path, rendered.as_bytes()).map_err(|e| e.to_string())
+}
+
+/// Write `contents` to `path` without ever leaving a half-written file behind.
+///
+/// `std::fs::write` truncates in place, so a crash or a full disk mid-write
+/// destroys the user's configuration. Writing to a sibling temp file and
+/// renaming makes the swap atomic on the same filesystem.
+fn atomic_write(path: &std::path::Path, contents: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "repo.toml".to_string());
+    // Include the pid so two processes cannot collide on the temp name.
+    let tmp = dir.join(format!(".{file_name}.{}.tmp", std::process::id()));
+
+    let result = (|| {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(contents)?;
+        // Flush to disk before the rename, otherwise a crash can leave the
+        // renamed file present but empty.
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, path)
+    })();
+
+    if result.is_err() {
+        // Best effort: never leave the temp file lying around in the data dir.
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 fn softwares_mut(doc: &mut DocumentMut) -> &mut ArrayOfTables {
@@ -131,12 +187,12 @@ fn custom_params_table(params: serde_json::Map<String, serde_json::Value>) -> Ta
                                         if is_empty_param(&pv) {
                                             continue;
                                         }
-                                        p_table[&pk] = Item::Value(serde_to_toml_value(&pv));
+                                        p_table[&pk] = Item::Value(json_to_typed_toml(&pk, &pv));
                                     }
                                     cond_table["params"] = Item::Table(p_table);
                                 }
                             } else {
-                                cond_table[&ck] = Item::Value(serde_to_toml_value(&cv));
+                                cond_table[&ck] = Item::Value(json_to_typed_toml(&ck, &cv));
                             }
                         }
                         if_aot.push(cond_table);
@@ -145,7 +201,7 @@ fn custom_params_table(params: serde_json::Map<String, serde_json::Value>) -> Ta
                 params_table["if"] = Item::ArrayOfTables(if_aot);
             }
         } else {
-            params_table[&key] = Item::Value(serde_to_toml_value(&val));
+            params_table[&key] = Item::Value(json_to_typed_toml(&key, &val));
         }
     }
     params_table
@@ -214,6 +270,45 @@ fn custom_in_use_softwares(doc: &DocumentMut, name: &str) -> Vec<String> {
     result
 }
 
+/// Whether the core declares this parameter name for any built-in source kind.
+///
+/// `param_type()` deliberately falls back to `String` for names it does not
+/// know, so it cannot be used alone to tell "declared as a string" from
+/// "unknown": treating the latter as a string would stop `arg3` or a
+/// custom-source key from ever being inferred as a number.
+fn is_declared_param(name: &str) -> bool {
+    static NAMES: std::sync::OnceLock<std::collections::HashSet<&'static str>> =
+        std::sync::OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        instckr_core::ALL_BUILTIN_KINDS
+            .iter()
+            .filter_map(|k| instckr_core::known_param_names_for(k))
+            .flatten()
+            .collect()
+    });
+    names.contains(name)
+}
+
+/// Convert a JSON value into a TOML value, honouring the *declared* type of a
+/// source parameter.
+///
+/// GUI text inputs always arrive as JSON strings, so a naive conversion has to
+/// guess the type from the text — which turned `"1"` into the integer `1` and
+/// corrupted string-valued parameters whose value merely looked numeric (a
+/// `version-regex` of `"1"`, for instance). The core publishes the expected
+/// type per parameter, so honour it; only fall back to inference for names the
+/// core does not declare (`arg<n>`, custom-source keys, header entries).
+fn json_to_typed_toml(param_name: impl AsRef<str>, val: &serde_json::Value) -> Value {
+    let name = param_name.as_ref();
+    if let serde_json::Value::String(text) = val
+        && is_declared_param(name)
+        && instckr_core::param_type(name) == instckr_core::ParamType::String
+    {
+        return Value::from(text.as_str());
+    }
+    serde_to_toml_value(val)
+}
+
 fn serde_to_toml_value(val: &serde_json::Value) -> Value {
     match val {
         serde_json::Value::String(s) => {
@@ -240,7 +335,7 @@ fn serde_to_toml_value(val: &serde_json::Value) -> Value {
         serde_json::Value::Object(obj) => {
             let mut inline = toml_edit::InlineTable::new();
             for (k, v) in obj {
-                inline.insert(k, serde_to_toml_value(v));
+                inline.insert(k, json_to_typed_toml(k, v));
             }
             Value::InlineTable(inline)
         }
@@ -609,7 +704,7 @@ pub async fn add_source(
         if is_empty_param(&val) {
             continue;
         }
-        source_table[&key] = Item::Value(serde_to_toml_value(&val));
+        source_table[&key] = Item::Value(json_to_typed_toml(&key, &val));
     }
     target[&kind] = Item::Table(source_table);
 
@@ -700,7 +795,7 @@ pub async fn update_source(
 
     let mut source_table = Table::new();
     for (key, val) in params {
-        source_table[&key] = Item::Value(serde_to_toml_value(&val));
+        source_table[&key] = Item::Value(json_to_typed_toml(&key, &val));
     }
     // Preserve reserved keys (download, download-url) that the frontend does not send
     if let Some(existing) = target.get(&kind).and_then(|i| i.as_table()) {
@@ -1012,7 +1107,7 @@ pub async fn add_custom_condition(
         if is_empty_param(v) {
             continue;
         }
-        inline.insert(k, serde_to_toml_value(v));
+        inline.insert(k, json_to_typed_toml(k, v));
     }
     conditional["params"] = Item::Value(Value::InlineTable(inline));
 
@@ -1183,7 +1278,7 @@ pub async fn set_config(
         if is_empty_param(&val) {
             continue;
         }
-        entry[&key] = Item::Value(serde_to_toml_value(&val));
+        entry[&key] = Item::Value(json_to_typed_toml(&key, &val));
     }
     write_doc(&rt, &doc)
 }
@@ -1772,4 +1867,69 @@ pub async fn set_download_entries(
     }
 
     write_doc(&rt, &doc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn as_toml(name: &str, value: serde_json::Value) -> String {
+        json_to_typed_toml(name, &value).to_string()
+    }
+
+    /// Regression: a text input always arrives as a JSON string, and the raw
+    /// conversion guessed the type from the text — so a string-valued parameter
+    /// whose value looked numeric was written as a number, and the config then
+    /// failed validation ("should be a string, got integer").
+    #[test]
+    fn declared_string_params_are_never_coerced_to_numbers_or_bools() {
+        for (name, text) in [
+            ("version-regex", "1"),
+            ("version-regex", "1.2.3"),
+            ("winget-id", "12345"),
+            ("repo", "1"),
+            ("json-path", "0"),
+        ] {
+            let out = as_toml(name, json!(text));
+            assert_eq!(
+                out,
+                format!("\"{text}\""),
+                "'{name}' must stay a string, got {out}"
+            );
+        }
+    }
+
+    #[test]
+    fn declared_bool_params_still_accept_true_and_false() {
+        // `include-prerelease` is declared as a Bool; the UI sends the string
+        // "true", which has to become a TOML boolean.
+        assert_eq!(as_toml("include-prerelease", json!("true")), "true");
+        assert_eq!(as_toml("entire-tag", json!("false")), "false");
+    }
+
+    #[test]
+    fn declared_number_params_still_accept_numbers() {
+        // `timeout` and `sha-length` declare a Number hint, so a numeric entry
+        // stays numeric.
+        assert_eq!(as_toml("timeout", json!("30")), "30");
+        assert_eq!(as_toml("sha-length", json!("12")), "12");
+    }
+
+    /// Names the core does not know (numbered `external-command` args, custom
+    /// source keys, header entries) keep the old inference, because there is no
+    /// declared type to honour.
+    #[test]
+    fn unknown_params_fall_back_to_inference() {
+        assert_eq!(as_toml("arg3", json!("7")), "7");
+        assert_eq!(as_toml("arg3", json!("true")), "true");
+        assert_eq!(as_toml("some-custom-key", json!("hello")), "\"hello\"");
+    }
+
+    #[test]
+    fn nested_containers_still_convert() {
+        let out = as_toml("headers", json!({"Referer": "https://example.com"}));
+        assert!(out.contains("Referer"), "{out}");
+        assert!(out.contains("https://example.com"), "{out}");
+    }
 }
