@@ -1,7 +1,7 @@
 {
     "productName": "Installer Updates Checker GUI",
     "version": "0.0.1",
-    "identifier": "com.instckr.app",
+    "identifier": "com.instckr.desktop",
     "build": {
         "frontendDist": "../../tauri-gui-frontend/dist",
         "devUrl": "http://localhost:1420",

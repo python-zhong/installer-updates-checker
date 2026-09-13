@@ -9,6 +9,31 @@ use crate::actions::filters;
 use instckr_core::Runtime;
 use instckr_core::RuntimeError;
 
+/// What acknowledging one entry actually did.
+///
+/// Kept as a pure classification so the reporting rule is testable without
+/// capturing terminal output: "the write happened" and "the baseline changed"
+/// are different questions, and conflating them is what made `refresh` print
+/// `Refreshed` for entries that were already current.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Acknowledgement {
+    /// The baseline moved from one version to another.
+    Updated,
+    /// No baseline existed; this is the first acknowledgement.
+    Initialized,
+    /// The stored baseline already equalled the checked version.
+    Unchanged,
+}
+
+/// Classify an acknowledgement from the previous baseline and the new version.
+fn classify_acknowledgement(previous: Option<&str>, current: &str) -> Acknowledgement {
+    match previous {
+        Some(p) if p == current => Acknowledgement::Unchanged,
+        Some(_) => Acknowledgement::Updated,
+        None => Acknowledgement::Initialized,
+    }
+}
+
 /// The "refresh" subcommand: copies entries from `current.db` into `local.db`.
 pub struct Refresh {
     quiet: bool,
@@ -73,12 +98,21 @@ impl Action for Refresh {
             filters::warn_unmatched(exclude, "exclude-id", &config.softwares);
         }
 
-        let mut count = 0u32;
+        // Three outcomes, counted separately. The write stays unconditional so a
+        // version that moved backwards still corrects `local.db`; what changed is
+        // the reporting, which used to label every entry "Refreshed" — including
+        // ones whose baseline already equalled the checked version.
+        #[derive(Default)]
+        struct Tally {
+            /// The baseline moved from one version to another.
+            updated: u32,
+            /// No baseline existed yet; this is the first acknowledgement.
+            initialized: u32,
+            /// Already at the checked version — nothing to acknowledge.
+            unchanged: u32,
+        }
+        let mut tally = Tally::default();
 
-        // Acknowledge every checked entry as the new baseline. This is
-        // deliberately not gated on `is_update_available`: a version that moved
-        // backwards (withdrawn release, wrong channel) must still be able to
-        // correct `local.db`, otherwise `list` reports a phantom update forever.
         for sw in &config.softwares {
             if self.is_sw_filtered(sw) {
                 continue;
@@ -95,7 +129,7 @@ impl Action for Refresh {
                         continue;
                     }
 
-                    let (current_version, last_check, _, download_urls, _) =
+                    let (current_version, last_check, local_version, download_urls, _) =
                         instckr_core::db_query::fetch_source_info(
                             &current_db,
                             &local_db,
@@ -110,6 +144,11 @@ impl Action for Refresh {
                         continue;
                     };
 
+                    // Classify before writing, while the previous baseline is
+                    // still known. Compared as text on purpose: only "is it a
+                    // different value" matters, not the version type.
+                    let outcome = classify_acknowledgement(local_version.as_deref(), v.as_str());
+
                     let ch_obj = instckr_core::Channel {
                         name: ch.name.clone(),
                         description: None,
@@ -123,13 +162,32 @@ impl Action for Refresh {
                         last_check.as_deref().unwrap_or(""),
                         download_urls.as_deref(),
                     )?;
-                    count += 1;
-                    if !self.quiet {
+
+                    let label = match outcome {
+                        Acknowledgement::Unchanged => {
+                            tally.unchanged += 1;
+                            None
+                        }
+                        Acknowledgement::Updated => {
+                            tally.updated += 1;
+                            Some("Refreshed".green().bold())
+                        }
+                        Acknowledgement::Initialized => {
+                            tally.initialized += 1;
+                            Some("Initialized".green().bold())
+                        }
+                    };
+
+                    if let Some(label) = label
+                        && !self.quiet
+                    {
                         println!(
-                            "{} {} {} - {}",
-                            "Refreshed".green().bold(),
+                            "{} {} {} - {} {} {}",
+                            label,
                             sw.name.bold(),
                             format!("({})", ch.name).dimmed(),
+                            local_version.as_deref().unwrap_or("-").bright_black(),
+                            "->".bright_black(),
                             v.magenta(),
                         );
                     }
@@ -138,7 +196,14 @@ impl Action for Refresh {
         }
 
         if !self.quiet {
-            println!("{} {} entries refreshed", "Done".green().bold(), count);
+            let mut parts = vec![format!("{} updated", tally.updated)];
+            if tally.initialized > 0 {
+                parts.push(format!("{} initialized", tally.initialized));
+            }
+            if tally.unchanged > 0 {
+                parts.push(format!("{} already current", tally.unchanged));
+            }
+            println!("{} {}", "Done".green().bold(), parts.join(", "));
         }
 
         Ok(())
@@ -248,5 +313,57 @@ repo = "owner/repo"
             "an unchecked entry must not be touched"
         );
         assert_eq!(urls, None);
+    }
+}
+
+#[cfg(test)]
+mod classification_tests {
+    use super::{Acknowledgement, classify_acknowledgement};
+
+    /// The bug this guards: an entry whose baseline already matched the checked
+    /// version was still announced as "Refreshed", so a refresh of ten
+    /// up-to-date softwares looked like ten updates.
+    #[test]
+    fn already_current_is_not_an_update() {
+        assert_eq!(
+            classify_acknowledgement(Some("2.0.0"), "2.0.0"),
+            Acknowledgement::Unchanged
+        );
+    }
+
+    #[test]
+    fn differing_baseline_is_an_update_including_downgrades() {
+        assert_eq!(
+            classify_acknowledgement(Some("1.0.0"), "2.0.0"),
+            Acknowledgement::Updated
+        );
+        // A withdrawn release moves the version backwards; it must still be
+        // reported (and written), otherwise `list` shows a phantom update.
+        assert_eq!(
+            classify_acknowledgement(Some("2.0.0"), "1.0.0"),
+            Acknowledgement::Updated
+        );
+    }
+
+    #[test]
+    fn no_previous_baseline_is_initialized_not_refreshed() {
+        assert_eq!(
+            classify_acknowledgement(None, "3.0.0"),
+            Acknowledgement::Initialized
+        );
+    }
+
+    /// `text`-typed sources store arbitrary text (e.g. "local file"); a change
+    /// in that text is still a change to the baseline.
+    #[test]
+    fn arbitrary_text_versions_compare_by_value() {
+        assert_eq!(
+            classify_acknowledgement(Some("local file"), "local file"),
+            Acknowledgement::Unchanged
+        );
+        assert_eq!(
+            classify_acknowledgement(Some("local file"), "remote file"),
+            Acknowledgement::Updated
+        );
     }
 }

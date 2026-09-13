@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Modal } from "../repository/BasicDialogs";
 import { SoftwareData } from "../repository/SourceParamsTable";
 
@@ -29,7 +30,10 @@ interface EntryInfo {
  * in a scraped URL is refused by the backend rather than launched by the OS.
  */
 async function openDownloadUrl(url: string) {
-    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    // Static import, unlike the `await import(...)` used for the other Tauri
+    // APIs: this one is a hard dependency of the feature (not an optional
+    // path), so a missing package should fail the bundle rather than only the
+    // click. Requires `npm install` after pulling a change that adds it.
     await openUrl(url);
 }
 
