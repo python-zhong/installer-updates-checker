@@ -20,7 +20,6 @@ interface EntryInfo {
     update_available: boolean;
 }
 
-
 /**
  * Open a fetched download URL in the user's browser.
  *
@@ -275,13 +274,16 @@ export default function SoftwareDetailsModal({
                                                                                 )}{" "}
                                                                                 <a
                                                                                     href={dl.url}
-                                                                                    onClick={(e) => {
+                                                                                    onClick={(
+                                                                                        e,
+                                                                                    ) => {
                                                                                         // Let modified clicks fall through to the webview
                                                                                         // (e.g. middle-click), but send plain clicks to the
                                                                                         // system browser.
                                                                                         if (
                                                                                             e.defaultPrevented ||
-                                                                                            e.button !== 0 ||
+                                                                                            e.button !==
+                                                                                                0 ||
                                                                                             e.metaKey ||
                                                                                             e.ctrlKey ||
                                                                                             e.shiftKey ||
@@ -290,7 +292,9 @@ export default function SoftwareDetailsModal({
                                                                                             return;
                                                                                         }
                                                                                         e.preventDefault();
-                                                                                        openDownloadUrl(dl.url).catch(
+                                                                                        openDownloadUrl(
+                                                                                            dl.url,
+                                                                                        ).catch(
                                                                                             () => {},
                                                                                         );
                                                                                     }}

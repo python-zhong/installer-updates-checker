@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect , useId} from "react";
+import { useState, useCallback, useEffect, useId } from "react";
 import { useTranslation } from "react-i18next";
 import ScrollableTable from "./ScrollableTable";
 import { useMenuBlocker } from "../hooks/useMenuBlocker";

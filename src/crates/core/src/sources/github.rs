@@ -15,11 +15,90 @@ use crate::sources::{CheckResult, Source};
 /// Override it to point at a GitHub Enterprise instance.
 const DEFAULT_API_BASE: &str = "https://api.github.com";
 
-/// Resolve the API key: check param first, fall back to the GH_TOKEN environment variable.
-fn resolve_api_key(api_key: Option<&str>) -> Option<String> {
-    api_key
-        .map(String::from)
-        .or_else(|| std::env::var("GH_TOKEN").ok())
+/// Resolve the API key for a GitHub host.
+///
+/// Precedence mirrors the `gh` CLI (`cli/go-gh`, `pkg/auth.tokenForHost`), which
+/// chooses variables by host rather than using a single global order:
+///
+/// | host                                      | order |
+/// | ----------------------------------------- | ----- |
+/// | github.com, `*.ghe.com`, github.localhost  | `GH_TOKEN`, then `GITHUB_TOKEN` |
+/// | anything else (GitHub Enterprise Server)   | `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, then `GH_TOKEN`, `GITHUB_TOKEN` |
+///
+/// One deliberate difference from `gh`: on an Enterprise host `gh` stops after
+/// the two `*_ENTERPRISE_TOKEN` variables, whereas this falls back to the public
+/// ones. The enterprise variables keep `gh`'s precedence, so a config that works
+/// with `gh` still works here; the fallback only exists so that pointing
+/// `base-url` at an Enterprise instance while authenticating with `GH_TOKEN`
+/// keeps working, which it did before this host-aware lookup existed. It is a
+/// compatibility tail, not part of `gh`'s contract.
+///
+/// An explicit `api-key` in the config always wins over the environment.
+///
+/// The environment is injected instead of read directly so the precedence can be
+/// unit tested without mutating the process environment, which would race with
+/// every other test running in the same binary.
+fn resolve_api_key_with(
+    api_key: Option<&str>,
+    base_url: &str,
+    env: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    if let Some(key) = api_key {
+        return Some(key.to_string());
+    }
+
+    if is_enterprise_host(base_url) {
+        env("GH_ENTERPRISE_TOKEN")
+            .or_else(|| env("GITHUB_ENTERPRISE_TOKEN"))
+            // Compatibility tail, see the doc comment above.
+            .or_else(|| env("GH_TOKEN"))
+            .or_else(|| env("GITHUB_TOKEN"))
+    } else {
+        env("GH_TOKEN").or_else(|| env("GITHUB_TOKEN"))
+    }
+}
+
+/// Whether `base_url` points somewhere other than github.com.
+///
+/// Only the hostname matters: `https://api.github.com`, `https://github.com` and
+/// a bare `github.com` are all the public API. This follows `gh`'s own
+/// `NormalizeHostname`, under which `*.github.com` and `*.ghe.com` (tenancy)
+/// count as public and `github.localhost` exists for local development.
+fn is_enterprise_host(base_url: &str) -> bool {
+    let with_scheme = if base_url.contains("://") {
+        base_url.to_string()
+    } else {
+        format!("https://{base_url}")
+    };
+    let Ok(parsed) = url::Url::parse(&with_scheme) else {
+        // Unparseable input: assume the public API rather than silently
+        // demanding enterprise-only variables.
+        return false;
+    };
+    let Some(host) = parsed.host_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+
+    if host == "github.com" || host.ends_with(".github.com") {
+        return false;
+    }
+    if host == "localhost" || host.ends_with(".localhost") {
+        return false;
+    }
+    if host == "ghe.com" || host.ends_with(".ghe.com") {
+        return false;
+    }
+    true
+}
+
+/// Resolve the API key for this source's configured host.
+///
+/// An empty variable counts as unset, matching `gh`'s `os.Getenv(name) != ""`
+/// check — otherwise an empty `GH_TOKEN` would shadow a valid `GITHUB_TOKEN`.
+fn resolve_api_key(api_key: Option<&str>, base_url: &str) -> Option<String> {
+    resolve_api_key_with(api_key, base_url, |name| {
+        std::env::var(name).ok().filter(|v| !v.is_empty())
+    })
 }
 
 /// Build HTTP headers for a GitHub API request, optionally including an Authorization header.
@@ -318,7 +397,7 @@ impl Source for GitHubRelease {
             .unwrap_or(DEFAULT_API_BASE)
             .trim_end_matches('/')
             .to_string();
-        let api_key = resolve_api_key(p.api_key.as_deref());
+        let api_key = resolve_api_key(p.api_key.as_deref(), &api_base);
         let timeout = p.timeout;
 
         Ok(Self {
@@ -501,7 +580,7 @@ impl Source for GitHubTag {
             .unwrap_or(DEFAULT_API_BASE)
             .trim_end_matches('/')
             .to_string();
-        let api_key = resolve_api_key(p.api_key.as_deref());
+        let api_key = resolve_api_key(p.api_key.as_deref(), &api_base);
         let timeout = p.timeout;
 
         Ok(Self {
@@ -623,7 +702,7 @@ impl Source for GitHubRepoArchive {
             .unwrap_or(DEFAULT_API_BASE)
             .trim_end_matches('/')
             .to_string();
-        let api_key = resolve_api_key(p.api_key.as_deref());
+        let api_key = resolve_api_key(p.api_key.as_deref(), &api_base);
         let timeout = p.timeout;
 
         let sha_length = p.sha_length.map(|n| n as usize).unwrap_or(12);
@@ -690,5 +769,153 @@ impl Source for GitHubRepoArchive {
             version,
             &json,
         )
+    }
+}
+
+#[cfg(test)]
+mod auth_tests {
+    use super::{is_enterprise_host, resolve_api_key_with};
+
+    /// Build a fake environment lookup. Mirrors the real reader, including its
+    /// "an empty variable is unset" rule, so the two cannot drift apart.
+    fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| (*v).to_string())
+                .filter(|v| !v.is_empty())
+        }
+    }
+
+    fn resolve(api_key: Option<&str>, base_url: &str, pairs: &[(&str, &str)]) -> Option<String> {
+        resolve_api_key_with(api_key, base_url, env(pairs))
+    }
+
+    // ── precedence on the public API (mirrors `gh`) ────────────────────────
+
+    #[test]
+    fn gh_token_wins_over_github_token() {
+        let got = resolve(
+            None,
+            "https://api.github.com",
+            &[("GH_TOKEN", "from-gh"), ("GITHUB_TOKEN", "from-github")],
+        );
+        assert_eq!(got.as_deref(), Some("from-gh"));
+    }
+
+    /// The point of the change: `GITHUB_TOKEN` alone now works, which is the
+    /// variable CI systems set by default.
+    #[test]
+    fn github_token_is_used_when_gh_token_is_absent() {
+        let got = resolve(None, "https://api.github.com", &[("GITHUB_TOKEN", "ci")]);
+        assert_eq!(got.as_deref(), Some("ci"));
+    }
+
+    /// An empty variable counts as unset, so an empty `GH_TOKEN` must not
+    /// shadow a real `GITHUB_TOKEN`.
+    #[test]
+    fn empty_gh_token_does_not_shadow_github_token() {
+        let got = resolve(
+            None,
+            "https://api.github.com",
+            &[("GH_TOKEN", ""), ("GITHUB_TOKEN", "ci")],
+        );
+        assert_eq!(got.as_deref(), Some("ci"));
+    }
+
+    #[test]
+    fn explicit_api_key_beats_every_variable() {
+        let got = resolve(
+            Some("from-config"),
+            "https://api.github.com",
+            &[("GH_TOKEN", "from-gh"), ("GITHUB_TOKEN", "from-github")],
+        );
+        assert_eq!(got.as_deref(), Some("from-config"));
+    }
+
+    #[test]
+    fn no_token_anywhere_resolves_to_none() {
+        assert_eq!(resolve(None, "https://api.github.com", &[]), None);
+    }
+
+    #[test]
+    fn alternates_of_the_public_host_behave_the_same() {
+        for base in [
+            "https://api.github.com",
+            "https://github.com",
+            "github.com",
+            "https://API.GITHUB.COM",
+            "https://uploads.github.com",
+            "https://acme.ghe.com", // tenancy instance
+        ] {
+            let got = resolve(None, base, &[("GITHUB_TOKEN", "ci"), ("GH_TOKEN", "gh")]);
+            assert_eq!(got.as_deref(), Some("gh"), "base_url {base}");
+        }
+    }
+
+    // ── enterprise hosts use their own variables ───────────────────────────
+
+    #[test]
+    fn enterprise_hosts_prefer_enterprise_variables() {
+        let got = resolve(
+            None,
+            "https://ghe.example.com/api/v3",
+            &[
+                ("GH_ENTERPRISE_TOKEN", "ent-gh"),
+                ("GITHUB_ENTERPRISE_TOKEN", "ent-github"),
+            ],
+        );
+        assert_eq!(got.as_deref(), Some("ent-gh"));
+    }
+
+    #[test]
+    fn enterprise_falls_back_to_github_enterprise_token() {
+        let got = resolve(
+            None,
+            "https://ghe.example.com",
+            &[("GITHUB_ENTERPRISE_TOKEN", "ent-github")],
+        );
+        assert_eq!(got.as_deref(), Some("ent-github"));
+    }
+
+    /// Enterprise variables are consulted before the public ones, so a config
+    /// that works with `gh` resolves to the same token here.
+    #[test]
+    fn enterprise_variables_outrank_public_ones_on_enterprise_hosts() {
+        let got = resolve(
+            None,
+            "https://ghe.example.com",
+            &[("GITHUB_ENTERPRISE_TOKEN", "ent"), ("GH_TOKEN", "public")],
+        );
+        assert_eq!(got.as_deref(), Some("ent"));
+    }
+
+    /// Documented difference from `gh`: rather than failing outright when only a
+    /// public token is set, fall back to it. This keeps setups that authenticate
+    /// to an Enterprise host with `GH_TOKEN` working, which they did before the
+    /// lookup became host-aware.
+    #[test]
+    fn enterprise_host_falls_back_to_public_tokens_as_a_compatibility_tail() {
+        let got = resolve(
+            None,
+            "https://ghe.example.com",
+            &[("GH_TOKEN", "public"), ("GITHUB_TOKEN", "ci")],
+        );
+        assert_eq!(got.as_deref(), Some("public"));
+    }
+
+    #[test]
+    fn localhost_counts_as_public() {
+        assert!(!is_enterprise_host("https://github.localhost"));
+        assert!(!is_enterprise_host("http://localhost:3000"));
+    }
+
+    #[test]
+    fn unparseable_base_url_falls_back_to_the_public_rules() {
+        // Better to try the public variables than to demand enterprise-only ones.
+        let got = resolve(None, "not a url", &[("GITHUB_TOKEN", "ci")]);
+        assert_eq!(got.as_deref(), Some("ci"));
+        assert!(!is_enterprise_host("not a url"));
     }
 }

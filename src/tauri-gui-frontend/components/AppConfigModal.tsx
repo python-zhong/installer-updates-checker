@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef , useId} from "react";
+import { useEffect, useState, useRef, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../hooks/useTheme";
 import { useDialogA11y } from "../hooks/useDialogA11y";
@@ -123,7 +123,9 @@ export default function AppConfigModal({ open, onClose }: Props) {
                     gap: 20,
                 }}
             >
-                <h3 id={titleId} style={{ fontSize: 18, fontWeight: 700 }}>{t("common.appConfig")}</h3>
+                <h3 id={titleId} style={{ fontSize: 18, fontWeight: 700 }}>
+                    {t("common.appConfig")}
+                </h3>
 
                 {/* Theme */}
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

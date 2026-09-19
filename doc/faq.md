@@ -168,11 +168,20 @@ api-key = "ghp_xxxxxxxxxxxxxxxxxxxx"
 
 The key is used as a Bearer token in the `Authorization` header.
 
-Alternatively, you can set the `GH_TOKEN` environment variable. It will be used
-as a fallback when `api-key` is not specified in the config:
+Alternatively, set a token in the environment. It is used when `api-key` is not
+specified in the config. The variables and their precedence match the `gh` CLI:
+
+| Host                                      | Order                                                                             |
+| ----------------------------------------- | --------------------------------------------------------------------------------- |
+| github.com, `*.ghe.com`, github.localhost | `GH_TOKEN`, then `GITHUB_TOKEN`                                                   |
+| anything else (GitHub Enterprise Server)  | `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, then `GH_TOKEN`, `GITHUB_TOKEN` |
+
+`GITHUB_TOKEN` is the variable CI systems set by default, so a workflow that
+already exports it needs no extra configuration. An empty variable counts as
+unset, so an empty `GH_TOKEN` does not shadow a valid `GITHUB_TOKEN`.
 
 ```bash
-export GH_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"
+export GITHUB_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"   # or GH_TOKEN, which wins
 instckr check
 ```
 

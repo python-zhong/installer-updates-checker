@@ -251,15 +251,15 @@ version-in-url = '/(?P<version>[0-9.]+)/'
 
 从 GitHub 最新 Release 中获取版本信息。
 
-| 参数                 | 必需 | 默认值                   | 说明                                                                        |
-| -------------------- | ---- | ------------------------ | --------------------------------------------------------------------------- |
-| `repo`               | 是   | —                        | GitHub 仓库名，格式 `owner/repo`                                            |
-| `type`               | 是   | —                        | 要获取的发布数据类型。可选值：`"tag"`（发布标签）或 `"title"`（发布标题）。 |
-| `version-regex`      | 是   | —                        | 从 tag/title 中提取版本的正则表达式                                         |
-| `base-url`           | 否   | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub）                                    |
-| `api-key`            | 否   | —                        | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量         |
-| `include-prerelease` | 否   | `false`                  | 为 `true` 时，回退模式也会匹配预发布版；详见下方说明                        |
-| `timeout`            | 否   | `30`                     | HTTP 请求超时时间（秒）                                                     |
+| 参数                 | 必需 | 默认值                   | 说明                                                                                 |
+| -------------------- | ---- | ------------------------ | ------------------------------------------------------------------------------------ |
+| `repo`               | 是   | —                        | GitHub 仓库名，格式 `owner/repo`                                                     |
+| `type`               | 是   | —                        | 要获取的发布数据类型。可选值：`"tag"`（发布标签）或 `"title"`（发布标题）。          |
+| `version-regex`      | 是   | —                        | 从 tag/title 中提取版本的正则表达式                                                  |
+| `base-url`           | 否   | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub）                                             |
+| `api-key`            | 否   | —                        | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` / `GITHUB_TOKEN` 环境变量 |
+| `include-prerelease` | 否   | `false`                  | 为 `true` 时，回退模式也会匹配预发布版；详见下方说明                                 |
+| `timeout`            | 否   | `30`                     | HTTP 请求超时时间（秒）                                                              |
 
 ```toml
 [softwares.sources.github-release]
@@ -277,14 +277,14 @@ version-regex = '(?P<version>.+)'
 
 获取 GitHub 仓库最新 commit 的 SHA（用于追踪开发版）。
 
-| 参数         | 必需 | 默认值                   | 说明                                                |
-| ------------ | ---- | ------------------------ | --------------------------------------------------- |
-| `repo`       | 是   | —                        | GitHub 仓库名，格式 `owner/repo`                    |
-| `branch`     | 否   | 默认分支                 | 目标分支名                                          |
-| `sha-length` | 否   | `12`                     | 短 SHA 长度（范围 6–40）；例如 `7` 表示 7 位 SHA    |
-| `base-url`   | 否   | `https://api.github.com` | GitHub API 基础 URL                                 |
-| `api-key`    | 否   | —                        | GitHub API 密钥；未设置时回退到 `GH_TOKEN` 环境变量 |
-| `timeout`    | 否   | `30`                     | HTTP 请求超时时间（秒）                             |
+| 参数         | 必需 | 默认值                   | 说明                                                                 |
+| ------------ | ---- | ------------------------ | -------------------------------------------------------------------- |
+| `repo`       | 是   | —                        | GitHub 仓库名，格式 `owner/repo`                                     |
+| `branch`     | 否   | 默认分支                 | 目标分支名                                                           |
+| `sha-length` | 否   | `12`                     | 短 SHA 长度（范围 6–40）；例如 `7` 表示 7 位 SHA                     |
+| `base-url`   | 否   | `https://api.github.com` | GitHub API 基础 URL                                                  |
+| `api-key`    | 否   | —                        | GitHub API 密钥；未设置时回退到 `GH_TOKEN` / `GITHUB_TOKEN` 环境变量 |
+| `timeout`    | 否   | `30`                     | HTTP 请求超时时间（秒）                                              |
 
 ```toml
 [softwares.sources.github-repo]
@@ -296,13 +296,13 @@ branch = "main"
 
 从 GitHub 仓库的 git tag 中获取版本信息。适用于项目打了 tag 但未使用 GitHub Releases 的情况。
 
-| 参数            | 必需 | 默认值                   | 说明                                                                |
-| --------------- | ---- | ------------------------ | ------------------------------------------------------------------- |
-| `repo`          | 是   | —                        | GitHub 仓库名，格式 `owner/repo`                                    |
-| `version-regex` | 是   | —                        | 从 tag 名提取版本的正则表达式                                       |
-| `base-url`      | 否   | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub）                            |
-| `api-key`       | 否   | —                        | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` 环境变量 |
-| `timeout`       | 否   | `30`                     | HTTP 请求超时时间（秒）                                             |
+| 参数            | 必需 | 默认值                   | 说明                                                                                 |
+| --------------- | ---- | ------------------------ | ------------------------------------------------------------------------------------ |
+| `repo`          | 是   | —                        | GitHub 仓库名，格式 `owner/repo`                                                     |
+| `version-regex` | 是   | —                        | 从 tag 名提取版本的正则表达式                                                        |
+| `base-url`      | 否   | `https://api.github.com` | GitHub API 基础 URL（用于自托管 GitHub）                                             |
+| `api-key`       | 否   | —                        | GitHub API 密钥（提高速率限制）；未设置时回退到 `GH_TOKEN` / `GITHUB_TOKEN` 环境变量 |
+| `timeout`       | 否   | `30`                     | HTTP 请求超时时间（秒）                                                              |
 
 ```toml
 [softwares.sources.github-tag]

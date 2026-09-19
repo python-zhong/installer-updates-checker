@@ -256,15 +256,15 @@ version-in-url = '/(?P<version>[0-9.]+)/'
 
 Fetches version info from the latest GitHub Release.
 
-| Parameter            | Required | Default                  | Description                                                                                 |
-| -------------------- | -------- | ------------------------ | ------------------------------------------------------------------------------------------- |
-| `repo`               | Yes      | —                        | GitHub repository, format `owner/repo`                                                      |
-| `type`               | Yes      | —                        | Type of release data to fetch. Allowed: `"tag"` (release tag) or `"title"` (release title). |
-| `version-regex`      | Yes      | —                        | Regex to extract version from tag/title                                                     |
-| `base-url`           | No       | `https://api.github.com` | GitHub API base URL (for self-hosted instances)                                             |
-| `api-key`            | No       | —                        | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var                   |
-| `include-prerelease` | No       | `false`                  | When `true`, also match pre-releases in the fallback; see notes below                       |
-| `timeout`            | No       | `30`                     | Timeout in seconds for HTTP requests                                                        |
+| Parameter            | Required | Default                  | Description                                                                                     |
+| -------------------- | -------- | ------------------------ | ----------------------------------------------------------------------------------------------- |
+| `repo`               | Yes      | —                        | GitHub repository, format `owner/repo`                                                          |
+| `type`               | Yes      | —                        | Type of release data to fetch. Allowed: `"tag"` (release tag) or `"title"` (release title).     |
+| `version-regex`      | Yes      | —                        | Regex to extract version from tag/title                                                         |
+| `base-url`           | No       | `https://api.github.com` | GitHub API base URL (for self-hosted instances)                                                 |
+| `api-key`            | No       | —                        | GitHub API token (increases rate limit); falls back to the `GH_TOKEN` / `GITHUB_TOKEN` env vars |
+| `include-prerelease` | No       | `false`                  | When `true`, also match pre-releases in the fallback; see notes below                           |
+| `timeout`            | No       | `30`                     | Timeout in seconds for HTTP requests                                                            |
 
 ```toml
 [softwares.sources.github-release]
@@ -282,14 +282,14 @@ version-regex = '(?P<version>.+)'
 
 Retrieves the latest commit SHA from a GitHub repository (useful for tracking development builds).
 
-| Parameter    | Required | Default                  | Description                                                 |
-| ------------ | -------- | ------------------------ | ----------------------------------------------------------- |
-| `repo`       | Yes      | —                        | GitHub repository, format `owner/repo`                      |
-| `branch`     | No       | Default branch           | Target branch name                                          |
-| `sha-length` | No       | `12`                     | Length of short SHA (range 6–40); e.g. `7` for a 7-char SHA |
-| `base-url`   | No       | `https://api.github.com` | GitHub API base URL                                         |
-| `api-key`    | No       | —                        | GitHub API token; falls back to `GH_TOKEN` env var          |
-| `timeout`    | No       | `30`                     | Timeout in seconds for HTTP requests                        |
+| Parameter    | Required | Default                  | Description                                                              |
+| ------------ | -------- | ------------------------ | ------------------------------------------------------------------------ |
+| `repo`       | Yes      | —                        | GitHub repository, format `owner/repo`                                   |
+| `branch`     | No       | Default branch           | Target branch name                                                       |
+| `sha-length` | No       | `12`                     | Length of short SHA (range 6–40); e.g. `7` for a 7-char SHA              |
+| `base-url`   | No       | `https://api.github.com` | GitHub API base URL                                                      |
+| `api-key`    | No       | —                        | GitHub API token; falls back to the `GH_TOKEN` / `GITHUB_TOKEN` env vars |
+| `timeout`    | No       | `30`                     | Timeout in seconds for HTTP requests                                     |
 
 ```toml
 [softwares.sources.github-repo]
@@ -301,13 +301,13 @@ branch = "main"
 
 Fetches git tags from a GitHub repository and extracts the version from the tag name. Useful when a project tags their repo but does not use GitHub Releases.
 
-| Parameter       | Required | Default                  | Description                                                               |
-| --------------- | -------- | ------------------------ | ------------------------------------------------------------------------- |
-| `repo`          | Yes      | —                        | GitHub repository, format `owner/repo`                                    |
-| `version-regex` | Yes      | —                        | Regex to extract version from the tag name                                |
-| `base-url`      | No       | `https://api.github.com` | GitHub API base URL (for self-hosted instances)                           |
-| `api-key`       | No       | —                        | GitHub API token (increases rate limit); falls back to `GH_TOKEN` env var |
-| `timeout`       | No       | `30`                     | Timeout in seconds for HTTP requests                                      |
+| Parameter       | Required | Default                  | Description                                                                                     |
+| --------------- | -------- | ------------------------ | ----------------------------------------------------------------------------------------------- |
+| `repo`          | Yes      | —                        | GitHub repository, format `owner/repo`                                                          |
+| `version-regex` | Yes      | —                        | Regex to extract version from the tag name                                                      |
+| `base-url`      | No       | `https://api.github.com` | GitHub API base URL (for self-hosted instances)                                                 |
+| `api-key`       | No       | —                        | GitHub API token (increases rate limit); falls back to the `GH_TOKEN` / `GITHUB_TOKEN` env vars |
+| `timeout`       | No       | `30`                     | Timeout in seconds for HTTP requests                                                            |
 
 ```toml
 [softwares.sources.github-tag]

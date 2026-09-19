@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef , useId} from "react";
+import React, { useState, useCallback, useEffect, useRef, useId } from "react";
 import { useTranslation } from "react-i18next";
 import ScrollableTable from "./ScrollableTable";
 import { useMenuBlocker } from "../hooks/useMenuBlocker";
@@ -351,7 +351,9 @@ export default function CheckUpdatesModal({ open, onClose }: Props) {
                     }}
                 >
                     <div>
-                        <h3 id={titleId} style={{ fontSize: 22, fontWeight: 700 }}>{t("check.title")}</h3>
+                        <h3 id={titleId} style={{ fontSize: 22, fontWeight: 700 }}>
+                            {t("check.title")}
+                        </h3>
                         <p style={{ color: "var(--text-dim)", fontSize: 14, marginTop: 4 }}>
                             {t("check.subtitle")}
                         </p>

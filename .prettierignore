@@ -9,3 +9,12 @@ src/crates/tauri-gui/gen/
 # Lockfiles are managed by their own tooling, not by prettier
 Cargo.lock
 package-lock.json
+
+# GitHub Actions workflows.
+#
+# `.prettierrc` sets tabWidth 4, so prettier reindents these from the 2-space
+# style used throughout GitHub's own documentation and examples. That is a
+# whole-file diff (159 changed lines here) which changes no semantics and makes
+# the workflow harder to compare against any example. Kept out of prettier's
+# scope deliberately; the files are plain YAML and stay readable either way.
+.github/workflows/

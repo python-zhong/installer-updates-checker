@@ -158,11 +158,20 @@ api-key = "ghp_xxxxxxxxxxxxxxxxxxxx"
 
 该 key 会作为 Bearer token 放在 `Authorization` 头部中。
 
-也可以设置 `GH_TOKEN` 环境变量。当 `api-key` 未在配置中指定时，
-会自动回退到环境变量：
+也可以在环境变量中设置令牌。当 `api-key` 未在配置中指定时会使用它。
+变量与优先级与 `gh` CLI 保持一致：
+
+| Host                                      | 顺序                                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------------------- |
+| github.com、`*.ghe.com`、github.localhost | `GH_TOKEN`，其次 `GITHUB_TOKEN`                                                   |
+| 其它（GitHub Enterprise Server）          | `GH_ENTERPRISE_TOKEN`、`GITHUB_ENTERPRISE_TOKEN`，其次 `GH_TOKEN`、`GITHUB_TOKEN` |
+
+`GITHUB_TOKEN` 是 CI 系统默认注入的变量，因此已在工作流中导出它的用户
+无需额外配置。空变量视为未设置，所以空的 `GH_TOKEN` 不会遮蔽有效的
+`GITHUB_TOKEN`。
 
 ```bash
-export GH_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"
+export GITHUB_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"   # 或 GH_TOKEN（优先级更高）
 instckr check
 ```
 
