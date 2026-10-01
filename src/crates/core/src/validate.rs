@@ -15,6 +15,31 @@ pub struct ValidationIssue {
     pub description: String,
 }
 
+impl ValidationIssue {
+    /// A human-readable prefix naming where the issue is, e.g.
+    /// `"software 'vim.vim', channel 'stable': "`.
+    ///
+    /// Returns an empty string when no location is known, so callers can always
+    /// concatenate it in front of [`ValidationIssue::description`].
+    pub fn location(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(ref sw) = self.software {
+            parts.push(format!("software '{sw}'"));
+        }
+        if let Some(ref ch) = self.channel {
+            parts.push(format!("channel '{ch}'"));
+        }
+        if let Some(ref src) = self.source {
+            parts.push(format!("source '{src}'"));
+        }
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!("{}: ", parts.join(", "))
+        }
+    }
+}
+
 /// Internal context carried through the validation call chain.
 struct Ctx {
     software: Option<String>,

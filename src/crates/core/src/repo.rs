@@ -25,26 +25,37 @@ pub enum SourceKind {
     Custom(String),
 }
 
+impl SourceKind {
+    /// Parse a source kind name.
+    ///
+    /// This never fails: an unrecognised name is a custom source and is carried
+    /// through as [`SourceKind::Custom`], which is what allows a config to
+    /// reference a `[[sources]]` definition.
+    pub fn parse_name(name: &str) -> Self {
+        match name {
+            "external-command" => Self::ExternalCommand,
+            "fixed-link" => Self::FixedLink,
+            "github-release" => Self::GitHubRelease,
+            "github-repo" => Self::GitHubRepoArchive,
+            "github-tag" => Self::GitHubTag,
+            "gitcode-release" => Self::GitCodeRelease,
+            "gitcode-repo" => Self::GitCodeRepoArchive,
+            "gitcode-tag" => Self::GitCodeTag,
+            "json" => Self::Json,
+            "sourceforge-release" => Self::SourceForgeRelease,
+            "webpage-script" => Self::WebPageScript,
+            "webpage-tag" => Self::WebPageTag,
+            "webpage-text" => Self::WebPageText,
+            "winget" => Self::WinGet,
+            _ => Self::Custom(name.to_string()),
+        }
+    }
+}
+
 impl FromStr for SourceKind {
     type Err = Void;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "external-command" => Ok(Self::ExternalCommand),
-            "fixed-link" => Ok(Self::FixedLink),
-            "github-release" => Ok(Self::GitHubRelease),
-            "github-repo" => Ok(Self::GitHubRepoArchive),
-            "github-tag" => Ok(Self::GitHubTag),
-            "gitcode-release" => Ok(Self::GitCodeRelease),
-            "gitcode-repo" => Ok(Self::GitCodeRepoArchive),
-            "gitcode-tag" => Ok(Self::GitCodeTag),
-            "json" => Ok(Self::Json),
-            "sourceforge-release" => Ok(Self::SourceForgeRelease),
-            "webpage-script" => Ok(Self::WebPageScript),
-            "webpage-tag" => Ok(Self::WebPageTag),
-            "webpage-text" => Ok(Self::WebPageText),
-            "winget" => Ok(Self::WinGet),
-            _ => Ok(Self::Custom(s.to_string())),
-        }
+        Ok(Self::parse_name(s))
     }
 }
 
@@ -84,6 +95,19 @@ impl FromStr for ParamCondition {
             "arg-exists" => Ok(Self::Exists),
             "arg-not-exist" => Ok(Self::NotExist),
             _ => Err(RuntimeError::UnknownCondition(s.to_string())),
+        }
+    }
+}
+
+impl ParamCondition {
+    /// The spelling used in `repo.toml` (`arg-exists` / `arg-not-exist`).
+    ///
+    /// Frontends that accept shorter flags must convert before writing, or the
+    /// file they produce will not parse.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Exists => "arg-exists",
+            Self::NotExist => "arg-not-exist",
         }
     }
 }

@@ -1,31 +1,19 @@
-use std::collections::HashSet;
-
 use anstream::println;
 use async_trait::async_trait;
 use colored::Colorize;
 
 use crate::actions::Action;
 use crate::cli::ShowFormat;
-use instckr_core::Runtime;
-use instckr_core::RuntimeError;
-use instckr_core::Software;
-use instckr_core::version;
+use instckr_core::show::{channel_description, channel_has_update, group_by_channel};
+use instckr_core::{Runtime, RuntimeError, ShowEntry, Software, version};
 
 /// The "show" subcommand: displays detailed info for a single software by id.
+///
+/// Collection and channel grouping come from `instckr_core::show`; only the text
+/// and JSON renderings live here.
 pub struct Show {
     id: String,
     format: ShowFormat,
-}
-
-struct SourceEntry {
-    channel_name: String,
-    source_name: String,
-    version_info: Option<String>,
-    last_check: Option<String>,
-    local_version: Option<String>,
-    download_urls: Option<String>,
-    version_type: String,
-    instance_description: Option<String>,
 }
 
 impl Show {
@@ -33,85 +21,8 @@ impl Show {
         Self { id, format }
     }
 
-    /// Collect all source entries for the given software.
-    fn collect_entries(
-        current_db: &instckr_core::SoftwareInfoDB,
-        local_db: &instckr_core::SoftwareInfoDB,
-        sw: &Software,
-    ) -> Result<Vec<SourceEntry>, RuntimeError> {
-        fn desc_from_params(
-            ch_sources: &instckr_core::SourceConfig,
-            sw_sources: &instckr_core::SourceConfig,
-            sk: &instckr_core::SourceKind,
-        ) -> Option<String> {
-            // Channel-level description takes priority over software-level
-            let lookup = |sc: &instckr_core::SourceConfig| {
-                sc.get(sk)
-                    .and_then(|p| p.get("description"))
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.is_empty())
-                    .map(|s| s.to_string())
-            };
-            lookup(ch_sources).or_else(|| lookup(sw_sources))
-        }
-
-        let mut entries = Vec::new();
-        for ch in &sw.channels {
-            let mut seen = HashSet::new();
-            for sk in ch.sources.keys().chain(sw.source_configs.keys()) {
-                if !seen.insert(sk) {
-                    continue;
-                }
-                let (version_info, last_check, local_version, download_urls, version_type) =
-                    instckr_core::db_query::fetch_source_info(
-                        current_db, local_db, sw, &ch.name, sk,
-                    )?;
-                entries.push(SourceEntry {
-                    channel_name: ch.name.clone(),
-                    source_name: sk.to_string(),
-                    version_info,
-                    last_check,
-                    local_version,
-                    download_urls,
-                    version_type,
-                    instance_description: desc_from_params(&ch.sources, &sw.source_configs, sk),
-                });
-            }
-        }
-        Ok(entries)
-    }
-
-    /// Group entries by channel, in the order the channels are declared in
-    /// `repo.toml`.
-    ///
-    /// Driving the display from the configuration rather than from the order of
-    /// `entries` is what keeps this order correct: the caller used to sort
-    /// entries by `last_check` first, which reordered the channels by whenever
-    /// they happened to have been checked.
-    ///
-    /// Every configured channel is returned, including ones with no sources, so
-    /// an empty channel renders in its declared position rather than being
-    /// appended at the end. Entries whose channel is not configured are dropped;
-    /// `collect_entries` only emits configured channels, so that cannot normally
-    /// happen.
-    fn group_by_channel<'a>(
-        sw: &'a Software,
-        entries: &'a [SourceEntry],
-    ) -> Vec<(&'a str, Vec<&'a SourceEntry>)> {
-        sw.channels
-            .iter()
-            .map(|ch| {
-                let for_channel: Vec<&SourceEntry> = entries
-                    .iter()
-                    .filter(|e| e.channel_name == ch.name)
-                    .collect();
-                (ch.name.as_str(), for_channel)
-            })
-            .collect()
-    }
-
     /// Render output as colored human-readable text.
-    fn output_text(&self, sw: &Software, entries: &[SourceEntry]) {
+    fn output_text(&self, sw: &Software, entries: &[ShowEntry]) {
         println!("{} {} [{}]", "Name:".bold(), sw.name, sw.id.cyan());
         if let Some(ref d) = sw.description
             && !d.is_empty()
@@ -130,15 +41,10 @@ impl Show {
         let ch_desc: std::collections::HashMap<&str, &str> = sw
             .channels
             .iter()
-            .filter_map(|ch| {
-                ch.description
-                    .as_deref()
-                    .filter(|d| !d.is_empty())
-                    .map(|d| (ch.name.as_str(), d))
-            })
+            .filter_map(|ch| channel_description(ch).map(|d| (ch.name.as_str(), d)))
             .collect();
 
-        for (ch_name, channel_entries) in Self::group_by_channel(sw, entries) {
+        for (ch_name, channel_entries) in group_by_channel(sw, entries) {
             // Channel header line
             if let Some(d) = ch_desc.get(ch_name) {
                 println!(
@@ -151,14 +57,7 @@ impl Show {
             }
 
             // Report an update if any source in this channel has one.
-            let ch_has_update = channel_entries.iter().any(|e| {
-                instckr_core::is_update_available(
-                    e.version_info.as_deref(),
-                    e.local_version.as_deref(),
-                    &e.version_type,
-                )
-            });
-            if ch_has_update {
+            if channel_has_update(&channel_entries) {
                 println!("        {}", "(update available)".bright_black());
             }
 
@@ -179,7 +78,7 @@ impl Show {
                 println!(
                     "            {} {}",
                     "Version Type:".bold(),
-                    Self::type_label(&entry.version_type)
+                    version::type_label(&entry.version_type)
                 );
 
                 if let Some(ref ver) = entry.version_info {
@@ -229,18 +128,8 @@ impl Show {
         }
     }
 
-    /// Format the version-type label for display.
-    fn type_label(ty: &str) -> &str {
-        match ty {
-            version::TYPE_DOTTED => "dotted",
-            version::TYPE_DATETIME => "datetime",
-            version::TYPE_DATE => "date",
-            _ => "text",
-        }
-    }
-
     /// Render output as a JSON object.
-    fn output_json(&self, sw: &Software, entries: &[SourceEntry]) {
+    fn output_json(&self, sw: &Software, entries: &[ShowEntry]) {
         let ch_desc: std::collections::HashMap<&str, &str> = sw
             .channels
             .iter()
@@ -249,7 +138,7 @@ impl Show {
 
         let mut channels: Vec<serde_json::Value> = Vec::new();
 
-        for (ch_name, channel_entries) in Self::group_by_channel(sw, entries) {
+        for (ch_name, channel_entries) in group_by_channel(sw, entries) {
             // A channel with no sources carries no information in the JSON form,
             // where an empty array would be noise. The text form does show it,
             // since seeing that the channel exists is the point there.
@@ -327,15 +216,8 @@ impl Action for Show {
         };
 
         let current_db = runtime.load_database("current.db")?;
-        current_db.create_tables()?;
-
         let local_db = runtime.load_database("local.db")?;
-        local_db.create_tables()?;
-
-        // Deliberately not sorted: both renderers walk the channels in the order
-        // `repo.toml` declares them, so entries keep the order `collect_entries`
-        // produced. Sorting by `last_check` here is what used to reorder them.
-        let entries = Self::collect_entries(&current_db, &local_db, sw)?;
+        let entries = instckr_core::collect_show_entries(&current_db, &local_db, sw)?;
 
         match self.format {
             ShowFormat::Text => self.output_text(sw, &entries),
@@ -343,97 +225,5 @@ impl Action for Show {
         }
 
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod order_tests {
-    use super::*;
-    use instckr_core::Channel;
-
-    fn software(channels: &[&str]) -> Software {
-        Software {
-            id: "s".into(),
-            name: "S".into(),
-            description: None,
-            channels: channels
-                .iter()
-                .map(|n| Channel {
-                    name: (*n).into(),
-                    description: None,
-                    sources: Default::default(),
-                })
-                .collect(),
-            source_configs: Default::default(),
-        }
-    }
-
-    fn entry(channel: &str, source: &str) -> SourceEntry {
-        SourceEntry {
-            channel_name: channel.into(),
-            source_name: source.into(),
-            version_info: None,
-            last_check: None,
-            local_version: None,
-            download_urls: None,
-            version_type: "dotted".into(),
-            instance_description: None,
-        }
-    }
-
-    /// The bug: `show` sorted entries by `last_check` before rendering, and both
-    /// renderers group consecutive entries by channel — so channels appeared in
-    /// the order they happened to be checked rather than the order they are
-    /// declared in `repo.toml`.
-    #[test]
-    fn channels_follow_repo_toml_order_not_entry_order() {
-        let sw = software(&["stable", "beta", "nightly"]);
-        // Deliberately reverse of the declared order, as the old sort produced.
-        let entries = vec![
-            entry("nightly", "github-release"),
-            entry("beta", "github-release"),
-            entry("stable", "github-release"),
-        ];
-
-        let grouped = Show::group_by_channel(&sw, &entries);
-        let names: Vec<&str> = grouped.iter().map(|(n, _)| *n).collect();
-        assert_eq!(names, vec!["stable", "beta", "nightly"]);
-    }
-
-    #[test]
-    fn sources_keep_their_within_channel_order() {
-        let sw = software(&["stable"]);
-        let entries = vec![entry("stable", "github-release"), entry("stable", "winget")];
-
-        let grouped = Show::group_by_channel(&sw, &entries);
-        let sources: Vec<&str> = grouped[0]
-            .1
-            .iter()
-            .map(|e| e.source_name.as_str())
-            .collect();
-        assert_eq!(sources, vec!["github-release", "winget"]);
-    }
-
-    /// A configured channel with no sources must stay in position rather than
-    /// being appended after the populated ones.
-    #[test]
-    fn empty_channels_keep_their_declared_position() {
-        let sw = software(&["first", "middle-empty", "last"]);
-        let entries = vec![entry("last", "github-release"), entry("first", "winget")];
-
-        let grouped = Show::group_by_channel(&sw, &entries);
-        let shape: Vec<(&str, usize)> = grouped.iter().map(|(n, e)| (*n, e.len())).collect();
-        assert_eq!(shape, vec![("first", 1), ("middle-empty", 0), ("last", 1)]);
-    }
-
-    #[test]
-    fn entries_for_unconfigured_channels_are_dropped() {
-        let sw = software(&["stable"]);
-        let entries = vec![entry("stable", "github-release"), entry("ghost", "winget")];
-
-        let grouped = Show::group_by_channel(&sw, &entries);
-        assert_eq!(grouped.len(), 1);
-        assert_eq!(grouped[0].0, "stable");
-        assert_eq!(grouped[0].1.len(), 1);
     }
 }

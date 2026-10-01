@@ -202,24 +202,9 @@ pub async fn set_app_config(app: tauri::AppHandle, config: AppConfig) -> Result<
 #[tauri::command]
 pub async fn create_repo_dir(state: State<'_, AppState>, path: String) -> Result<(), String> {
     let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
-    let dir = std::path::PathBuf::from(&path);
-    rt.set_data_dir(dir);
-    rt.create_data_dir().map_err(|e| e.to_string())?;
-
-    // Write a minimal template repo.toml
-    let repo_path = rt.repo_file_path();
-    if repo_path.exists() {
-        return Err("repo.toml already exists in this directory".to_string());
-    }
-    let template = concat!(
-        "# Installer Updates Checker — repo.toml\n",
-        "#\n",
-        "# This is a newly created configuration file.\n",
-        "# Add software entries below or use the Configuration page.\n",
-        "\n",
-        "[softwares]\n",
-    );
-    std::fs::write(&repo_path, template).map_err(|e| e.to_string())?;
-
+    rt.set_data_dir(std::path::PathBuf::from(&path));
+    // The CLI's `init` and this command must produce the same starting point;
+    // the template lives in the core so the two cannot drift.
+    instckr_core::init_repo(&rt).map_err(|e| e.to_string())?;
     Ok(())
 }

@@ -18,25 +18,6 @@ impl Validate {
         Self { format }
     }
 
-    /// Reconstruct a human-readable location prefix from structured fields.
-    fn location(issue: &ValidationIssue) -> String {
-        let mut parts: Vec<String> = Vec::new();
-        if let Some(ref sw) = issue.software {
-            parts.push(format!("software '{}'", sw));
-        }
-        if let Some(ref ch) = issue.channel {
-            parts.push(format!("channel '{}'", ch));
-        }
-        if let Some(ref src) = issue.source {
-            parts.push(format!("source '{}'", src));
-        }
-        if parts.is_empty() {
-            String::new()
-        } else {
-            format!("{}: ", parts.join(", "))
-        }
-    }
-
     fn output_text(&self, sw_count: usize, cs_count: usize, issues: &[ValidationIssue]) {
         println!("{}  repo.toml syntax is valid", "OK".green().bold());
         println!(
@@ -51,7 +32,7 @@ impl Validate {
         } else {
             println!("\nissues found:");
             for issue in issues {
-                println!("  {}{}", Self::location(issue), issue.description);
+                println!("  {}{}", issue.location(), issue.description);
             }
         }
     }

@@ -138,3 +138,17 @@ Helper scripts for use as `external-command` data sources live under
 ## How It Works
 
 See [doc/commands.md](doc/commands.md#how-it-works) for the workflow overview.
+
+## Project Layout
+
+The Rust code is a workspace of four crates. `instckr-core` is the library: it
+owns every shared behaviour and never writes to the terminal. The frontends are
+thin shells that parse input, call the core API, and render the results.
+
+| Crate                        | Role                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `src/crates/core`            | Library: config, sources, check/refresh pipelines, databases, `repo.toml` editing     |
+| `src/crates/cli`             | `instckr` CLI: argument parsing and terminal output                                   |
+| `src/crates/tauri-gui`       | Tauri desktop GUI: Tauri commands and dialogs over the core API                       |
+| `src/crates/macros`          | `#[derive(Param)]` support for source parameter metadata                              |
+

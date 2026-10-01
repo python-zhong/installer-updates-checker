@@ -14,6 +14,19 @@ pub const TYPE_DOTTED: &str = "dotted";
 pub const TYPE_DATE: &str = "date";
 pub const TYPE_DATETIME: &str = "datetime";
 
+/// The label to show for a version type.
+///
+/// Any value that is not one of the recognized types is reported as `text`,
+/// which is also what comparison falls back to.
+pub fn type_label(version_type: &str) -> &'static str {
+    match version_type {
+        TYPE_DOTTED => "dotted",
+        TYPE_DATETIME => "datetime",
+        TYPE_DATE => "date",
+        _ => "text",
+    }
+}
+
 /// Return the default version type for a source kind, given its raw configuration parameters.
 ///
 /// - `WinGet` → `"dotted"` (WinGet inherently returns dotted versions)

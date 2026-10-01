@@ -21,5 +21,4 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 toml.workspace = true
-toml_edit.workspace = true
 tauri-plugin-opener = "2"

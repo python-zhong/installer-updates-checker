@@ -1,62 +1,138 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+//! The check pipeline: query every configured source and store the results.
+//!
+//! [`perform_check`] is the single implementation used by every frontend. It is
+//! pure logic: it never writes to the terminal. Frontends either subscribe to
+//! [`CheckEvent`]s for live progress or just inspect the returned
+//! [`CheckSummary`].
+//!
+//! All frontends sharing this one pipeline matters: duplicated pipelines have
+//! already drifted once, and the version-type gate below was missing from one of
+//! them, so a check accepted data that made the next `list` fail.
+
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use tokio::sync::{Semaphore, mpsc};
 
 use crate::common::RuntimeError;
-use crate::repo::{Software, SourceConfig, SourceKind, TOMLTable, resolve_kind, resolve_sources};
+use crate::repo::{
+    Repository, Software, SourceConfig, SourceKind, TOMLTable, resolve_kind, resolve_sources,
+};
 use crate::runtime::Runtime;
 use crate::sources::{Source, dispatch_source};
 
 /// Filter criteria for a check run.
 #[derive(Debug, Default, Clone)]
 pub struct CheckFilters {
+    /// Comma-separated tokens; only the listed items are checked.
     pub exclude_ids: Option<String>,
+    /// Comma-separated tokens; everything except the listed items is checked.
     pub include_ids: Option<String>,
 }
 
-/// The result of checking a single source.
-#[derive(Debug, Clone)]
-pub struct SingleCheckResult {
+/// Identifies one source instance: a software, one of its channels, and one
+/// source kind configured on that channel (or on the software itself).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckItem {
     pub sw_id: String,
     pub sw_name: String,
     pub channel_name: String,
     pub source_kind: SourceKind,
+}
+
+/// The final outcome of checking one source instance.
+#[derive(Debug, Clone)]
+pub struct CheckItemResult {
+    pub item: CheckItem,
+    /// The version the source reported, when the check succeeded.
     pub version: Option<String>,
+    /// Why the check failed, when it did.
     pub error: Option<String>,
-    pub retryable: bool,
 }
 
 /// Summary of a complete check run.
 #[derive(Debug, Clone)]
 pub struct CheckSummary {
+    /// Every item the run attempted, including ones abandoned by cancellation
+    /// and ones whose source could not even be constructed.
+    pub total: u32,
+    /// Items that produced a version.
     pub success: u32,
+    /// Items that failed for good, including retries that were exhausted.
     pub failed: u32,
+    /// Items that were never completed because the run was cancelled.
+    pub cancelled: u32,
+    /// How many retry attempts were performed.
     pub total_retries: u32,
-    pub results: Vec<SingleCheckResult>,
+    /// One entry per item that reached a terminal state, in completion order.
+    pub results: Vec<CheckItemResult>,
 }
 
-/// Progress event emitted during a check run for live UI updates.
+/// A live progress event emitted by [`perform_check`].
+///
+/// Every variant is optional to consume: a frontend that only needs the final
+/// result can pass no channel and read [`CheckSummary`] instead.
 #[derive(Debug, Clone)]
-pub struct ProgressEvent {
-    pub total: u32,
-    pub sw_id: String,
-    pub sw_name: String,
-    pub channel_name: String,
-    pub source_kind: String,
-    /// "begin" | "checking" | "success" | "failed" | "retrying"
-    pub status: String,
-    pub version: Option<String>,
-    pub error: Option<String>,
+pub enum CheckEvent {
+    /// WinGet package indexes are being refreshed before checks start.
+    WingetFetching { count: u32 },
+    /// Source resolution finished; `total` checks will run.
+    Begin { total: u32 },
+    /// A check started. `attempt` is `0` for the first pass and `1..` for a
+    /// retry.
+    Started { item: CheckItem, attempt: u32 },
+    /// A check succeeded. `warnings` carries download-URL resolution problems.
+    Succeeded {
+        item: CheckItem,
+        version: String,
+        warnings: Vec<String>,
+    },
+    /// A check succeeded but reported a version that contradicts the source's
+    /// explicitly configured `version-type`. The value is rejected and not
+    /// stored; the source configuration needs fixing.
+    VersionRejected { item: CheckItem, error: String },
+    /// A check failed. `retries_left > 0` means it will be retried;
+    /// `attempt` is `0` for the first pass and `1..` for a retry.
+    Failed {
+        item: CheckItem,
+        error: String,
+        attempt: u32,
+        retries_left: u32,
+        total_retries: u32,
+    },
+    /// The run was cancelled: in-flight checks are abandoned and the results
+    /// collected so far are saved.
+    Cancelled,
+}
+
+/// Options for a check run.
+#[derive(Debug, Default)]
+pub struct CheckOptions {
+    pub filters: CheckFilters,
+    /// How many times a retryable failure is retried. `0` disables retries.
+    pub retry: u32,
+    /// Set by the frontend to request cancellation; checked between results and
+    /// while waiting for the next one, so a cancel is noticed promptly.
+    pub cancel: Option<Arc<AtomicBool>>,
+    /// Where to send live progress. `None` disables progress reporting.
+    pub events: Option<mpsc::UnboundedSender<CheckEvent>>,
+}
+
+/// Internal: a source instance queued (or waiting to be retried).
+struct PendingCheck {
+    item: CheckItem,
+    source: Box<dyn Source>,
+    /// The `version-type` this source *declares*, or the `"auto"` sentinel when
+    /// it declares none.
+    version_type: String,
+    params: TOMLTable,
 }
 
 /// Internal: a queued source check that failed and will be retried.
 struct RetryItem {
-    sw_name: String,
-    sw_id: String,
-    ch_name: String,
-    sk: SourceKind,
+    item: CheckItem,
     version_type: String,
     params: TOMLTable,
     retries_left: u32,
@@ -153,6 +229,57 @@ pub fn is_item_filtered(sw_id: &str, channel_name: &str, filters: &CheckFilters)
     false
 }
 
+/// Why a `--include-ids` / `--exclude-ids` token selects nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterTokenIssue {
+    /// A bare `:` — no id and no channel.
+    NoIdOrChannel,
+    /// `:stable` — a channel without the id it belongs to.
+    NoId,
+    /// `vim.vim:` or `vim.vim:stable:beta:` — an empty trailing channel.
+    TrailingColon,
+    /// `vim.vim::stable` — an empty channel between two separators.
+    EmptyChannel,
+    /// Well-formed, but no configured software or channel matches it.
+    NotFound,
+}
+
+/// Classify one raw filter token, or `None` when it is usable.
+///
+/// Empty entries from consecutive commas (e.g. `vim.vim,,other`) are not typos
+/// and are documented as silently ignored, so they classify as usable.
+pub fn classify_filter_token(token: &str, softwares: &[Software]) -> Option<FilterTokenIssue> {
+    let token = token.trim();
+    if token.is_empty() {
+        return None;
+    }
+    if token == ":" {
+        return Some(FilterTokenIssue::NoIdOrChannel);
+    }
+    if token.starts_with(':') {
+        return Some(FilterTokenIssue::NoId);
+    }
+    if token.ends_with(':') {
+        return Some(FilterTokenIssue::TrailingColon);
+    }
+    if token.split(':').skip(1).any(|part| part.trim().is_empty()) {
+        return Some(FilterTokenIssue::EmptyChannel);
+    }
+
+    // Matching mirrors the real filter semantics above: case-insensitive,
+    // exact id, `:`-separated channel list.
+    let (id, channels) = parse_filter_token(token);
+    let matched = softwares.iter().any(|sw| {
+        sw.id.eq_ignore_ascii_case(id)
+            && channels.is_none_or(|list| {
+                sw.channels
+                    .iter()
+                    .any(|ch| channel_list_matches(Some(list), &ch.name))
+            })
+    });
+    (!matched).then_some(FilterTokenIssue::NotFound)
+}
+
 /// Sentinel for "no explicit `version-type` in this source's configuration".
 pub const VERSION_TYPE_AUTO: &str = "auto";
 
@@ -200,89 +327,66 @@ pub fn check_configured_version_type(
     })
 }
 
-/// Perform a full check run: pre-scan winget caches, resolve sources, run concurrent checks,
-/// write results to DB, process retries, and return a summary.
+/// Perform a full check run and write the results to `current.db`.
 ///
-/// This function is pure logic with no terminal output. Callers (CLI, Tauri) are responsible
-/// for displaying progress or results.
+/// The run pre-scans WinGet caches, resolves every configured source, checks
+/// them concurrently (at most [`MAX_CONCURRENT_CHECKS`] at a time), retries
+/// transient failures, and flushes the collected versions in one transaction so
+/// an aborted run cannot leave the database partially updated.
+///
+/// Progress is reported through [`CheckOptions::events`]; cancellation through
+/// [`CheckOptions::cancel`], which is honoured between results and while waiting
+/// for the next one.
 pub async fn perform_check(
     runtime: &Runtime,
-    config: &crate::repo::Repository,
-    filters: CheckFilters,
-    retry: u32,
-    progress_tx: Option<mpsc::UnboundedSender<ProgressEvent>>,
-    cancel: Option<Arc<AtomicBool>>,
+    config: &Repository,
+    options: CheckOptions,
 ) -> Result<CheckSummary, RuntimeError> {
+    let CheckOptions {
+        filters,
+        retry,
+        cancel,
+        events,
+    } = options;
+
+    let emit = |event: CheckEvent| {
+        if let Some(tx) = &events {
+            let _ = tx.send(event);
+        }
+    };
+    let is_cancelled = || {
+        cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    };
+
     let mut db = runtime.load_database("current.db")?;
-    db.create_tables()?;
 
     // Version results are buffered and flushed in one transaction at the end,
     // so an aborted run cannot leave a partially updated database.
-    let mut pending: Vec<crate::database::VersionUpdate> = Vec::new();
+    let mut updates: Vec<crate::database::VersionUpdate> = Vec::new();
 
     let mut success = 0u32;
     let mut failed = 0u32;
+    let mut dispatch_failures = 0u32;
+    let mut completed = 0u32;
+    let mut total_retries = 0u32;
     let mut retry_queue: VecDeque<RetryItem> = VecDeque::new();
-    let mut results: Vec<SingleCheckResult> = Vec::new();
+    let mut results: Vec<CheckItemResult> = Vec::new();
 
-    // Pre-scan: collect unique WinGet source URLs and refresh caches
-    let mut winget_urls: HashMap<String, bool> = HashMap::new();
-    for sw in &config.softwares {
-        if is_sw_filtered(sw, &filters) {
-            continue;
-        }
-        for ch in &sw.channels {
-            if is_item_filtered(&sw.id, &ch.name, &filters) {
-                continue;
-            }
-            let resolved = resolve_sources(
-                &ch.sources,
-                &sw.source_configs,
-                &config.custom_sources,
-                &config.default_config,
-            )?;
-            for (sk, params) in &resolved {
-                if let SourceKind::WinGet = sk {
-                    let url = params
-                        .get("source-url")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("https://cdn.winget.microsoft.com/cache")
-                        .to_string();
-                    winget_urls.insert(url, true);
-                }
-            }
-        }
-    }
-    if !winget_urls.is_empty()
-        && let Some(ref tx) = progress_tx
-    {
-        let _ = tx.send(ProgressEvent {
-            total: 0,
-            sw_id: String::new(),
-            sw_name: String::new(),
-            channel_name: String::new(),
-            source_kind: String::new(),
-            status: "winget".to_string(),
-            version: None,
-            error: None,
+    // Pre-scan: collect unique WinGet source URLs and refresh their caches.
+    let winget_urls = collect_winget_urls(config, &filters)?;
+    if !winget_urls.is_empty() {
+        emit(CheckEvent::WingetFetching {
+            count: winget_urls.len() as u32,
         });
     }
-    for url in winget_urls.keys() {
+    for url in &winget_urls {
         crate::sources::winget::refresh_cache(runtime, url).await?;
     }
 
-    // Collect all check items with their metadata and resolved params.
-    struct CheckItem {
-        source: Box<dyn Source>,
-        sw_name: String,
-        sw_id: String,
-        ch_name: String,
-        sk: SourceKind,
-        version_type: String,
-        params: TOMLTable,
-    }
-
-    let mut items = Vec::new();
+    // Resolve every source instance into a queued check.
+    let mut items: Vec<PendingCheck> = Vec::new();
     for sw in &config.softwares {
         if is_sw_filtered(sw, &filters) {
             continue;
@@ -305,422 +409,354 @@ pub async fn perform_check(
                     continue;
                 }
 
+                let item = CheckItem {
+                    sw_id: sw.id.clone(),
+                    sw_name: sw.name.clone(),
+                    channel_name: ch.name.clone(),
+                    source_kind: original_sk.clone(),
+                };
                 let resolved_sk = resolve_kind(original_sk, &config.custom_sources)?;
                 let params = resolved.get(&resolved_sk).cloned().unwrap_or_default();
                 let source = match dispatch_source(&resolved_sk, &resolved) {
-                    Ok(s) => s,
+                    Ok(source) => source,
                     Err(e) => {
+                        // No `Started` for this one: the check never began. It
+                        // still counts as failed and appears in the summary.
                         failed += 1;
-                        results.push(SingleCheckResult {
-                            sw_id: sw.id.clone(),
-                            sw_name: sw.name.clone(),
-                            channel_name: ch.name.clone(),
-                            source_kind: original_sk.clone(),
+                        dispatch_failures += 1;
+                        emit(CheckEvent::Failed {
+                            item: item.clone(),
+                            error: e.to_string(),
+                            attempt: 0,
+                            retries_left: 0,
+                            total_retries: 0,
+                        });
+                        results.push(CheckItemResult {
+                            item,
                             version: None,
                             error: Some(e.to_string()),
-                            retryable: false,
                         });
                         continue;
                     }
                 };
-                items.push(CheckItem {
-                    source,
-                    sw_name: sw.name.clone(),
-                    sw_id: sw.id.clone(),
-                    ch_name: ch.name.clone(),
+                items.push(PendingCheck {
                     version_type: configured_version_type(&params).to_string(),
+                    item,
+                    source,
                     params,
-                    sk: original_sk.clone(),
                 });
             }
         }
     }
 
-    // Emit initial progress event with total count
-    let total = items.len() as u32;
-    if let Some(ref tx) = progress_tx {
-        let _ = tx.send(ProgressEvent {
-            total,
-            sw_id: String::new(),
-            sw_name: String::new(),
-            channel_name: String::new(),
-            source_kind: String::new(),
-            status: "begin".to_string(),
-            version: None,
-            error: None,
-        });
-    }
+    let resolved_total = items.len() as u32;
+    emit(CheckEvent::Begin {
+        total: resolved_total,
+    });
 
-    // Run all checks concurrently, limited by a semaphore.
-    let semaphore = Arc::new(Semaphore::new(10));
+    // Run all checks concurrently, limited by a semaphore so a large config does
+    // not open hundreds of connections at once.
+    let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_CHECKS));
     let mut join_set = tokio::task::JoinSet::new();
-    for item in items {
-        // Emit "checking" before spawning
-        if let Some(ref tx) = progress_tx {
-            let _ = tx.send(ProgressEvent {
-                total,
-                sw_id: item.sw_id.clone(),
-                sw_name: item.sw_name.clone(),
-                channel_name: item.ch_name.clone(),
-                source_kind: item.sk.to_string(),
-                status: "checking".to_string(),
-                version: None,
-                error: None,
-            });
-        }
-
-        let rt = runtime.clone();
-        let sem = semaphore.clone();
+    for check in items {
+        emit(CheckEvent::Started {
+            item: check.item.clone(),
+            attempt: 0,
+        });
+        let runtime = runtime.clone();
+        let semaphore = semaphore.clone();
         join_set.spawn(async move {
-            let _permit = sem.acquire().await.ok();
-            let result = item.source.check(&rt).await;
-            (result, item)
+            let _permit = semaphore.acquire().await.ok();
+            let result = check.source.check(&runtime).await;
+            (result, check)
         });
     }
 
-    let now = || chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+    loop {
+        // Check for cancellation before waiting for the next result, so a cancel
+        // that arrived while the previous result was processed stops the run
+        // immediately instead of after one more network round-trip.
+        if is_cancelled() {
+            break;
+        }
+        // Poll while waiting: a single source can take seconds to answer, and a
+        // cancel must not wait for the next result to be noticed.
+        let joined = tokio::select! {
+            joined = join_set.join_next() => joined,
+            () = tokio::time::sleep(CANCEL_POLL_INTERVAL) => continue,
+        };
+        let Some(joined) = joined else {
+            break;
+        };
 
-    while let Some(joined) = join_set.join_next().await {
-        let (result, item) = joined.map_err(|e| RuntimeError::TaskPanicked(e.to_string()))?;
+        let (result, check) = joined.map_err(|e| RuntimeError::TaskPanicked(e.to_string()))?;
+        let item = check.item;
 
         match result {
             Ok(check_result) => {
+                // A version that contradicts an explicit `version-type` must not
+                // reach the database: reporting it here names the culprit
+                // instead of letting the next `list` fail on stored garbage.
                 if let Err(e) = check_configured_version_type(
                     &item.sw_id,
-                    &item.ch_name,
-                    &item.sk,
-                    &item.version_type,
+                    &item.channel_name,
+                    &item.source_kind,
+                    &check.version_type,
                     &check_result.version,
                 ) {
-                    // Keep the bad value out of the database: reporting it here names the
-                    // culprit instead of letting the next `list` fail on stored garbage.
                     failed += 1;
-                    results.push(SingleCheckResult {
-                        sw_id: item.sw_id.clone(),
-                        sw_name: item.sw_name.clone(),
-                        channel_name: item.ch_name.clone(),
-                        source_kind: item.sk.clone(),
+                    completed += 1;
+                    emit(CheckEvent::VersionRejected {
+                        item: item.clone(),
+                        error: e.to_string(),
+                    });
+                    results.push(CheckItemResult {
+                        item,
                         version: None,
                         error: Some(e.to_string()),
-                        retryable: false,
                     });
-                    if let Some(ref tx) = progress_tx {
-                        let _ = tx.send(ProgressEvent {
-                            total,
-                            sw_id: item.sw_id.clone(),
-                            sw_name: item.sw_name.clone(),
-                            channel_name: item.ch_name.clone(),
-                            source_kind: item.sk.to_string(),
-                            status: "failed".to_string(),
-                            version: None,
-                            error: Some(e.to_string()),
-                        });
-                    }
                     continue;
                 }
+
+                let (version, update, warnings) = accept_result(&item, check.params, check_result)?;
                 success += 1;
-                let version = check_result.version.clone();
-                let metadata = check_result.metadata;
-                let (download_urls, dl_warnings) =
-                    crate::repo::format_download_urls(&item.params, &version, &metadata)
-                        .unwrap_or((None, Vec::new()));
-                for w in &dl_warnings {
-                    if let Some(ref tx) = progress_tx {
-                        let _ = tx.send(ProgressEvent {
-                            total,
-                            sw_id: item.sw_id.clone(),
-                            sw_name: item.sw_name.clone(),
-                            channel_name: item.ch_name.clone(),
-                            source_kind: item.sk.to_string(),
-                            status: "warning".to_string(),
-                            version: None,
-                            error: Some(w.clone()),
-                        });
-                    }
-                }
-
-                // Clone for progress event before moving
-                let p_sw_id = item.sw_id.clone();
-                let p_sw_name = item.sw_name.clone();
-                let p_ch_name = item.ch_name.clone();
-                let p_sk = item.sk.to_string();
-                let p_version = version.clone();
-
-                pending.push(crate::database::VersionUpdate {
-                    sw_id: item.sw_id.clone(),
-                    sw_name: item.sw_name.clone(),
-                    channel: item.ch_name.clone(),
-                    source: item.sk.clone(),
-                    version_info: version.clone(),
-                    last_check: now(),
-                    download_urls,
+                completed += 1;
+                updates.push(update);
+                emit(CheckEvent::Succeeded {
+                    item: item.clone(),
+                    version: version.clone(),
+                    warnings,
                 });
-                results.push(SingleCheckResult {
-                    sw_id: item.sw_id,
-                    sw_name: item.sw_name,
-                    channel_name: item.ch_name,
-                    source_kind: item.sk,
+                results.push(CheckItemResult {
+                    item,
                     version: Some(version),
                     error: None,
-                    retryable: false,
                 });
-
-                if let Some(ref tx) = progress_tx {
-                    let _ = tx.send(ProgressEvent {
-                        total,
-                        sw_id: p_sw_id,
-                        sw_name: p_sw_name,
-                        channel_name: p_ch_name,
-                        source_kind: p_sk,
-                        status: "success".to_string(),
-                        version: Some(p_version),
-                        error: None,
-                    });
-                }
             }
             Err(e) => {
-                let is_retryable = retry > 0 && e.is_retryable();
-
-                // Clone for progress event before item fields are moved
-                let p_sw_id = item.sw_id.clone();
-                let p_sw_name = item.sw_name.clone();
-                let p_ch_name = item.ch_name.clone();
-                let p_sk = item.sk.to_string();
-                let p_err = e.to_string();
-
-                if is_retryable {
+                if retry > 0 && e.is_retryable() {
+                    emit(CheckEvent::Failed {
+                        item: item.clone(),
+                        error: e.to_string(),
+                        attempt: 0,
+                        retries_left: retry,
+                        total_retries: retry,
+                    });
                     retry_queue.push_back(RetryItem {
-                        sw_name: item.sw_name,
-                        sw_id: item.sw_id,
-                        ch_name: item.ch_name,
-                        sk: item.sk,
-                        version_type: item.version_type,
-                        params: item.params,
+                        item,
+                        version_type: check.version_type,
+                        params: check.params,
                         retries_left: retry,
                         total_retries: retry,
                     });
                 } else {
                     failed += 1;
-                    results.push(SingleCheckResult {
-                        sw_id: item.sw_id,
-                        sw_name: item.sw_name,
-                        channel_name: item.ch_name,
-                        source_kind: item.sk,
-                        version: None,
-                        error: Some(p_err.clone()),
-                        retryable: false,
+                    completed += 1;
+                    emit(CheckEvent::Failed {
+                        item: item.clone(),
+                        error: e.to_string(),
+                        attempt: 0,
+                        retries_left: 0,
+                        total_retries: 0,
                     });
-                }
-
-                if let Some(ref tx) = progress_tx {
-                    let _ = tx.send(ProgressEvent {
-                        total,
-                        sw_id: p_sw_id,
-                        sw_name: p_sw_name,
-                        channel_name: p_ch_name,
-                        source_kind: p_sk,
-                        status: if is_retryable {
-                            "retrying".to_string()
-                        } else {
-                            "failed".to_string()
-                        },
+                    results.push(CheckItemResult {
+                        item,
                         version: None,
-                        error: Some(p_err),
+                        error: Some(e.to_string()),
                     });
                 }
             }
         }
+    }
 
-        // Check cancellation
-        if let Some(ref cancel) = cancel
-            && cancel.load(Ordering::Relaxed)
-        {
+    // Once cancelled, the results still in flight are abandoned and queued
+    // retries are dropped rather than started, so a cancel does not kick off new
+    // network work.
+    if is_cancelled() {
+        join_set.abort_all();
+        retry_queue.clear();
+        emit(CheckEvent::Cancelled);
+    }
+
+    // Process the retry queue (FIFO) — sequential, retries are rare.
+    while let Some(mut retry_item) = retry_queue.pop_front() {
+        if is_cancelled() {
+            emit(CheckEvent::Cancelled);
             break;
         }
-    }
 
-    // Discard retry queue if cancelled
-    if let Some(ref cancel) = cancel
-        && cancel.load(Ordering::Relaxed)
-    {
-        let _ = retry_queue.drain(..);
-    }
+        // 1-based number of this retry attempt for this item.
+        let attempt = retry_item.total_retries - retry_item.retries_left + 1;
+        total_retries += 1;
+        emit(CheckEvent::Started {
+            item: retry_item.item.clone(),
+            attempt,
+        });
 
-    // Process retry queue (FIFO)
-    let mut total_retries = 0u32;
-    while let Some(mut item) = retry_queue.pop_front() {
         let source = {
-            let resolved_sk = resolve_kind(&item.sk, &config.custom_sources)?;
+            let resolved_sk = resolve_kind(&retry_item.item.source_kind, &config.custom_sources)?;
             let mut cfg = SourceConfig::new();
-            cfg.insert(resolved_sk.clone(), item.params.clone());
+            cfg.insert(resolved_sk.clone(), retry_item.params.clone());
             dispatch_source(&resolved_sk, &cfg)?
         };
-        // Emit "retrying" before retry attempt
-        if let Some(ref tx) = progress_tx {
-            let _ = tx.send(ProgressEvent {
-                total,
-                sw_id: item.sw_id.clone(),
-                sw_name: item.sw_name.clone(),
-                channel_name: item.ch_name.clone(),
-                source_kind: item.sk.to_string(),
-                status: "checking".to_string(),
-                version: None,
-                error: None,
-            });
-        }
 
         match source.check(runtime).await {
             Ok(check_result) => {
                 if let Err(e) = check_configured_version_type(
-                    &item.sw_id,
-                    &item.ch_name,
-                    &item.sk,
-                    &item.version_type,
+                    &retry_item.item.sw_id,
+                    &retry_item.item.channel_name,
+                    &retry_item.item.source_kind,
+                    &retry_item.version_type,
                     &check_result.version,
                 ) {
-                    // Keep the bad value out of the database: reporting it here names the
-                    // culprit instead of letting the next `list` fail on stored garbage.
                     failed += 1;
-                    results.push(SingleCheckResult {
-                        sw_id: item.sw_id.clone(),
-                        sw_name: item.sw_name.clone(),
-                        channel_name: item.ch_name.clone(),
-                        source_kind: item.sk.clone(),
+                    completed += 1;
+                    emit(CheckEvent::VersionRejected {
+                        item: retry_item.item.clone(),
+                        error: e.to_string(),
+                    });
+                    results.push(CheckItemResult {
+                        item: retry_item.item,
                         version: None,
                         error: Some(e.to_string()),
-                        retryable: false,
                     });
-                    if let Some(ref tx) = progress_tx {
-                        let _ = tx.send(ProgressEvent {
-                            total,
-                            sw_id: item.sw_id.clone(),
-                            sw_name: item.sw_name.clone(),
-                            channel_name: item.ch_name.clone(),
-                            source_kind: item.sk.to_string(),
-                            status: "failed".to_string(),
-                            version: None,
-                            error: Some(e.to_string()),
-                        });
-                    }
                     continue;
                 }
+
+                let (version, update, warnings) =
+                    accept_result(&retry_item.item, retry_item.params, check_result)?;
                 success += 1;
-                let version = check_result.version.clone();
-                let metadata = check_result.metadata;
-                let (download_urls, dl_warnings) =
-                    crate::repo::format_download_urls(&item.params, &version, &metadata)
-                        .unwrap_or((None, Vec::new()));
-                for w in &dl_warnings {
-                    if let Some(ref tx) = progress_tx {
-                        let _ = tx.send(ProgressEvent {
-                            total,
-                            sw_id: item.sw_id.clone(),
-                            sw_name: item.sw_name.clone(),
-                            channel_name: item.ch_name.clone(),
-                            source_kind: item.sk.to_string(),
-                            status: "warning".to_string(),
-                            version: None,
-                            error: Some(w.clone()),
-                        });
-                    }
-                }
-
-                let p_sw_id = item.sw_id.clone();
-                let p_sw_name = item.sw_name.clone();
-                let p_ch_name = item.ch_name.clone();
-                let p_sk = item.sk.to_string();
-                let p_version = version.clone();
-
-                pending.push(crate::database::VersionUpdate {
-                    sw_id: item.sw_id.clone(),
-                    sw_name: item.sw_name.clone(),
-                    channel: item.ch_name.clone(),
-                    source: item.sk.clone(),
-                    version_info: version.clone(),
-                    last_check: now(),
-                    download_urls,
+                completed += 1;
+                updates.push(update);
+                emit(CheckEvent::Succeeded {
+                    item: retry_item.item.clone(),
+                    version: version.clone(),
+                    warnings,
                 });
-                results.push(SingleCheckResult {
-                    sw_id: item.sw_id,
-                    sw_name: item.sw_name,
-                    channel_name: item.ch_name,
-                    source_kind: item.sk,
+                results.push(CheckItemResult {
+                    item: retry_item.item,
                     version: Some(version),
                     error: None,
-                    retryable: false,
                 });
-
-                if let Some(ref tx) = progress_tx {
-                    let _ = tx.send(ProgressEvent {
-                        total,
-                        sw_id: p_sw_id,
-                        sw_name: p_sw_name,
-                        channel_name: p_ch_name,
-                        source_kind: p_sk,
-                        status: "success".to_string(),
-                        version: Some(p_version),
-                        error: None,
-                    });
-                }
             }
             Err(e) => {
-                total_retries += 1;
-                item.retries_left -= 1;
-
-                let p_sw_id = item.sw_id.clone();
-                let p_sw_name = item.sw_name.clone();
-                let p_ch_name = item.ch_name.clone();
-                let p_sk = item.sk.to_string();
-                let p_err = e.to_string();
-                let has_more_retries = item.retries_left > 0;
-
-                if has_more_retries {
-                    retry_queue.push_back(item);
+                retry_item.retries_left -= 1;
+                if retry_item.retries_left > 0 {
+                    emit(CheckEvent::Failed {
+                        item: retry_item.item.clone(),
+                        error: e.to_string(),
+                        attempt,
+                        retries_left: retry_item.retries_left,
+                        total_retries: retry_item.total_retries,
+                    });
+                    retry_queue.push_back(retry_item);
                 } else {
                     failed += 1;
-                    results.push(SingleCheckResult {
-                        sw_id: item.sw_id,
-                        sw_name: item.sw_name,
-                        channel_name: item.ch_name,
-                        source_kind: item.sk,
+                    completed += 1;
+                    emit(CheckEvent::Failed {
+                        item: retry_item.item.clone(),
+                        error: e.to_string(),
+                        attempt,
+                        retries_left: 0,
+                        total_retries: retry_item.total_retries,
+                    });
+                    results.push(CheckItemResult {
+                        item: retry_item.item,
                         version: None,
                         error: Some(format!(
                             "{e} (all {} retries exhausted)",
-                            item.total_retries
+                            retry_item.total_retries
                         )),
-                        retryable: false,
-                    });
-                }
-
-                if let Some(ref tx) = progress_tx {
-                    let _ = tx.send(ProgressEvent {
-                        total,
-                        sw_id: p_sw_id,
-                        sw_name: p_sw_name,
-                        channel_name: p_ch_name,
-                        source_kind: p_sk,
-                        status: if has_more_retries {
-                            "retrying".to_string()
-                        } else {
-                            "failed".to_string()
-                        },
-                        version: None,
-                        error: Some(p_err),
                     });
                 }
             }
         }
     }
 
-    db.apply_updates(&pending)?;
+    db.apply_updates(&updates)?;
     db.remove_unused(&config.softwares)?;
 
+    let cancelled = resolved_total.saturating_sub(completed);
     Ok(CheckSummary {
+        total: resolved_total + dispatch_failures,
         success,
         failed,
+        cancelled,
         total_retries,
         results,
     })
+}
+
+/// How many source checks may run at the same time.
+pub const MAX_CONCURRENT_CHECKS: usize = 10;
+
+/// How often cancellation is polled while waiting for the next check result.
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(200);
+
+/// Timestamp format shared by every database write.
+fn now() -> String {
+    chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
+}
+
+/// Turn a successful source answer into a database update plus its warnings.
+///
+/// Download-URL resolution failures are warnings, not failures: the version is
+/// still usable, only the download link is missing.
+fn accept_result(
+    item: &CheckItem,
+    params: TOMLTable,
+    check_result: crate::sources::CheckResult,
+) -> Result<(String, crate::database::VersionUpdate, Vec<String>), RuntimeError> {
+    let version = check_result.version;
+    let (download_urls, warnings) =
+        crate::repo::format_download_urls(&params, &version, &check_result.metadata)
+            .unwrap_or((None, Vec::new()));
+    let update = crate::database::VersionUpdate {
+        sw_id: item.sw_id.clone(),
+        sw_name: item.sw_name.clone(),
+        channel: item.channel_name.clone(),
+        source: item.source_kind.clone(),
+        version_info: version.clone(),
+        last_check: now(),
+        download_urls,
+    };
+    Ok((version, update, warnings))
+}
+
+/// Collect the distinct WinGet index URLs a run needs.
+fn collect_winget_urls(
+    config: &Repository,
+    filters: &CheckFilters,
+) -> Result<HashSet<String>, RuntimeError> {
+    let mut urls = HashSet::new();
+    for sw in &config.softwares {
+        if is_sw_filtered(sw, filters) {
+            continue;
+        }
+        for ch in &sw.channels {
+            if is_item_filtered(&sw.id, &ch.name, filters) {
+                continue;
+            }
+            let resolved = resolve_sources(
+                &ch.sources,
+                &sw.source_configs,
+                &config.custom_sources,
+                &config.default_config,
+            )?;
+            for (sk, params) in &resolved {
+                if let SourceKind::WinGet = sk {
+                    urls.insert(
+                        params
+                            .get("source-url")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("https://cdn.winget.microsoft.com/cache")
+                            .to_string(),
+                    );
+                }
+            }
+        }
+    }
+    Ok(urls)
 }
 
 #[cfg(test)]
@@ -838,6 +874,81 @@ mod tests {
         assert!(!is_item_filtered("firefox", "stable", &f));
         assert!(!is_item_filtered("chrome", "stable", &f));
         assert!(is_item_filtered("edge", "stable", &f));
+    }
+
+    // ── filter token classification ─────────────────────────────────────
+
+    fn configured_softwares() -> Vec<Software> {
+        vec![Software {
+            id: "vim.vim".into(),
+            name: "Vim".into(),
+            description: None,
+            channels: vec![
+                crate::repo::Channel {
+                    name: "stable".into(),
+                    description: None,
+                    sources: Default::default(),
+                },
+                crate::repo::Channel {
+                    name: "beta".into(),
+                    description: None,
+                    sources: Default::default(),
+                },
+            ],
+            source_configs: Default::default(),
+        }]
+    }
+
+    #[test]
+    fn malformed_filter_tokens_are_classified() {
+        let softwares = configured_softwares();
+        assert_eq!(
+            classify_filter_token(":", &softwares),
+            Some(FilterTokenIssue::NoIdOrChannel)
+        );
+        assert_eq!(
+            classify_filter_token(":stable", &softwares),
+            Some(FilterTokenIssue::NoId)
+        );
+        assert_eq!(
+            classify_filter_token("vim.vim:", &softwares),
+            Some(FilterTokenIssue::TrailingColon)
+        );
+        assert_eq!(
+            classify_filter_token("vim.vim::stable", &softwares),
+            Some(FilterTokenIssue::EmptyChannel)
+        );
+        assert_eq!(
+            classify_filter_token("vim.vim:stable:beta:", &softwares),
+            Some(FilterTokenIssue::TrailingColon)
+        );
+    }
+
+    #[test]
+    fn filter_token_matching_is_case_insensitive_and_exact() {
+        let softwares = configured_softwares();
+        assert_eq!(classify_filter_token("vim.vim", &softwares), None);
+        assert_eq!(classify_filter_token("VIM.VIM:Stable", &softwares), None);
+        assert_eq!(
+            classify_filter_token("vim.vim:stable:beta", &softwares),
+            None
+        );
+        // Exact match only — no substring and no wildcard.
+        assert_eq!(
+            classify_filter_token("vim", &softwares),
+            Some(FilterTokenIssue::NotFound)
+        );
+        assert_eq!(
+            classify_filter_token("vim.vim:nightly", &softwares),
+            Some(FilterTokenIssue::NotFound)
+        );
+    }
+
+    #[test]
+    fn empty_filter_tokens_are_ignored() {
+        let softwares = configured_softwares();
+        assert_eq!(classify_filter_token("", &softwares), None);
+        assert_eq!(classify_filter_token("   ", &softwares), None);
     }
 
     // ── version-type gate ───────────────────────────────────────────────

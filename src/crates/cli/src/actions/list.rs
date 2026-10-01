@@ -8,6 +8,7 @@ use crate::cli::ListFormat;
 use crate::display::build_table;
 use instckr_core::Runtime;
 use instckr_core::RuntimeError;
+use instckr_core::version;
 
 /// The "list" subcommand: displays all configured softwares, their channels, sources, and versions.
 pub struct List {
@@ -33,16 +34,6 @@ impl List {
             only_outdated,
             with_check_time,
         }
-    }
-}
-
-/// Format the version-type label for display.
-fn type_label(ty: &str) -> &str {
-    match ty {
-        instckr_core::TYPE_DOTTED => "dotted",
-        instckr_core::TYPE_DATETIME => "datetime",
-        instckr_core::TYPE_DATE => "date",
-        _ => "text",
     }
 }
 
@@ -90,7 +81,7 @@ fn output_table(entries: &[instckr_core::list::ListEntry], with_check_time: bool
             entry.sw_name.bold().to_string(),
             entry.sw_id.cyan().to_string(),
             channel_str,
-            type_label(&entry.version_type).to_string(),
+            version::type_label(&entry.version_type).to_string(),
             version_str,
         ];
         if with_check_time {
