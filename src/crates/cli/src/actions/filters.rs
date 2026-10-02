@@ -6,6 +6,8 @@
 //! `instckr_core::classify_filter_token`; this module only words and colours the
 //! result.
 
+use std::sync::Arc;
+
 use anstream::eprintln;
 use colored::Colorize;
 use instckr_core::{FilterTokenIssue, Software, classify_filter_token};
@@ -13,7 +15,7 @@ use instckr_core::{FilterTokenIssue, Software, classify_filter_token};
 /// Warn about `--include-ids` / `--exclude-ids` tokens that are malformed or
 /// select nothing.  `label` names the flag in the message (`include-id` /
 /// `exclude-id`), keeping the wording both commands used before.
-pub fn warn_unmatched(list: &str, label: &str, softwares: &[Software]) {
+pub fn warn_unmatched(list: &str, label: &str, softwares: &[Arc<Software>]) {
     for raw in list.split(',') {
         let token = raw.trim();
         let Some(issue) = classify_filter_token(token, softwares) else {

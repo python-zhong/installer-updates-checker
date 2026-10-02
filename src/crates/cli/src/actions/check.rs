@@ -8,13 +8,12 @@ use tokio::sync::mpsc;
 
 use crate::actions::Action;
 use crate::actions::filters;
-use instckr_core::{
-    CheckEvent, CheckFilters, CheckItem, CheckOptions, CheckSummary, Runtime, RuntimeError,
-};
+use instckr_core::instance::Instance;
+use instckr_core::{CheckEvent, CheckFilters, CheckItem, CheckOptions, CheckSummary, RuntimeError};
 
 /// The "check" subcommand: queries all configured sources and stores results in `current.db`.
 ///
-/// The pipeline itself lives in `instckr_core::perform_check`; this type only
+/// The pipeline itself lives in `Instance::check`; this type only
 /// turns its option struct into CLI flags and renders the events it emits. The
 /// CLI used to carry a second, divergent copy of the pipeline, which is how the
 /// version-type gate once went missing from `instckr check`.
@@ -144,8 +143,8 @@ fn label(item: &CheckItem) -> String {
 
 #[async_trait]
 impl Action for Check {
-    async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
-        let config = runtime.load_config().await?;
+    async fn invoke(&self, instance: &Arc<Instance>) -> Result<(), RuntimeError> {
+        let config = instance.config();
 
         // Warn if any --include-ids / --exclude-ids don't match any software or channel
         if let Some(ref include) = self.include_ids {
@@ -174,9 +173,9 @@ impl Action for Check {
             cancel: self.cancel.clone(),
             events: Some(events),
         };
-        let result = instckr_core::perform_check(runtime, &config, options).await;
+        let result = instance.check(options).await;
 
-        // The sender is dropped when `perform_check` returns, so this ends.
+        // The sender is dropped when the run returns, so this ends.
         let _ = printer.await;
         let summary = result?;
 

@@ -5,9 +5,9 @@ use async_trait::async_trait;
 use regex::Regex;
 
 use crate::common::RuntimeError;
+use crate::data::{SourceKind, TOMLTable};
 use crate::params::Param;
-use crate::repo::{SourceKind, TOMLTable};
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 use crate::sources::{APP_UA, CheckResult, Source};
 
 /// Typed parameters for SourceForgeRelease.
@@ -56,7 +56,7 @@ impl Source for SourceForgeRelease {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
+    async fn check(&self, _runtime: &RepoPaths) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::SourceForgeRelease;
         let url = format!(
             "https://sourceforge.net/projects/{}/best_release.json",

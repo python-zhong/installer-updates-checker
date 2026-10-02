@@ -1,7 +1,7 @@
-use crate::repo::SourceKind;
+use crate::data::SourceKind;
 use thiserror::Error;
 
-/// Errors that can occur at runtime across all subsystems.
+/// Errors that can occur in any subsystem.
 #[derive(Debug, Error)]
 pub enum RuntimeError {
     #[error("I/O error: {0}")]

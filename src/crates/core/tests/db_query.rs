@@ -76,13 +76,13 @@ fn software_with(id: &str, params: instckr_core::TOMLTable) -> instckr_core::Sof
         id: id.to_string(),
         name: id.to_string(),
         description: None,
-        channels: vec![instckr_core::Channel {
+        channels: vec![std::sync::Arc::new(instckr_core::Channel {
             name: "stable".to_string(),
             description: None,
             sources: [(instckr_core::SourceKind::GitHubRelease, params)]
                 .into_iter()
                 .collect(),
-        }],
+        })],
         source_configs: Default::default(),
     }
 }

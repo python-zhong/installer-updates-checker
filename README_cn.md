@@ -136,10 +136,9 @@ description = "安装包"
 Rust 代码由四个 crate 组成的 workspace 构成。`instckr-core` 是库：所有共用行为都在其中，
 且不直接向终端输出。各前端只是薄壳，负责解析输入、调用 core API、渲染结果。
 
-| Crate                  | 职责                                                         |
-| ---------------------- | ------------------------------------------------------------ |
+| Crate                  | 职责                                                           |
+| ---------------------- | -------------------------------------------------------------- |
 | `src/crates/core`      | 库：配置、数据源、check/refresh 流程、数据库、`repo.toml` 编辑 |
-| `src/crates/cli`       | `instckr` CLI：参数解析与终端输出                            |
-| `src/crates/tauri-gui` | Tauri 桌面 GUI：Tauri 命令与对话框，调用 core API            |
-| `src/crates/macros`    | 数据源参数元数据所用的 `#[derive(Param)]`                    |
-
+| `src/crates/cli`       | `instckr` CLI：参数解析与终端输出                              |
+| `src/crates/tauri-gui` | Tauri 桌面 GUI：Tauri 命令与对话框，调用 core API              |
+| `src/crates/macros`    | 数据源参数元数据所用的 `#[derive(Param)]`                      |

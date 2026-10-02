@@ -662,6 +662,8 @@ project = "my-app"
 
 软件或频道下的每个来源实例可以有自己的 `description` 字段，作为来源参数表内的一个键存储。在 CLI `show` 命令和 GUI Dashboard 中显示。
 
+该字段描述的是它所写的那份定义，**不会跨层级继承**：频道级来源若未写 `description`，即使软件级同类型来源有描述也不会显示。真正的配置参数则按 [配置合并规则](#配置合并规则) 合并。
+
 ```toml
 [softwares.channels.sources.github-release]
 description = "Tags page"

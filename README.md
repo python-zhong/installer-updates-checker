@@ -145,10 +145,15 @@ The Rust code is a workspace of four crates. `instckr-core` is the library: it
 owns every shared behaviour and never writes to the terminal. The frontends are
 thin shells that parse input, call the core API, and render the results.
 
-| Crate                        | Role                                                                                  |
-| ---------------------------- | ------------------------------------------------------------------------------------- |
-| `src/crates/core`            | Library: config, sources, check/refresh pipelines, databases, `repo.toml` editing     |
-| `src/crates/cli`             | `instckr` CLI: argument parsing and terminal output                                   |
-| `src/crates/tauri-gui`       | Tauri desktop GUI: Tauri commands and dialogs over the core API                       |
-| `src/crates/macros`          | `#[derive(Param)]` support for source parameter metadata                              |
+The library's entry point is `instckr_core::instance::Instance` — an open
+repository. It owns the data directory, `repo.lock`, the parsed configuration and
+the databases; `Software`, `Channel` and `Source` are thin handles onto it, and
+its `list` / `show` / `check` / `refresh` / `validate` / `add-*` / `set-*` /
+`remove-*` / `move-*` methods are the API the CLI and the GUI both use.
 
+| Crate                  | Role                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `src/crates/core`      | Library: config, sources, check/refresh pipelines, databases, `repo.toml` editing |
+| `src/crates/cli`       | `instckr` CLI: argument parsing and terminal output                               |
+| `src/crates/tauri-gui` | Tauri desktop GUI: Tauri commands and dialogs over the core API                   |
+| `src/crates/macros`    | `#[derive(Param)]` support for source parameter metadata                          |

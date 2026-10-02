@@ -9,12 +9,11 @@
 //! message may be "updated", "initialized", or nothing at all. Conflating them
 //! is what once made a refresh of ten up-to-date softwares look like ten updates.
 
-use std::collections::HashSet;
+use std::sync::Arc;
 
-use crate::check::CheckFilters;
 use crate::common::RuntimeError;
-use crate::repo::{Channel, Repository, SourceKind};
-use crate::runtime::Runtime;
+use crate::data::{Channel, Software, SourceKind};
+use crate::database::SoftwareInfoDB;
 
 /// What acknowledging one entry actually did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,89 +88,74 @@ impl RefreshSummary {
     }
 }
 
-/// Copy every checked version from `current.db` into `local.db`.
+/// Drop rows for software/channel/source combinations that no longer exist.
 ///
-/// Entries are filtered by `filters` (the same `id` / `id:channel` syntax
-/// [`crate::check::perform_check`] uses) and walked in `repo.toml` order. Entries
-/// that were never checked are skipped: there is no baseline to acknowledge.
+/// Both databases are pruned together, so a removed software cannot keep a
+/// phantom baseline alive in either of them.
+pub fn prune_stale_rows(
+    current_db: &SoftwareInfoDB,
+    local_db: &SoftwareInfoDB,
+    softwares: &[Arc<Software>],
+) -> Result<(), RuntimeError> {
+    local_db.remove_unused(softwares)?;
+    current_db.remove_unused(softwares)?;
+    Ok(())
+}
+
+/// Acknowledge one source instance: copy its checked version into `local.db`.
 ///
-/// Stale rows for softwares that are no longer configured are dropped from both
-/// databases first, so a removed software cannot keep a phantom baseline alive.
+/// Returns `Ok(None)` when `current.db` has never stored a version for this
+/// instance — there is no baseline to acknowledge, and writing one would invent
+/// a local installation that was never checked.
 ///
-/// `Ok(())` never reports "nothing to do" as an error; inspect
-/// [`RefreshSummary`] for what happened.
-pub fn perform_refresh(
-    runtime: &Runtime,
-    config: &Repository,
-    filters: &CheckFilters,
-) -> Result<RefreshSummary, RuntimeError> {
-    let local_db = runtime.load_database("local.db")?;
-    let current_db = runtime.load_database("current.db")?;
+/// The classification of *what* happened is separated from the write, because
+/// the two questions are different: the write is unconditional (a version that
+/// moved backwards must still correct the baseline), while the message may be
+/// "updated", "initialized", or nothing at all.
+pub fn refresh_entry(
+    current_db: &SoftwareInfoDB,
+    local_db: &SoftwareInfoDB,
+    software: &Software,
+    channel_name: &str,
+    kind: &SourceKind,
+) -> Result<Option<RefreshEntry>, RuntimeError> {
+    let (current_version, last_check, local_version, download_urls, _) =
+        crate::db_query::fetch_source_info(current_db, local_db, software, channel_name, kind)?;
 
-    local_db.remove_unused(&config.softwares)?;
-    current_db.remove_unused(&config.softwares)?;
+    let Some(version) = current_version else {
+        return Ok(None);
+    };
 
-    let mut summary = RefreshSummary::default();
+    // Classify before writing, while the previous baseline is still known.
+    let outcome = classify_acknowledgement(local_version.as_deref(), &version);
 
-    for sw in &config.softwares {
-        if crate::check::is_sw_filtered(sw, filters) {
-            continue;
-        }
+    // `update_info` keys on (software, channel, source); the channel content is
+    // irrelevant to the write, which is why a name-only channel is enough.
+    let channel = Channel {
+        name: channel_name.to_string(),
+        description: None,
+        sources: Default::default(),
+    };
+    local_db.update_info(
+        software,
+        &channel,
+        kind,
+        &version,
+        last_check.as_deref().unwrap_or(""),
+        download_urls.as_deref(),
+    )?;
 
-        for ch in &sw.channels {
-            if crate::check::is_item_filtered(&sw.id, &ch.name, filters) {
-                continue;
-            }
-
-            let mut seen = HashSet::new();
-            for sk in ch.sources.keys().chain(sw.source_configs.keys()) {
-                if !seen.insert(sk) {
-                    continue;
-                }
-
-                let (current_version, last_check, local_version, download_urls, _) =
-                    crate::db_query::fetch_source_info(&current_db, &local_db, sw, &ch.name, sk)?;
-
-                // Nothing was ever checked for this entry, so there is no
-                // baseline to acknowledge.
-                let Some(version) = current_version else {
-                    continue;
-                };
-
-                // Classify before writing, while the previous baseline is still
-                // known.
-                let outcome = classify_acknowledgement(local_version.as_deref(), &version);
-
-                let channel = Channel {
-                    name: ch.name.clone(),
-                    description: None,
-                    sources: Default::default(),
-                };
-                local_db.update_info(
-                    sw,
-                    &channel,
-                    sk,
-                    &version,
-                    last_check.as_deref().unwrap_or(""),
-                    download_urls.as_deref(),
-                )?;
-
-                summary.entries.push(RefreshEntry {
-                    sw_id: sw.id.clone(),
-                    sw_name: sw.name.clone(),
-                    channel_name: ch.name.clone(),
-                    source_kind: sk.clone(),
-                    previous_version: local_version,
-                    version,
-                    last_check,
-                    download_urls,
-                    outcome,
-                });
-            }
-        }
-    }
-
-    Ok(summary)
+    Ok(Some(RefreshEntry {
+        sw_id: software.id.clone(),
+        sw_name: software.name.clone(),
+        channel_name: channel_name.to_string(),
+        source_kind: kind.clone(),
+        previous_version: local_version,
+        version,
+        last_check,
+        download_urls,
+        outcome,
+    }))
 }
 
 #[cfg(test)]

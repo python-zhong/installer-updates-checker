@@ -1,33 +1,20 @@
 //! End-to-end tests for the check pipeline.
 //!
-//! Every frontend runs `instckr_core::perform_check`, so these tests are the
-//! behaviour contract for the CLI and the GUI alike. They use a local `echo`
-//! command as the source, so no network is involved.
+//! Every frontend runs `Instance::check`, so these tests are the behaviour
+//! contract for the CLI and the GUI alike. They use a local `echo` command as
+//! the source, so no network is involved.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use instckr_core::check::{CheckEvent, CheckFilters, CheckOptions};
-use instckr_core::{Runtime, Software, perform_check};
+use instckr_core::instance::Instance;
+use instckr_core::{CheckSummary, SourceKind};
 use tokio::sync::mpsc;
 
-/// A runtime whose only source is a local `echo`, so a check run is fast and
-/// never touches the network.
-fn temp_repo(tag: &str) -> (Runtime, std::path::PathBuf) {
-    let dir = std::env::temp_dir().join(format!(
-        "instckr-check-test-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    let runtime = Runtime::new(Some(dir.clone()));
-    runtime.create_data_dir().unwrap();
-    std::fs::write(
-        runtime.repo_file_path(),
-        r#"
+/// A source that reports `1.2.3` immediately.
+const FAST_REPO: &str = r#"
 [[softwares]]
 id = "test.app"
 name = "Test App"
@@ -38,19 +25,11 @@ name = "stable"
 [softwares.channels.sources.external-command]
 args = ["echo", "v1.2.3"]
 version-regex = 'v(?P<version>[0-9.]+)'
-"#,
-    )
-    .unwrap();
-    (runtime, dir)
-}
+"#;
 
 /// The same repo, but the source explicitly declares a version type that the
 /// reported value contradicts.
-fn temp_repo_with_bad_version_type(tag: &str) -> (Runtime, std::path::PathBuf) {
-    let (runtime, dir) = temp_repo(tag);
-    std::fs::write(
-        runtime.repo_file_path(),
-        r#"
+const BAD_VERSION_TYPE_REPO: &str = r#"
 [[softwares]]
 id = "test.app"
 name = "Test App"
@@ -62,88 +41,99 @@ name = "stable"
 args = ["echo", "nightly-2"]
 version-regex = '(?P<version>.+)'
 version-type = "dotted"
-"#,
-    )
-    .unwrap();
-    (runtime, dir)
+"#;
+
+/// A source that keeps running until the test cancels the run.
+#[cfg(unix)]
+const SLOW_REPO: &str = r#"
+[[softwares]]
+id = "test.app"
+name = "Test App"
+
+[[softwares.channels]]
+name = "stable"
+
+[softwares.channels.sources.external-command]
+args = ["sh", "-c", "sleep 30; echo v1.2.3"]
+version-regex = 'v(?P<version>[0-9.]+)'
+"#;
+
+/// An open repository whose sources are local commands, so a run is fast and
+/// never touches the network.
+fn temp_repo(tag: &str, config: &str) -> (Arc<Instance>, PathBuf) {
+    let dir = std::env::temp_dir().join(format!(
+        "instckr-check-test-{tag}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("repo.toml"), config).unwrap();
+    let instance = Instance::open(dir.clone()).unwrap();
+    (instance, dir)
 }
 
-fn test_software() -> Software {
-    Software {
-        id: "test.app".into(),
-        name: String::new(),
-        description: None,
-        channels: vec![],
-        source_configs: Default::default(),
-    }
+/// The stored version of the fixture's single source instance.
+fn stored_version(instance: &Arc<Instance>) -> Option<String> {
+    let (version, ..) = instance
+        .software("test.app")
+        .expect("fixture software")
+        .channel("stable")
+        .expect("fixture channel")
+        .source(SourceKind::ExternalCommand)
+        .expect("fixture source")
+        .info()
+        .unwrap();
+    version
 }
 
-fn stored_version(runtime: &Runtime) -> Option<String> {
-    let db = runtime.load_database("current.db").unwrap();
-    let channel = instckr_core::Channel {
-        name: "stable".into(),
-        description: None,
-        sources: Default::default(),
-    };
-    db.fetch_info(
-        &test_software(),
-        &channel,
-        &instckr_core::SourceKind::ExternalCommand,
-    )
-    .unwrap()
-    .map(|info| info.version_info)
-}
-
-async fn run(runtime: &Runtime, cancel: Option<Arc<AtomicBool>>) -> instckr_core::CheckSummary {
-    let config = runtime.load_config().await.unwrap();
-    perform_check(
-        runtime,
-        &config,
-        CheckOptions {
+/// Run a full check the way a frontend does.
+async fn run(instance: &Instance, cancel: Option<Arc<AtomicBool>>) -> CheckSummary {
+    instance
+        .check(CheckOptions {
             retry: 0,
             cancel,
             ..CheckOptions::default()
-        },
-    )
-    .await
-    .unwrap()
+        })
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
 async fn cancel_flag_stops_collection_instead_of_only_relabelling_summary() {
     // Baseline: an uncancelled run records the version the source reports.
-    let (runtime, dir) = temp_repo("uncancelled");
-    let summary = run(&runtime, None).await;
+    let (instance, dir) = temp_repo("uncancelled", FAST_REPO);
+    let summary = run(&instance, None).await;
     assert_eq!(summary.success, 1);
     assert_eq!(summary.cancelled, 0);
-    assert_eq!(stored_version(&runtime), Some("1.2.3".to_string()));
+    assert_eq!(stored_version(&instance), Some("1.2.3".to_string()));
     let _ = std::fs::remove_dir_all(&dir);
 
     // Same run with the flag already set: results must not be collected
     // (so nothing is written) and the run must not report a failure.
-    let (runtime, dir) = temp_repo("cancelled");
+    let (instance, dir) = temp_repo("cancelled", FAST_REPO);
     let cancel = Arc::new(AtomicBool::new(true));
-    let summary = run(&runtime, Some(cancel)).await;
+    let summary = run(&instance, Some(cancel)).await;
     assert_eq!(summary.failed, 0, "cancellation is not a failure");
     assert_eq!(summary.success, 0);
     assert_eq!(summary.cancelled, 1);
-    assert_eq!(stored_version(&runtime), None);
+    assert_eq!(stored_version(&instance), None);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
 async fn a_contradicting_version_type_is_rejected_before_it_is_stored() {
-    let (runtime, dir) = temp_repo_with_bad_version_type("gate");
-    let config = runtime.load_config().await.unwrap();
+    let (instance, dir) = temp_repo("gate", BAD_VERSION_TYPE_REPO);
 
-    let summary = perform_check(&runtime, &config, CheckOptions::default())
-        .await
-        .unwrap();
+    let summary = instance.check(CheckOptions::default()).await.unwrap();
 
     assert_eq!(summary.failed, 1);
     assert_eq!(summary.success, 0);
     assert_eq!(
-        stored_version(&runtime),
+        stored_version(&instance),
         None,
         "a rejected version must not reach the database, or the next `list` fails on it"
     );
@@ -154,20 +144,16 @@ async fn a_contradicting_version_type_is_rejected_before_it_is_stored() {
 
 #[tokio::test]
 async fn events_describe_the_run_in_order() {
-    let (runtime, dir) = temp_repo("events");
-    let config = runtime.load_config().await.unwrap();
+    let (instance, dir) = temp_repo("events", FAST_REPO);
 
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let summary = perform_check(
-        &runtime,
-        &config,
-        CheckOptions {
+    let summary = instance
+        .check(CheckOptions {
             events: Some(tx),
             ..CheckOptions::default()
-        },
-    )
-    .await
-    .unwrap();
+        })
+        .await
+        .unwrap();
     assert_eq!(summary.success, 1);
 
     let mut statuses = Vec::new();
@@ -197,38 +183,31 @@ async fn events_describe_the_run_in_order() {
 
 #[tokio::test]
 async fn filters_select_and_skip_configured_items() {
-    let (runtime, dir) = temp_repo("filters");
-    let config = runtime.load_config().await.unwrap();
+    let (instance, dir) = temp_repo("filters", FAST_REPO);
 
-    let excluded = perform_check(
-        &runtime,
-        &config,
-        CheckOptions {
+    let excluded = instance
+        .check(CheckOptions {
             filters: CheckFilters {
                 exclude_ids: Some("test.app".into()),
                 include_ids: None,
             },
             ..CheckOptions::default()
-        },
-    )
-    .await
-    .unwrap();
+        })
+        .await
+        .unwrap();
     assert_eq!(excluded.total, 0);
     assert_eq!(excluded.success, 0);
 
-    let included = perform_check(
-        &runtime,
-        &config,
-        CheckOptions {
+    let included = instance
+        .check(CheckOptions {
             filters: CheckFilters {
                 exclude_ids: None,
                 include_ids: Some("test.app:stable".into()),
             },
             ..CheckOptions::default()
-        },
-    )
-    .await
-    .unwrap();
+        })
+        .await
+        .unwrap();
     assert_eq!(included.success, 1);
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -238,23 +217,9 @@ async fn filters_select_and_skip_configured_items() {
 #[cfg(unix)]
 #[tokio::test]
 async fn cancellation_interrupts_a_running_check() {
-    let (runtime, dir) = temp_repo("interrupt");
-    std::fs::write(
-        runtime.repo_file_path(),
-        r#"
-[[softwares]]
-id = "test.app"
-name = "Test App"
-
-[[softwares.channels]]
-name = "stable"
-
-[softwares.channels.sources.external-command]
-args = ["sh", "-c", "sleep 30; echo v1.2.3"]
-version-regex = 'v(?P<version>[0-9.]+)'
-"#,
-    )
-    .unwrap();
+    let (instance, dir) = temp_repo("interrupt", FAST_REPO);
+    std::fs::write(instance.repo_file_path(), SLOW_REPO).unwrap();
+    instance.reload().unwrap();
 
     let cancel = Arc::new(AtomicBool::new(false));
     let flag = cancel.clone();
@@ -264,7 +229,7 @@ version-regex = 'v(?P<version>[0-9.]+)'
     });
 
     let started = std::time::Instant::now();
-    let summary = run(&runtime, Some(cancel)).await;
+    let summary = run(&instance, Some(cancel)).await;
     assert!(
         started.elapsed() < std::time::Duration::from_secs(10),
         "the run must stop soon after the cancel flag is set"

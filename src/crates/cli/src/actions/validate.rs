@@ -1,11 +1,12 @@
 use async_trait::async_trait;
 use colored::Colorize;
+use std::sync::Arc;
 
 use crate::actions::Action;
 use crate::cli::ValidateFormat;
 use anstream::println;
-use instckr_core::Runtime;
 use instckr_core::RuntimeError;
+use instckr_core::instance::Instance;
 use instckr_core::validate::ValidationIssue;
 
 /// The `validate` subcommand: validates the correctness of `repo.toml`.
@@ -56,11 +57,9 @@ impl Validate {
 
 #[async_trait]
 impl Action for Validate {
-    async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
-        let config_path = runtime.repo_file_path();
-        let content = std::fs::read_to_string(&config_path)?;
-        let config = instckr_core::parse_config(&content)?;
-        let issues = instckr_core::validate::validate_config(&config);
+    async fn invoke(&self, instance: &Arc<Instance>) -> Result<(), RuntimeError> {
+        let config = instance.config();
+        let issues = instance.validate();
 
         let sw_count = config.softwares.len();
         let cs_count = config.custom_sources.len();

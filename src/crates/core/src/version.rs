@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDateTime;
 
-use crate::repo::SourceKind;
+use crate::data::SourceKind;
 
 /// A raw TOML parameters table.
 type TOMLTable = HashMap<String, toml::Value>;

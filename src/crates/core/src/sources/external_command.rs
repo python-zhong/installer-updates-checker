@@ -7,9 +7,9 @@ use regex::Regex;
 use tokio::process::Command;
 
 use crate::common::RuntimeError;
+use crate::data::{SourceKind, TOMLTable};
 use crate::params::Param;
-use crate::repo::{SourceKind, TOMLTable};
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 use crate::sources::{CheckResult, Source};
 
 /// Collect `arg0`, `arg1`, … numbered fields, or a single `args` array,
@@ -146,13 +146,13 @@ impl Source for ExternalCommand {
         })
     }
 
-    async fn check(&self, runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
+    async fn check(&self, paths: &RepoPaths) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::ExternalCommand;
 
         let mut cmd = Command::new(&self.params.args[0]);
         cmd.args(&self.params.args[1..]);
 
-        let dir = self.cwd.clone().unwrap_or_else(|| runtime.script_dir());
+        let dir = self.cwd.clone().unwrap_or_else(|| paths.script_dir());
         cmd.current_dir(&dir);
 
         if let Some(ref env_map) = self.env {

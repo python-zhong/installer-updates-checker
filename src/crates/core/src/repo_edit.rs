@@ -1,9 +1,14 @@
 //! Editing operations for `repo.toml`.
 //!
 //! Every function here is one user-visible mutation: it loads the document,
-//! applies the change, and writes it back. Frontends turn those calls into
-//! command-line parsing or GUI dialogs; the mutation logic itself lives in one
-//! place so the CLI and the GUI cannot drift apart.
+//! applies the change, validates the result, and writes it back atomically.
+//!
+//! These are the file-level primitives. Frontends normally call the matching
+//! method on [`crate::instance::Instance`] (or on one of its handles) instead:
+//! that re-reads the configuration afterwards, bumps the revision and returns a
+//! fresh handle, so a long-lived process cannot keep editing a stale view. Use
+//! this module directly when there is no instance — a script that only touches
+//! files — with the paths from [`crate::repo_paths::RepoPaths`].
 //!
 //! The module also holds the two bridges a form-based frontend needs:
 //!
@@ -32,9 +37,9 @@ use serde::Serialize;
 use toml_edit::{ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
 
 use crate::common::RuntimeError;
+use crate::data::{ParamCondition, SourceKind};
 use crate::params::ParamType;
-use crate::repo::{ParamCondition, SourceKind};
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 
 /// How a `key=value` argument is parsed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,8 +111,8 @@ pub struct CustomSourceDefinition {
 // ── document access ─────────────────────────────────────────────────────────
 
 /// Read and parse `repo.toml` while preserving its formatting.
-pub fn read_doc(runtime: &Runtime) -> Result<DocumentMut, RuntimeError> {
-    let path = runtime.repo_file_path();
+pub fn read_doc(paths: &RepoPaths) -> Result<DocumentMut, RuntimeError> {
+    let path = paths.repo_file_path();
     let content = std::fs::read_to_string(&path)?;
     content
         .parse::<DocumentMut>()
@@ -115,7 +120,7 @@ pub fn read_doc(runtime: &Runtime) -> Result<DocumentMut, RuntimeError> {
 }
 
 /// Validate and write `repo.toml`, replacing it atomically.
-pub fn write_doc(runtime: &Runtime, doc: &DocumentMut) -> Result<(), RuntimeError> {
+pub fn write_doc(paths: &RepoPaths, doc: &DocumentMut) -> Result<(), RuntimeError> {
     let rendered = doc.to_string();
     // Parse the rendered document before touching the file. Every write command
     // edits an already-working config, so producing something the parser rejects
@@ -124,7 +129,7 @@ pub fn write_doc(runtime: &Runtime, doc: &DocumentMut) -> Result<(), RuntimeErro
     crate::config::parse_config(&rendered).map_err(|e| {
         RuntimeError::RepoDirError(format!("refusing to write an invalid repo.toml: {e}"))
     })?;
-    atomic_write(&runtime.repo_file_path(), rendered.as_bytes())
+    atomic_write(&paths.repo_file_path(), rendered.as_bytes())
 }
 
 /// Write `contents` to `path` without ever leaving a half-written file behind.
@@ -705,8 +710,8 @@ fn table_to_json(table: &Table, key: &str) -> Option<serde_json::Value> {
 // ── [config] defaults ───────────────────────────────────────────────────────
 
 /// Add an empty repo-level default config for `source_type`.
-pub fn add_config(runtime: &Runtime, source_type: &str) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+pub fn add_config(paths: &RepoPaths, source_type: &str) -> Result<(), RuntimeError> {
+    let mut doc = read_doc(paths)?;
     let config = config_mut(&mut doc);
     if config.contains_key(source_type) {
         return Err(RuntimeError::RepoDirError(format!(
@@ -714,54 +719,54 @@ pub fn add_config(runtime: &Runtime, source_type: &str) -> Result<(), RuntimeErr
         )));
     }
     config.insert(source_type, Item::Table(Table::new()));
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove the repo-level default config for `source_type`.
-pub fn remove_config(runtime: &Runtime, source_type: &str) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+pub fn remove_config(paths: &RepoPaths, source_type: &str) -> Result<(), RuntimeError> {
+    let mut doc = read_doc(paths)?;
     if config_mut(&mut doc).remove(source_type).is_none() {
         return Err(RuntimeError::RepoDirError(format!(
             "repo-level config for '{source_type}' not found"
         )));
     }
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Set one parameter on a repo-level default config.
 pub fn set_config_param(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     source_type: &str,
     kv: &str,
     value_type: ValueType,
 ) -> Result<(), RuntimeError> {
     let (key, value) = parse_kv(kv, value_type)?;
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_config_source_mut(config_mut(&mut doc), source_type)?;
     entry[&key] = Item::Value(value);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove one parameter from a repo-level default config.
 pub fn unset_config_param(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     source_type: &str,
     key: &str,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_config_source_mut(config_mut(&mut doc), source_type)?;
     entry.remove(key);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Replace every parameter of a repo-level default config.
 ///
 /// Used by form-based frontends that submit the whole parameter set at once.
-pub fn set_config(runtime: &Runtime, source_type: &str, params: Table) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+pub fn set_config(paths: &RepoPaths, source_type: &str, params: Table) -> Result<(), RuntimeError> {
+    let mut doc = read_doc(paths)?;
     let entry = find_config_source_mut(config_mut(&mut doc), source_type)?;
     *entry = params;
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 fn find_config_source_mut<'a>(
@@ -777,12 +782,12 @@ fn find_config_source_mut<'a>(
 
 /// Add a software entry.
 pub fn add_software(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     id: &str,
     name: &str,
     description: Option<&str>,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let softwares = softwares_mut(&mut doc);
     if softwares
         .iter()
@@ -802,14 +807,14 @@ pub fn add_software(
         entry["description"] = toml_edit::value(text);
     }
     softwares.push(entry);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Change the id, name and/or description of a software.
 ///
 /// At least one of the three must be provided; an empty description clears it.
 pub fn modify_software(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     id: &str,
     new_id: Option<&str>,
     new_name: Option<&str>,
@@ -821,7 +826,7 @@ pub fn modify_software(
         ));
     }
 
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     if let Some(renamed) = new_id
         && renamed != id
         && doc["softwares"].as_array_of_tables().is_some_and(|array| {
@@ -843,12 +848,12 @@ pub fn modify_software(
         entry["name"] = toml_edit::value(name);
     }
     apply_description(entry, new_description);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove a software entry.
-pub fn remove_software(runtime: &Runtime, id: &str) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+pub fn remove_software(paths: &RepoPaths, id: &str) -> Result<(), RuntimeError> {
+    let mut doc = read_doc(paths)?;
     if !remove_from_array(softwares_mut(&mut doc), |table| {
         table["id"].as_str() == Some(id)
     }) {
@@ -856,19 +861,19 @@ pub fn remove_software(runtime: &Runtime, id: &str) -> Result<(), RuntimeError> 
             "software '{id}' not found"
         )));
     }
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 // ── channels ────────────────────────────────────────────────────────────────
 
 /// Add a channel to a software.
 pub fn add_channel(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     description: Option<&str>,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_software_mut(softwares_mut(&mut doc), sw_id)?;
     let channels = channels_mut(entry);
     if channels
@@ -888,12 +893,12 @@ pub fn add_channel(
         channel["description"] = toml_edit::value(text);
     }
     channels.push(channel);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Change the name and/or description of a channel.
 pub fn modify_channel(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     new_name: Option<&str>,
@@ -905,7 +910,7 @@ pub fn modify_channel(
         ));
     }
 
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_software_mut(softwares_mut(&mut doc), sw_id)?;
     let channels = channels_mut(entry);
     if let Some(renamed) = new_name
@@ -923,16 +928,16 @@ pub fn modify_channel(
         channel["name"] = toml_edit::value(renamed);
     }
     apply_description(channel, new_description);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove a channel from a software.
 pub fn remove_channel(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_software_mut(softwares_mut(&mut doc), sw_id)?;
     if !remove_from_array(channels_mut(entry), |table| {
         table["name"].as_str() == Some(channel_name)
@@ -941,7 +946,7 @@ pub fn remove_channel(
             "channel '{channel_name}' not found in software '{sw_id}'"
         )));
     }
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 // ── sources on a software or channel ────────────────────────────────────────
@@ -1025,17 +1030,17 @@ fn remove_source_from(table: &mut Table, source_type: &str) -> Result<(), Runtim
 /// `channel_name` selects a channel of the software; `None` adds the source at
 /// the software level, which makes it the base for every channel.
 pub fn add_source(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: Option<&str>,
     source_type: &str,
     params: Table,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let owner = owner_label(sw_id, channel_name);
     let sources = source_table_mut(&mut doc, sw_id, channel_name)?;
     add_source_to(sources, source_type, params, &owner)?;
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Replace every parameter of an existing source.
@@ -1044,13 +1049,13 @@ pub fn add_source(
 /// definition, so a frontend that does not model download entries cannot
 /// destroy them.
 pub fn set_source_params(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: Option<&str>,
     source_type: &str,
     params: Table,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let sources = source_table_mut(&mut doc, sw_id, channel_name)?;
     let entry = find_source_mut(sources, source_type)?;
     let mut replacement = params;
@@ -1060,65 +1065,65 @@ pub fn set_source_params(
         }
     }
     *entry = replacement;
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove a source from a software or one of its channels.
 pub fn remove_source(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: Option<&str>,
     source_type: &str,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let sources = source_table_mut(&mut doc, sw_id, channel_name)?;
     remove_source_from(sources, source_type)?;
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Add an empty software-level source.
 pub fn add_software_source(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     source_type: &str,
 ) -> Result<(), RuntimeError> {
-    add_source(runtime, sw_id, None, source_type, Table::new())
+    add_source(paths, sw_id, None, source_type, Table::new())
 }
 
 /// Set a parameter on a software-level source.
 pub fn set_software_source_param(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     source_type: &str,
     kv: &str,
     value_type: ValueType,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_software_mut(softwares_mut(&mut doc), sw_id)?;
     set_source_param_in(sources_mut(entry), source_type, kv, value_type)?;
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove a parameter from a software-level source.
 pub fn unset_software_source_param(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     source_type: &str,
     key: &str,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_software_mut(softwares_mut(&mut doc), sw_id)?;
     unset_source_param_in(sources_mut(entry), source_type, key)?;
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove a software-level source.
 pub fn remove_software_source(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     source_type: &str,
 ) -> Result<(), RuntimeError> {
-    remove_source(runtime, sw_id, None, source_type)
+    remove_source(paths, sw_id, None, source_type)
 }
 
 fn channel_sources_mut<'a>(
@@ -1131,57 +1136,51 @@ fn channel_sources_mut<'a>(
 
 /// Add an empty channel-level source.
 pub fn add_channel_source(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     source_type: &str,
 ) -> Result<(), RuntimeError> {
-    add_source(
-        runtime,
-        sw_id,
-        Some(channel_name),
-        source_type,
-        Table::new(),
-    )
+    add_source(paths, sw_id, Some(channel_name), source_type, Table::new())
 }
 
 /// Set a parameter on a channel-level source.
 pub fn set_channel_source_param(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     source_type: &str,
     kv: &str,
     value_type: ValueType,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let sources = channel_sources_mut(&mut doc, sw_id, channel_name)?;
     set_source_param_in(sources, source_type, kv, value_type)?;
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove a parameter from a channel-level source.
 pub fn unset_channel_source_param(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     source_type: &str,
     key: &str,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let sources = channel_sources_mut(&mut doc, sw_id, channel_name)?;
     unset_source_param_in(sources, source_type, key)?;
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove a channel-level source.
 pub fn remove_channel_source(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     source_type: &str,
 ) -> Result<(), RuntimeError> {
-    remove_source(runtime, sw_id, Some(channel_name), source_type)
+    remove_source(paths, sw_id, Some(channel_name), source_type)
 }
 
 // ── download entries (channel sources only) ─────────────────────────────────
@@ -1249,21 +1248,21 @@ fn download_array_mut<'a>(
 
 /// Append a download entry to a channel-level source and return its 1-based index.
 pub fn add_download_entry(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     source_type: &str,
     options: &DownloadEntryOptions,
 ) -> Result<usize, RuntimeError> {
     validate_download_options(options, true)?;
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let index = {
         let sources = channel_sources_mut(&mut doc, sw_id, channel_name)?;
         let array = download_array_mut(sources, source_type)?;
         array.push(build_download_table(options));
         array.len()
     };
-    write_doc(runtime, &doc)?;
+    write_doc(paths, &doc)?;
     Ok(index)
 }
 
@@ -1272,7 +1271,7 @@ pub fn add_download_entry(
 /// Setting `url`, `url_raw` or `glob` clears whichever of the other two was
 /// previously set, so an entry always has exactly one target.
 pub fn modify_download_entry(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     source_type: &str,
@@ -1284,7 +1283,7 @@ pub fn modify_download_entry(
         .checked_sub(1)
         .ok_or_else(|| RuntimeError::RepoDirError("index must be >= 1".to_string()))?;
 
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let sources = channel_sources_mut(&mut doc, sw_id, channel_name)?;
     let array = download_array_mut(sources, source_type)?;
     let total = array.len();
@@ -1313,12 +1312,12 @@ pub fn modify_download_entry(
         entry["prefix-type"] = toml_edit::value(prefix.as_str());
     }
     apply_description(entry, options.description.as_deref());
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove the download entry at 1-based `index`.
 pub fn remove_download_entry(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     source_type: &str,
@@ -1328,7 +1327,7 @@ pub fn remove_download_entry(
         .checked_sub(1)
         .ok_or_else(|| RuntimeError::RepoDirError("index must be >= 1".to_string()))?;
 
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let sources = channel_sources_mut(&mut doc, sw_id, channel_name)?;
     let array = download_array_mut(sources, source_type)?;
     if position >= array.len() {
@@ -1338,7 +1337,7 @@ pub fn remove_download_entry(
         )));
     }
     array.remove(position);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Replace every download entry of a channel-level source.
@@ -1347,7 +1346,7 @@ pub fn remove_download_entry(
 /// that submit the whole list at once. An empty `entries` removes the
 /// `download` key entirely.
 pub fn set_download_entries(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     source_type: &str,
@@ -1357,7 +1356,7 @@ pub fn set_download_entries(
         validate_download_options(options, true)?;
     }
 
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let sources = channel_sources_mut(&mut doc, sw_id, channel_name)?;
     let source = sources[source_type]
         .or_insert(Item::Table(Table::new()))
@@ -1368,7 +1367,7 @@ pub fn set_download_entries(
 
     source.remove("download");
     if entries.is_empty() {
-        return write_doc(runtime, &doc);
+        return write_doc(paths, &doc);
     }
 
     let mut array = ArrayOfTables::new();
@@ -1387,7 +1386,7 @@ pub fn set_download_entries(
         array.push(table);
     }
     source["download"] = Item::ArrayOfTables(array);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 // ── [[sources]] custom sources ──────────────────────────────────────────────
@@ -1396,10 +1395,10 @@ pub fn set_download_entries(
 ///
 /// Returns `Ok(None)` when no custom source with that name exists.
 pub fn custom_source_base(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
 ) -> Result<Option<SourceKind>, RuntimeError> {
-    let doc = read_doc(runtime)?;
+    let doc = read_doc(paths)?;
     let Some(sources) = doc
         .get("sources")
         .and_then(|item| item.as_array_of_tables())
@@ -1425,7 +1424,7 @@ pub fn custom_source_base(
 /// The base must be a built-in source type: a custom source built on another
 /// custom source cannot be resolved.
 pub fn add_custom_source(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     definition: CustomSourceDefinition,
 ) -> Result<(), RuntimeError> {
@@ -1434,7 +1433,7 @@ pub fn add_custom_source(
     })?;
     validate_custom_base(&base)?;
 
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let sources = custom_sources_mut(&mut doc);
     if sources
         .iter()
@@ -1458,7 +1457,7 @@ pub fn add_custom_source(
         write_arg_definitions(&mut entry, args);
     }
     sources.push(entry);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Change a custom source definition, optionally renaming it.
@@ -1468,7 +1467,7 @@ pub fn add_custom_source(
 /// A rename rewrites every software-level and channel-level source that
 /// referenced the old name.
 pub fn update_custom_source(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     new_name: Option<&str>,
     definition: CustomSourceDefinition,
@@ -1487,7 +1486,7 @@ pub fn update_custom_source(
         validate_custom_base(base)?;
     }
 
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let renaming = new_name.is_some_and(|renamed| renamed != name);
     if let Some(renamed) = new_name.filter(|_| renaming)
         && doc["sources"].as_array_of_tables().is_some_and(|array| {
@@ -1521,15 +1520,15 @@ pub fn update_custom_source(
     if renaming && let Some(renamed) = new_name {
         rename_source_kind_in_softwares(&mut doc, name, renamed);
     }
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// The names of the softwares that reference a custom source.
 ///
 /// Frontends use this to refuse a deletion that would leave dangling
 /// references; the core itself does not block the removal.
-pub fn custom_source_used_by(runtime: &Runtime, name: &str) -> Result<Vec<String>, RuntimeError> {
-    let doc = read_doc(runtime)?;
+pub fn custom_source_used_by(paths: &RepoPaths, name: &str) -> Result<Vec<String>, RuntimeError> {
+    let doc = read_doc(paths)?;
     let mut users = Vec::new();
     let Some(softwares) = doc
         .get("softwares")
@@ -1624,8 +1623,8 @@ fn rename_source_kind_in_softwares(doc: &mut DocumentMut, old: &str, new: &str) 
 }
 
 /// Remove a custom source definition.
-pub fn remove_custom_source(runtime: &Runtime, name: &str) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+pub fn remove_custom_source(paths: &RepoPaths, name: &str) -> Result<(), RuntimeError> {
+    let mut doc = read_doc(paths)?;
     if !remove_from_array(custom_sources_mut(&mut doc), |table| {
         table["name"].as_str() == Some(name)
     }) {
@@ -1633,7 +1632,7 @@ pub fn remove_custom_source(runtime: &Runtime, name: &str) -> Result<(), Runtime
             "custom source '{name}' not found"
         )));
     }
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// The `args` array of a custom source, created if it does not exist yet.
@@ -1656,13 +1655,13 @@ fn find_custom_args_mut<'a>(
 
 /// Add an argument definition to a custom source.
 pub fn add_custom_arg(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     arg_name: &str,
     required: bool,
     description: Option<&str>,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_custom_mut(custom_sources_mut(&mut doc), name)?;
     let args = custom_args_mut(entry);
     if args
@@ -1683,12 +1682,12 @@ pub fn add_custom_arg(
         arg["description"] = toml_edit::value(text);
     }
     args.push(arg);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Change the required flag and/or description of a custom source argument.
 pub fn modify_custom_arg(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     arg_name: &str,
     required: Option<bool>,
@@ -1700,7 +1699,7 @@ pub fn modify_custom_arg(
         ));
     }
 
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_custom_mut(custom_sources_mut(&mut doc), name)?;
     let args = find_custom_args_mut(entry, name)?;
     let arg = args
@@ -1715,16 +1714,16 @@ pub fn modify_custom_arg(
         arg["required"] = toml_edit::value(required);
     }
     apply_description(arg, description);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove an argument definition from a custom source.
 pub fn remove_custom_arg(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     arg_name: &str,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_custom_mut(custom_sources_mut(&mut doc), name)?;
     let args = find_custom_args_mut(entry, name)?;
     if !remove_from_array(args, |table| table["name"].as_str() == Some(arg_name)) {
@@ -1732,7 +1731,7 @@ pub fn remove_custom_arg(
             "arg '{arg_name}' not found in custom source '{name}'"
         )));
     }
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Set one or more parameter templates on a custom source.
@@ -1741,7 +1740,7 @@ pub fn remove_custom_arg(
 /// instead of the unconditional `params` table; `kvs` are merged into whatever
 /// that block already holds.
 pub fn set_custom_params(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     kvs: &[String],
     value_type: ValueType,
@@ -1754,14 +1753,14 @@ pub fn set_custom_params(
     }
 
     match condition {
-        Some(condition) => set_custom_condition(runtime, name, condition, &params),
-        None => merge_custom_params(runtime, name, &params),
+        Some(condition) => set_custom_condition(paths, name, condition, &params),
+        None => merge_custom_params(paths, name, &params),
     }
 }
 
 /// Merge parameters into the unconditional `params` table of a custom source.
-fn merge_custom_params(runtime: &Runtime, name: &str, params: &Table) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+fn merge_custom_params(paths: &RepoPaths, name: &str, params: &Table) -> Result<(), RuntimeError> {
+    let mut doc = read_doc(paths)?;
     let entry = find_custom_mut(custom_sources_mut(&mut doc), name)?;
     let target = entry["params"]
         .or_insert(Item::Table(Table::new()))
@@ -1772,7 +1771,7 @@ fn merge_custom_params(runtime: &Runtime, name: &str, params: &Table) -> Result<
     for (key, value) in params.iter() {
         target.insert(key, value.clone());
     }
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Merge parameters into the conditional block selected by `condition`.
@@ -1780,13 +1779,13 @@ fn merge_custom_params(runtime: &Runtime, name: &str, params: &Table) -> Result<
 /// The block is created when it does not exist; existing parameters of that
 /// block are kept.
 pub fn set_custom_condition(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     condition: ConditionalParams<'_>,
     params: &Table,
 ) -> Result<(), RuntimeError> {
     let condition_str = condition.condition.as_str();
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_custom_mut(custom_sources_mut(&mut doc), name)?;
 
     let blocks = entry["params"]["if"]
@@ -1835,19 +1834,19 @@ pub fn set_custom_condition(
     }
     block["params"] = toml_edit::value(merged);
 
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove a whole conditional block from a custom source.
 ///
 /// Removes the `if` key as well when it was the last block.
 pub fn remove_custom_condition(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     condition: ConditionalParams<'_>,
 ) -> Result<(), RuntimeError> {
     let condition_str = condition.condition.as_str();
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_custom_mut(custom_sources_mut(&mut doc), name)?;
 
     let Some(blocks) = entry["params"]["if"].as_array_of_tables_mut() else {
@@ -1872,7 +1871,7 @@ pub fn remove_custom_condition(
             .map(|table| table.remove("if"));
     }
 
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Remove one parameter template from a custom source.
@@ -1880,22 +1879,22 @@ pub fn remove_custom_condition(
 /// With `condition`, the key is removed from that `params.if` block, and the
 /// block itself is dropped once it holds no parameters.
 pub fn remove_custom_param(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     key: &str,
     condition: Option<ConditionalParams<'_>>,
 ) -> Result<(), RuntimeError> {
     let Some(condition) = condition else {
-        let mut doc = read_doc(runtime)?;
+        let mut doc = read_doc(paths)?;
         let entry = find_custom_mut(custom_sources_mut(&mut doc), name)?;
         if let Some(params) = entry["params"].as_table_like_mut() {
             params.remove(key);
         }
-        return write_doc(runtime, &doc);
+        return write_doc(paths, &doc);
     };
 
     let condition_str = condition.condition.as_str();
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let entry = find_custom_mut(custom_sources_mut(&mut doc), name)?;
 
     let blocks = entry["params"]["if"]
@@ -1936,7 +1935,7 @@ pub fn remove_custom_param(
         });
     }
 
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 // ── ordering ────────────────────────────────────────────────────────────────
@@ -2040,11 +2039,11 @@ fn number_table(table: &mut Table, next: &mut isize) {
 
 /// Move a software one position up or down in `[[softwares]]`.
 pub fn move_software(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     direction: MoveDirection,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let softwares = softwares_mut(&mut doc);
     let position = softwares
         .iter()
@@ -2053,17 +2052,17 @@ pub fn move_software(
     let target = move_target(softwares.len(), position, direction)?;
     move_in_array(softwares, position, target);
     renumber_tables(&mut doc);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Move a channel one position up or down within its software.
 pub fn move_channel(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     direction: MoveDirection,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let software = find_software_mut(softwares_mut(&mut doc), sw_id)?;
     let channels = channels_mut(software);
     let position = channels
@@ -2073,16 +2072,16 @@ pub fn move_channel(
     let target = move_target(channels.len(), position, direction)?;
     move_in_array(channels, position, target);
     renumber_tables(&mut doc);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 /// Move a custom source one position up or down in `[[sources]]`.
 pub fn move_custom_source(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     name: &str,
     direction: MoveDirection,
 ) -> Result<(), RuntimeError> {
-    let mut doc = read_doc(runtime)?;
+    let mut doc = read_doc(paths)?;
     let sources = custom_sources_mut(&mut doc);
     let position = sources
         .iter()
@@ -2091,7 +2090,7 @@ pub fn move_custom_source(
     let target = move_target(sources.len(), position, direction)?;
     move_in_array(sources, position, target);
     renumber_tables(&mut doc);
-    write_doc(runtime, &doc)
+    write_doc(paths, &doc)
 }
 
 // ── source parameter introspection ──────────────────────────────────────────
@@ -2157,8 +2156,8 @@ fn scalar_text(item: &Item) -> Option<String> {
 }
 
 /// Describe the parameters of a built-in source kind or a custom source.
-pub fn source_params_info(runtime: &Runtime, kind: &str) -> Result<SourceParamsInfo, RuntimeError> {
-    let doc = read_doc(runtime)?;
+pub fn source_params_info(paths: &RepoPaths, kind: &str) -> Result<SourceParamsInfo, RuntimeError> {
+    let doc = read_doc(paths)?;
     if let Some(info) = custom_source_params_info(&doc, kind) {
         return Ok(info);
     }
@@ -2321,12 +2320,12 @@ pub struct ResolvedSourceParams {
 /// Collect the parameters that apply to one source instance, lowest priority
 /// first, together with the known parameters that are still unset.
 pub fn resolved_source_params(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     sw_id: &str,
     channel_name: &str,
     kind: &str,
 ) -> Result<ResolvedSourceParams, RuntimeError> {
-    let doc = read_doc(runtime)?;
+    let doc = read_doc(paths)?;
     let mut params: Vec<ResolvedParam> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
 
@@ -2476,9 +2475,9 @@ pub fn resolved_source_params(
 mod tests {
     use super::*;
     use crate::config::parse_config;
-    use crate::repo::ConditionalParam;
+    use crate::data::ConditionalParam;
 
-    fn temp_runtime(tag: &str) -> Runtime {
+    fn temp_runtime(tag: &str) -> RepoPaths {
         let dir = std::env::temp_dir().join(format!(
             "instckr-repo-edit-{tag}-{}-{}",
             std::process::id(),
@@ -2488,10 +2487,10 @@ mod tests {
                 .as_nanos()
         ));
         let _ = std::fs::remove_dir_all(&dir);
-        let runtime = Runtime::new(Some(dir));
-        runtime.create_data_dir().unwrap();
+        let paths = RepoPaths::new(dir);
+        paths.create_data_dir().unwrap();
         std::fs::write(
-            runtime.repo_file_path(),
+            paths.repo_file_path(),
             r#"
 [[softwares]]
 id = "app.app"
@@ -2502,15 +2501,15 @@ name = "stable"
 "#,
         )
         .unwrap();
-        runtime
+        paths
     }
 
-    fn load(runtime: &Runtime) -> crate::repo::Repository {
-        parse_config(&std::fs::read_to_string(runtime.repo_file_path()).unwrap()).unwrap()
+    fn load(paths: &RepoPaths) -> crate::data::Repository {
+        parse_config(&std::fs::read_to_string(paths.repo_file_path()).unwrap()).unwrap()
     }
 
-    fn cleanup(runtime: &Runtime) {
-        let _ = std::fs::remove_dir_all(runtime.data_dir());
+    fn cleanup(paths: &RepoPaths) {
+        let _ = std::fs::remove_dir_all(paths.data_dir());
     }
 
     fn definition(base: &str) -> CustomSourceDefinition {
@@ -2522,21 +2521,21 @@ name = "stable"
 
     #[test]
     fn round_trips_are_parseable_and_preserve_comments() {
-        let runtime = temp_runtime("roundtrip");
+        let paths = temp_runtime("roundtrip");
         std::fs::write(
-            runtime.repo_file_path(),
+            paths.repo_file_path(),
             format!(
                 "# keep me\n{}",
-                std::fs::read_to_string(runtime.repo_file_path()).unwrap()
+                std::fs::read_to_string(paths.repo_file_path()).unwrap()
             ),
         )
         .unwrap();
 
-        add_software(&runtime, "two.two", "Two", Some("second")).unwrap();
-        add_channel(&runtime, "two.two", "beta", None).unwrap();
-        add_channel_source(&runtime, "two.two", "beta", "github-release").unwrap();
+        add_software(&paths, "two.two", "Two", Some("second")).unwrap();
+        add_channel(&paths, "two.two", "beta", None).unwrap();
+        add_channel_source(&paths, "two.two", "beta", "github-release").unwrap();
         set_channel_source_param(
-            &runtime,
+            &paths,
             "two.two",
             "beta",
             "github-release",
@@ -2545,7 +2544,7 @@ name = "stable"
         )
         .unwrap();
 
-        let config = load(&runtime);
+        let config = load(&paths);
         assert_eq!(config.softwares.len(), 2);
         let two = config
             .softwares
@@ -2560,17 +2559,17 @@ name = "stable"
                 .contains_key(&SourceKind::GitHubRelease)
         );
 
-        let text = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        let text = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert!(text.starts_with("# keep me"), "{text}");
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     #[test]
     fn auto_value_type_uses_the_parameter_name() {
-        let runtime = temp_runtime("auto");
-        add_software_source(&runtime, "app.app", "webpage-tag").unwrap();
+        let paths = temp_runtime("auto");
+        add_software_source(&paths, "app.app", "webpage-tag").unwrap();
         set_software_source_param(
-            &runtime,
+            &paths,
             "app.app",
             "webpage-tag",
             "timeout=30",
@@ -2578,25 +2577,25 @@ name = "stable"
         )
         .unwrap();
 
-        let text = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        let text = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert!(text.contains("timeout = 30"), "{text}");
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     #[test]
     fn download_entries_are_indexed_from_one() {
-        let runtime = temp_runtime("download");
-        add_channel_source(&runtime, "app.app", "stable", "github-release").unwrap();
+        let paths = temp_runtime("download");
+        add_channel_source(&paths, "app.app", "stable", "github-release").unwrap();
         let options = DownloadEntryOptions {
             url: Some("https://example.com/{version}.zip".into()),
             ..DownloadEntryOptions::default()
         };
         assert_eq!(
-            add_download_entry(&runtime, "app.app", "stable", "github-release", &options).unwrap(),
+            add_download_entry(&paths, "app.app", "stable", "github-release", &options).unwrap(),
             1
         );
         assert_eq!(
-            add_download_entry(&runtime, "app.app", "stable", "github-release", &options).unwrap(),
+            add_download_entry(&paths, "app.app", "stable", "github-release", &options).unwrap(),
             2
         );
 
@@ -2605,8 +2604,8 @@ name = "stable"
             description: Some("installer".into()),
             ..DownloadEntryOptions::default()
         };
-        modify_download_entry(&runtime, "app.app", "stable", "github-release", 2, &modify).unwrap();
-        let text = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        modify_download_entry(&paths, "app.app", "stable", "github-release", 2, &modify).unwrap();
+        let text = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert!(
             text.contains("glob = \"*.exe\""),
             "the new target must be written: {text}"
@@ -2618,12 +2617,12 @@ name = "stable"
             "only the first entry may still use the template URL: {text}"
         );
 
-        remove_download_entry(&runtime, "app.app", "stable", "github-release", 1).unwrap();
+        remove_download_entry(&paths, "app.app", "stable", "github-release", 1).unwrap();
         assert!(
-            remove_download_entry(&runtime, "app.app", "stable", "github-release", 2).is_err(),
+            remove_download_entry(&paths, "app.app", "stable", "github-release", 2).is_err(),
             "index 2 no longer exists after removing the first entry"
         );
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     /// Regression: the CLI used to accept `--condition token exists` and write
@@ -2632,11 +2631,11 @@ name = "stable"
     /// `arg-not-exist`.
     #[test]
     fn conditional_params_use_the_config_spelling() {
-        let runtime = temp_runtime("condition");
-        add_custom_source(&runtime, "custom", definition("github-release")).unwrap();
-        add_custom_arg(&runtime, "custom", "token", true, None).unwrap();
+        let paths = temp_runtime("condition");
+        add_custom_source(&paths, "custom", definition("github-release")).unwrap();
+        add_custom_arg(&paths, "custom", "token", true, None).unwrap();
         set_custom_params(
-            &runtime,
+            &paths,
             "custom",
             &["api-key={token}".to_string()],
             ValueType::String,
@@ -2647,11 +2646,11 @@ name = "stable"
         )
         .unwrap();
 
-        let text = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        let text = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert!(text.contains("condition = \"arg-exists\""), "{text}");
 
         // The written file must round-trip through the real parser.
-        let config = load(&runtime);
+        let config = load(&paths);
         let custom = &config.custom_sources[0];
         assert!(custom.conditional_params.contains_key(&ConditionalParam {
             arg: "token".into(),
@@ -2659,7 +2658,7 @@ name = "stable"
         }));
 
         remove_custom_param(
-            &runtime,
+            &paths,
             "custom",
             "api-key",
             Some(ConditionalParams {
@@ -2668,9 +2667,9 @@ name = "stable"
             }),
         )
         .unwrap();
-        let text = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        let text = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert!(!text.contains("api-key"), "{text}");
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     /// A custom source is valid as soon as it is added: the schema requires a
@@ -2678,9 +2677,9 @@ name = "stable"
     /// not be loaded back.
     #[test]
     fn a_fresh_custom_source_round_trips() {
-        let runtime = temp_runtime("fresh-custom");
+        let paths = temp_runtime("fresh-custom");
         add_custom_source(
-            &runtime,
+            &paths,
             "custom",
             CustomSourceDefinition {
                 base: Some("github-release".into()),
@@ -2690,19 +2689,19 @@ name = "stable"
         )
         .unwrap();
 
-        let config = load(&runtime);
+        let config = load(&paths);
         assert_eq!(config.custom_sources.len(), 1);
         assert_eq!(config.custom_sources[0].name, "custom");
         assert!(config.custom_sources[0].params.is_empty());
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     #[test]
     fn unconditional_custom_params_can_be_set_and_removed() {
-        let runtime = temp_runtime("custom-params");
-        add_custom_source(&runtime, "custom", definition("github-release")).unwrap();
+        let paths = temp_runtime("custom-params");
+        add_custom_source(&paths, "custom", definition("github-release")).unwrap();
         set_custom_params(
-            &runtime,
+            &paths,
             "custom",
             &["repo=owner/repo".to_string()],
             ValueType::Auto,
@@ -2710,7 +2709,7 @@ name = "stable"
         )
         .unwrap();
 
-        let config = load(&runtime);
+        let config = load(&paths);
         assert_eq!(
             config.custom_sources[0]
                 .params
@@ -2719,22 +2718,22 @@ name = "stable"
             Some("owner/repo")
         );
 
-        remove_custom_param(&runtime, "custom", "repo", None).unwrap();
-        let config = load(&runtime);
+        remove_custom_param(&paths, "custom", "repo", None).unwrap();
+        let config = load(&paths);
         assert!(config.custom_sources[0].params.is_empty());
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     /// An edit that would produce a config the parser refuses must not be
     /// written at all.
     #[test]
     fn invalid_result_is_refused_and_leaves_the_file_untouched() {
-        let runtime = temp_runtime("invalid");
-        add_channel_source(&runtime, "app.app", "stable", "fixed-link").unwrap();
-        let before = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        let paths = temp_runtime("invalid");
+        add_channel_source(&paths, "app.app", "stable", "fixed-link").unwrap();
+        let before = std::fs::read_to_string(paths.repo_file_path()).unwrap();
 
         let err = set_channel_source_param(
-            &runtime,
+            &paths,
             "app.app",
             "stable",
             "fixed-link",
@@ -2744,21 +2743,21 @@ name = "stable"
         .unwrap_err();
         assert!(err.to_string().contains("invalid repo.toml"), "{err}");
 
-        let after = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        let after = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert_eq!(before, after, "a refused write must not touch the file");
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     #[test]
     fn custom_source_base_reports_the_builtin_base() {
-        let runtime = temp_runtime("base");
-        add_custom_source(&runtime, "mine", definition("webpage-tag")).unwrap();
+        let paths = temp_runtime("base");
+        add_custom_source(&paths, "mine", definition("webpage-tag")).unwrap();
         assert_eq!(
-            custom_source_base(&runtime, "mine").unwrap(),
+            custom_source_base(&paths, "mine").unwrap(),
             Some(SourceKind::WebPageTag)
         );
-        assert_eq!(custom_source_base(&runtime, "nope").unwrap(), None);
-        cleanup(&runtime);
+        assert_eq!(custom_source_base(&paths, "nope").unwrap(), None);
+        cleanup(&paths);
     }
 
     // ── JSON bridge ─────────────────────────────────────────────────────
@@ -2870,10 +2869,10 @@ name = "stable"
     /// sees, including nested sources and custom source args.
     #[test]
     fn doc_to_json_round_trips_the_configuration() {
-        let runtime = temp_runtime("doc-json");
-        add_channel_source(&runtime, "app.app", "stable", "github-release").unwrap();
+        let paths = temp_runtime("doc-json");
+        add_channel_source(&paths, "app.app", "stable", "github-release").unwrap();
         set_channel_source_param(
-            &runtime,
+            &paths,
             "app.app",
             "stable",
             "github-release",
@@ -2882,7 +2881,7 @@ name = "stable"
         )
         .unwrap();
         add_custom_source(
-            &runtime,
+            &paths,
             "mine",
             CustomSourceDefinition {
                 base: Some("github-release".into()),
@@ -2897,7 +2896,7 @@ name = "stable"
         )
         .unwrap();
 
-        let doc = read_doc(&runtime).unwrap();
+        let doc = read_doc(&paths).unwrap();
         let json = doc_to_json(&doc);
         let software = &json["softwares"][0];
         assert_eq!(software["id"], "app.app");
@@ -2910,30 +2909,23 @@ name = "stable"
         assert_eq!(custom["base"], "github-release");
         assert_eq!(custom["args"][0]["name"], "token");
         assert_eq!(custom["args"][0]["required"], true);
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     // ── sources ─────────────────────────────────────────────────────────
 
     #[test]
     fn sources_can_be_added_with_params_at_either_level() {
-        let runtime = temp_runtime("add-source");
+        let paths = temp_runtime("add-source");
         let mut params = Table::new();
         params["repo"] = toml_edit::value("owner/repo");
-        add_source(
-            &runtime,
-            "app.app",
-            Some("stable"),
-            "github-release",
-            params,
-        )
-        .unwrap();
+        add_source(&paths, "app.app", Some("stable"), "github-release", params).unwrap();
 
         let mut software_params = Table::new();
         software_params["timeout"] = toml_edit::value(30);
-        add_source(&runtime, "app.app", None, "json", software_params).unwrap();
+        add_source(&paths, "app.app", None, "json", software_params).unwrap();
 
-        let config = load(&runtime);
+        let config = load(&paths);
         let software = &config.softwares[0];
         assert!(software.source_configs.contains_key(&SourceKind::Json));
         assert!(
@@ -2942,19 +2934,19 @@ name = "stable"
                 .contains_key(&SourceKind::GitHubRelease)
         );
 
-        remove_source(&runtime, "app.app", None, "json").unwrap();
-        assert!(load(&runtime).softwares[0].source_configs.is_empty());
-        cleanup(&runtime);
+        remove_source(&paths, "app.app", None, "json").unwrap();
+        assert!(load(&paths).softwares[0].source_configs.is_empty());
+        cleanup(&paths);
     }
 
     /// The GUI does not model download entries, so replacing a source's
     /// parameters must not drop them.
     #[test]
     fn replacing_source_params_keeps_download_entries() {
-        let runtime = temp_runtime("replace-source");
-        add_channel_source(&runtime, "app.app", "stable", "github-release").unwrap();
+        let paths = temp_runtime("replace-source");
+        add_channel_source(&paths, "app.app", "stable", "github-release").unwrap();
         set_channel_source_param(
-            &runtime,
+            &paths,
             "app.app",
             "stable",
             "github-release",
@@ -2966,12 +2958,12 @@ name = "stable"
             url: Some("https://example.com/{version}.zip".into()),
             ..DownloadEntryOptions::default()
         };
-        set_download_entries(&runtime, "app.app", "stable", "github-release", &[options]).unwrap();
+        set_download_entries(&paths, "app.app", "stable", "github-release", &[options]).unwrap();
 
         let mut replacement = Table::new();
         replacement["repo"] = toml_edit::value("other/repo");
         set_source_params(
-            &runtime,
+            &paths,
             "app.app",
             Some("stable"),
             "github-release",
@@ -2979,7 +2971,7 @@ name = "stable"
         )
         .unwrap();
 
-        let text = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        let text = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert!(text.contains("other/repo"), "{text}");
         assert!(
             text.contains("[download]")
@@ -2988,61 +2980,61 @@ name = "stable"
         );
 
         // An empty list clears them again.
-        set_download_entries(&runtime, "app.app", "stable", "github-release", &[]).unwrap();
-        let text = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        set_download_entries(&paths, "app.app", "stable", "github-release", &[]).unwrap();
+        let text = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert!(!text.contains("download"), "{text}");
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     #[test]
     fn bulk_download_entries_validate_their_target() {
-        let runtime = temp_runtime("bulk-download");
-        add_channel_source(&runtime, "app.app", "stable", "github-release").unwrap();
+        let paths = temp_runtime("bulk-download");
+        add_channel_source(&paths, "app.app", "stable", "github-release").unwrap();
         let invalid = DownloadEntryOptions {
             url: Some("https://example.com/a".into()),
             glob: Some("*.exe".into()),
             ..DownloadEntryOptions::default()
         };
-        let err = set_download_entries(&runtime, "app.app", "stable", "github-release", &[invalid])
+        let err = set_download_entries(&paths, "app.app", "stable", "github-release", &[invalid])
             .unwrap_err();
         assert!(err.to_string().contains("exactly one"), "{err}");
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     // ── ordering ────────────────────────────────────────────────────────
 
     #[test]
     fn entries_can_be_moved_and_stop_at_the_edges() {
-        let runtime = temp_runtime("move");
-        add_software(&runtime, "b.app", "B", None).unwrap();
-        add_channel(&runtime, "app.app", "beta", None).unwrap();
-        add_custom_source(&runtime, "one", definition("github-release")).unwrap();
-        add_custom_source(&runtime, "two", definition("github-release")).unwrap();
+        let paths = temp_runtime("move");
+        add_software(&paths, "b.app", "B", None).unwrap();
+        add_channel(&paths, "app.app", "beta", None).unwrap();
+        add_custom_source(&paths, "one", definition("github-release")).unwrap();
+        add_custom_source(&paths, "two", definition("github-release")).unwrap();
 
         // app.app, b.app → b.app, app.app
-        move_software(&runtime, "app.app", MoveDirection::Down).unwrap();
-        let config = load(&runtime);
+        move_software(&paths, "app.app", MoveDirection::Down).unwrap();
+        let config = load(&paths);
         assert_eq!(config.softwares[0].id, "b.app");
         assert_eq!(config.softwares[1].id, "app.app");
 
-        move_channel(&runtime, "app.app", "beta", MoveDirection::Up).unwrap();
-        let config = load(&runtime);
+        move_channel(&paths, "app.app", "beta", MoveDirection::Up).unwrap();
+        let config = load(&paths);
         assert_eq!(config.softwares[1].channels[0].name, "beta");
 
-        move_custom_source(&runtime, "two", MoveDirection::Up).unwrap();
-        assert_eq!(load(&runtime).custom_sources[0].name, "two");
+        move_custom_source(&paths, "two", MoveDirection::Up).unwrap();
+        assert_eq!(load(&paths).custom_sources[0].name, "two");
 
         // At the edge.
-        let err = move_software(&runtime, "b.app", MoveDirection::Up).unwrap_err();
+        let err = move_software(&paths, "b.app", MoveDirection::Up).unwrap_err();
         assert!(err.to_string().contains("cannot move further"), "{err}");
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     // ── custom sources ──────────────────────────────────────────────────
 
     #[test]
     fn custom_sources_are_written_with_args_and_params_in_one_edit() {
-        let runtime = temp_runtime("custom-def");
+        let paths = temp_runtime("custom-def");
         let json = serde_json::json!({
             "repo": "owner/repo",
             "if": [{
@@ -3055,7 +3047,7 @@ name = "stable"
             unreachable!()
         };
         add_custom_source(
-            &runtime,
+            &paths,
             "mine",
             CustomSourceDefinition {
                 base: Some("github-release".into()),
@@ -3070,7 +3062,7 @@ name = "stable"
         )
         .unwrap();
 
-        let config = load(&runtime);
+        let config = load(&paths);
         let custom = &config.custom_sources[0];
         assert_eq!(custom.name, "mine");
         assert!(custom.args.contains_key("token"));
@@ -3082,47 +3074,47 @@ name = "stable"
             arg: "token".into(),
             condition: ParamCondition::Exists,
         }));
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     #[test]
     fn renaming_a_custom_source_rewrites_its_references() {
-        let runtime = temp_runtime("custom-rename");
-        add_custom_source(&runtime, "mine", definition("github-release")).unwrap();
-        add_channel_source(&runtime, "app.app", "stable", "mine").unwrap();
+        let paths = temp_runtime("custom-rename");
+        add_custom_source(&paths, "mine", definition("github-release")).unwrap();
+        add_channel_source(&paths, "app.app", "stable", "mine").unwrap();
 
         assert_eq!(
-            custom_source_used_by(&runtime, "mine").unwrap(),
+            custom_source_used_by(&paths, "mine").unwrap(),
             vec!["App".to_string()]
         );
 
         update_custom_source(
-            &runtime,
+            &paths,
             "mine",
             Some("theirs"),
             CustomSourceDefinition::default(),
         )
         .unwrap();
-        assert!(custom_source_used_by(&runtime, "mine").unwrap().is_empty());
+        assert!(custom_source_used_by(&paths, "mine").unwrap().is_empty());
         assert_eq!(
-            custom_source_used_by(&runtime, "theirs").unwrap(),
+            custom_source_used_by(&paths, "theirs").unwrap(),
             vec!["App".to_string()]
         );
-        let text = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        let text = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert!(
             !text.contains("[softwares.channels.sources.mine]"),
             "{text}"
         );
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     #[test]
     fn conditions_can_be_added_and_removed_wholesale() {
-        let runtime = temp_runtime("conditions");
+        let paths = temp_runtime("conditions");
         let mut prefill = Table::new();
         prefill["repo"] = toml_edit::value("owner/repo");
         add_custom_source(
-            &runtime,
+            &paths,
             "mine",
             CustomSourceDefinition {
                 base: Some("github-release".into()),
@@ -3143,9 +3135,9 @@ name = "stable"
         };
         let mut params = Table::new();
         params["api-key"] = toml_edit::value("{token}");
-        set_custom_condition(&runtime, "mine", condition, &params).unwrap();
+        set_custom_condition(&paths, "mine", condition, &params).unwrap();
         assert!(
-            load(&runtime).custom_sources[0]
+            load(&paths).custom_sources[0]
                 .conditional_params
                 .contains_key(&ConditionalParam {
                     arg: "token".into(),
@@ -3153,32 +3145,28 @@ name = "stable"
                 })
         );
 
-        remove_custom_condition(&runtime, "mine", condition).unwrap();
-        assert!(
-            load(&runtime).custom_sources[0]
-                .conditional_params
-                .is_empty()
-        );
-        let text = std::fs::read_to_string(runtime.repo_file_path()).unwrap();
+        remove_custom_condition(&paths, "mine", condition).unwrap();
+        assert!(load(&paths).custom_sources[0].conditional_params.is_empty());
+        let text = std::fs::read_to_string(paths.repo_file_path()).unwrap();
         assert!(!text.contains("[[sources.params.if]]"), "{text}");
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     // ── introspection ───────────────────────────────────────────────────
 
     #[test]
     fn source_params_info_describes_builtin_and_custom_kinds() {
-        let runtime = temp_runtime("params-info");
-        let builtin = source_params_info(&runtime, "github-release").unwrap();
+        let paths = temp_runtime("params-info");
+        let builtin = source_params_info(&paths, "github-release").unwrap();
         assert!(!builtin.is_custom);
         assert!(builtin.params.iter().any(|param| param == "repo"));
-        assert!(source_params_info(&runtime, "not-a-kind").is_err());
+        assert!(source_params_info(&paths, "not-a-kind").is_err());
 
         let mut params = Table::new();
         params["repo"] = toml_edit::value("owner/repo");
         params["extra"] = toml_edit::value("x");
         add_custom_source(
-            &runtime,
+            &paths,
             "mine",
             CustomSourceDefinition {
                 base: Some("github-release".into()),
@@ -3193,7 +3181,7 @@ name = "stable"
         )
         .unwrap();
 
-        let custom = source_params_info(&runtime, "mine").unwrap();
+        let custom = source_params_info(&paths, "mine").unwrap();
         assert!(custom.is_custom);
         assert_eq!(custom.base, "github-release");
         assert_eq!(custom.description.as_deref(), Some("mine"));
@@ -3201,21 +3189,21 @@ name = "stable"
         assert!(custom.custom_params.contains(&"token".to_string()));
         assert!(custom.custom_params.contains(&"extra".to_string()));
         assert_eq!(custom.defaults.get("extra").map(String::as_str), Some("x"));
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 
     #[test]
     fn resolved_source_params_layers_channel_over_software_and_reports_missing() {
-        let runtime = temp_runtime("resolved");
+        let paths = temp_runtime("resolved");
         let mut software_params = Table::new();
         software_params["repo"] = toml_edit::value("software/repo");
         software_params["timeout"] = toml_edit::value(10);
-        add_source(&runtime, "app.app", None, "github-release", software_params).unwrap();
+        add_source(&paths, "app.app", None, "github-release", software_params).unwrap();
 
         let mut channel_params = Table::new();
         channel_params["repo"] = toml_edit::value("channel/repo");
         add_source(
-            &runtime,
+            &paths,
             "app.app",
             Some("stable"),
             "github-release",
@@ -3224,13 +3212,13 @@ name = "stable"
         .unwrap();
 
         let resolved =
-            resolved_source_params(&runtime, "app.app", "stable", "github-release").unwrap();
+            resolved_source_params(&paths, "app.app", "stable", "github-release").unwrap();
         let repo = resolved.params.iter().find(|p| p.key == "repo").unwrap();
         assert_eq!(repo.value.as_deref(), Some("channel/repo"));
         assert_eq!(repo.source, "channel");
         let timeout = resolved.params.iter().find(|p| p.key == "timeout").unwrap();
         assert_eq!(timeout.source, "software");
         assert!(resolved.missing.contains(&"version-regex".to_string()));
-        cleanup(&runtime);
+        cleanup(&paths);
     }
 }

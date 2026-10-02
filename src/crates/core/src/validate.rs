@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 
+use crate::data::{ParamCondition, Repository, SourceConfig, SourceKind, TOMLTable};
 use crate::params::{ParamHint, ParamType};
-use crate::repo::{ParamCondition, Repository, SourceConfig, SourceKind, TOMLTable};
 use crate::sources::param_hints_for;
 
 /// A single validation issue with structured context for JSON output.

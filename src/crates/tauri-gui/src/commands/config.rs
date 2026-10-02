@@ -1,3 +1,4 @@
+use instckr_core::instance::Instance;
 use instckr_core::parse_config;
 use instckr_core::validate::validate_config as validate_repo_config;
 use serde::{Deserialize, Serialize};
@@ -60,19 +61,10 @@ pub(crate) fn save_config(app: &tauri::AppHandle, config: &AppConfig) {
 
 #[tauri::command]
 pub async fn read_config(state: State<'_, AppState>) -> Result<String, String> {
-    let rt = state.runtime.lock().map_err(|e| e.to_string())?;
-    // Report "not open yet" with a stable token rather than letting the OS
-    // produce "No such file" — or, worse, reading whatever repo.toml happens to
-    // sit in the process working directory, which `Runtime::data_dir()` falls
-    // back to.
-    if !rt.is_configured() || !rt.repo_file_path().exists() {
-        return Err(format!(
-            "{}: no repository is open (repo.toml not found)",
-            crate::commands::MISSING_REPO_BRAND
-        ));
-    }
-    let path = rt.repo_file_path();
-    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+    // "Not open yet" keeps its stable token rather than letting the OS produce
+    // "No such file".
+    let instance = state.instance()?;
+    std::fs::read_to_string(instance.repo_file_path()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -84,12 +76,12 @@ pub async fn write_config(state: State<'_, AppState>, content: String) -> Result
         let msg: Vec<String> = issues.iter().map(|i| i.description.clone()).collect();
         return Err(format!("Validation issues:\n{}", msg.join("\n")));
     }
-    let path = state
-        .runtime
-        .lock()
-        .map_err(|e| e.to_string())?
-        .repo_file_path();
-    std::fs::write(&path, &content).map_err(|e| e.to_string())
+    let instance = state.instance()?;
+    std::fs::write(instance.repo_file_path(), &content).map_err(|e| e.to_string())?;
+    // The file was replaced under the instance, so it has to pick it up before
+    // any other command reads the configuration.
+    instance.reload().map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -118,15 +110,10 @@ pub async fn get_app_version() -> Result<String, String> {
 
 #[tauri::command]
 pub async fn get_data_dir(state: State<'_, AppState>) -> Result<String, String> {
-    let rt = state.runtime.lock().map_err(|e| e.to_string())?;
-    if !rt.is_configured() {
-        return Ok(String::new());
-    }
-    Ok(rt
-        .get_data_dir()
-        .ok_or_else(|| "data directory not configured".to_string())?
-        .to_string_lossy()
-        .to_string())
+    Ok(state
+        .dir()?
+        .map(|dir| dir.to_string_lossy().to_string())
+        .unwrap_or_default())
 }
 
 #[tauri::command]
@@ -141,25 +128,10 @@ pub async fn set_data_dir(
     state: State<'_, AppState>,
     path: String,
 ) -> Result<(), CommandError> {
-    // Acquire the lock while holding the runtime guard, then release the
-    // runtime guard before touching `repo_lock`: taking two std mutexes in a
-    // nested, inconsistent order is how deadlocks start.
-    let lock = {
-        let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
-        rt.set_data_dir(PathBuf::from(&path));
-        rt.create_data_dir().map_err(|e| e.to_string())?;
-        // The lock conflict is the one failure the Dashboard treats specially
-        // (it shows the explanation in a native dialog rather than inline), so
-        // it gets a stable variant instead of a message to match on.
-        rt.lock_repo().map_err(|e| match e {
-            instckr_core::RuntimeError::RepoDirError(message) => CommandError::Locked { message },
-            other => CommandError::from(other.to_string()),
-        })?
-    };
-    // Keeping the guard for as long as this directory stays open is what makes
-    // the lock meaningful; storing it also drops the guard of a previously
-    // opened directory, releasing that lock.
-    *state.repo_lock.lock().map_err(|e| e.to_string())? = Some(lock);
+    // Opening the instance takes `repo.lock`, and keeping the instance for as
+    // long as the directory stays open is what makes the lock meaningful.
+    // Replacing it also releases the lock of a previously opened directory.
+    state.select_dir(PathBuf::from(&path))?;
 
     // Persist last_dir
     let mut config = load_config(&app);
@@ -174,14 +146,8 @@ pub async fn set_data_dir(
 
 #[tauri::command]
 pub async fn close_repo(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    {
-        let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
-        rt.clear_data_dir();
-    }
-    // Dropping the guard removes repo.lock.
-    if let Ok(mut repo_lock) = state.repo_lock.lock() {
-        drop(repo_lock.take());
-    }
+    // Dropping the instance removes repo.lock.
+    state.clear()?;
 
     let _ = app.emit("dir-changed", serde_json::json!({"path": null}));
 
@@ -200,11 +166,9 @@ pub async fn set_app_config(app: tauri::AppHandle, config: AppConfig) -> Result<
 }
 
 #[tauri::command]
-pub async fn create_repo_dir(state: State<'_, AppState>, path: String) -> Result<(), String> {
-    let mut rt = state.runtime.lock().map_err(|e| e.to_string())?;
-    rt.set_data_dir(std::path::PathBuf::from(&path));
+pub async fn create_repo_dir(_state: State<'_, AppState>, path: String) -> Result<(), String> {
     // The CLI's `init` and this command must produce the same starting point;
     // the template lives in the core so the two cannot drift.
-    instckr_core::init_repo(&rt).map_err(|e| e.to_string())?;
+    Instance::create(std::path::PathBuf::from(&path)).map_err(|e| e.to_string())?;
     Ok(())
 }

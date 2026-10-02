@@ -162,16 +162,17 @@ fn remove_unused_deletes_rows_absent_from_config() {
         id: "keep".to_string(),
         name: "keep".to_string(),
         description: None,
-        channels: vec![instckr_core::Channel {
+        channels: vec![std::sync::Arc::new(instckr_core::Channel {
             name: "stable".to_string(),
             description: None,
             sources: [(SourceKind::GitHubRelease, instckr_core::TOMLTable::new())]
                 .into_iter()
                 .collect(),
-        }],
+        })],
         source_configs: Default::default(),
     };
-    db.remove_unused(&[keep]).expect("remove_unused");
+    db.remove_unused(&[std::sync::Arc::new(keep)])
+        .expect("remove_unused");
 
     let ch = instckr_core::Channel {
         name: "stable".to_string(),

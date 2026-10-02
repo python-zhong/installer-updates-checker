@@ -3,9 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::common::RuntimeError;
-use crate::config::parse_config;
 use crate::database::SoftwareInfoDB;
-use crate::repo::Repository;
 
 /// A held `repo.lock`.
 ///
@@ -23,51 +21,28 @@ impl Drop for RepoLock {
     }
 }
 
-/// Provides access to runtime paths, config loading, and database access.
+/// The paths of an instance directory.
+///
+/// This is the low-level half of an [`crate::instance::Instance`]: it knows where
+/// `repo.toml`, `db/`, `data/` and `scripts/` live, and how to create them.
+/// Frontends normally go through the instance instead; this type is for code
+/// that works on the file layout directly, such as [`crate::repo_edit`].
 #[derive(Clone)]
-pub struct Runtime {
-    data_dir: Option<PathBuf>,
-    configured: bool,
+pub struct RepoPaths {
+    data_dir: PathBuf,
 }
 
-impl Runtime {
-    pub fn new(data_dir: Option<PathBuf>) -> Self {
+impl RepoPaths {
+    /// Paths rooted at `data_dir`.
+    pub fn new(data_dir: impl Into<PathBuf>) -> Self {
         Self {
-            configured: data_dir.is_some(), // CLI passes Some(.) → configured; GUI starts unconfigured
-            data_dir,
+            data_dir: data_dir.into(),
         }
     }
 
-    /// Get the data directory path (from CLI `--data-dir`, or defaults to current directory).
+    /// The data directory.
     pub fn data_dir(&self) -> &Path {
-        self.data_dir.as_deref().unwrap_or(Path::new("."))
-    }
-
-    /// Get the raw optional data directory path.
-    pub fn get_data_dir(&self) -> Option<&Path> {
-        self.data_dir.as_deref()
-    }
-
-    /// Set the data directory path at runtime (used by GUI).
-    pub fn set_data_dir(&mut self, path: PathBuf) {
-        self.data_dir = Some(path);
-        self.configured = true;
-    }
-
-    /// Whether a data directory has been explicitly set (GUI guard).
-    pub fn is_configured(&self) -> bool {
-        self.configured
-    }
-
-    /// Mark as configured (used after creating repo dir).
-    pub fn set_configured(&mut self) {
-        self.configured = true;
-    }
-
-    /// Clear the data directory (set to unconfigured).
-    pub fn clear_data_dir(&mut self) {
-        self.data_dir = None;
-        self.configured = false;
+        &self.data_dir
     }
 
     /// Get the path to the config file (`repo.toml` inside the data directory).
@@ -153,13 +128,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Load and parse the config file (`repo.toml`).
-    pub async fn load_config(&self) -> Result<Repository, RuntimeError> {
-        let config_path = self.repo_file_path();
-        let content = tokio::fs::read_to_string(&config_path).await?;
-        parse_config(&content)
-    }
-
     /// Open a database file by name (e.g. `current.db` or `local.db`) from the database directory.
     pub fn load_database(&self, name: &str) -> Result<SoftwareInfoDB, RuntimeError> {
         let db = SoftwareInfoDB::new(self.database_dir().join(name))?;
@@ -222,13 +190,11 @@ mod tests {
     fn repo_lock_is_exclusive_and_released_on_drop() {
         let dir = temp_dir("exclusive");
         fs::create_dir_all(&dir).unwrap();
-        let runtime = Runtime::new(Some(dir.clone()));
+        let paths = RepoPaths::new(dir.clone());
 
-        let guard = runtime.lock_repo().expect("first lock succeeds");
+        let guard = paths.lock_repo().expect("first lock succeeds");
 
-        let err = runtime
-            .lock_repo()
-            .expect_err("second lock must be rejected");
+        let err = paths.lock_repo().expect_err("second lock must be rejected");
         let message = err.to_string();
         assert!(
             message.contains(&std::process::id().to_string()),
@@ -237,7 +203,7 @@ mod tests {
 
         drop(guard);
         assert!(!dir.join("repo.lock").exists());
-        assert!(runtime.lock_repo().is_ok(), "lock is reusable after drop");
+        assert!(paths.lock_repo().is_ok(), "lock is reusable after drop");
 
         let _ = fs::remove_dir_all(&dir);
     }

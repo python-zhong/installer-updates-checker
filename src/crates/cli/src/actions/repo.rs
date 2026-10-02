@@ -1,16 +1,16 @@
 use anstream::{print, println};
 use async_trait::async_trait;
 use colored::Colorize;
+use std::sync::Arc;
 
 use crate::actions::Action;
 use crate::cli::CLAP_STYLING;
+use instckr_core::instance::Instance;
 use instckr_core::repo_edit::{
-    self, ConditionalParams, CustomSourceDefinition, DownloadEntryOptions,
-    ValueType as CoreValueType,
+    ConditionalParams, CustomSourceDefinition, DownloadEntryOptions, ValueType as CoreValueType,
 };
 use instckr_core::{
-    ParamCondition, Runtime, RuntimeError, known_param_names_for, param_hints_for,
-    required_param_names_for,
+    ParamCondition, RuntimeError, known_param_names_for, param_hints_for, required_param_names_for,
 };
 
 /// Value interpretation mode for `set` commands.
@@ -423,12 +423,12 @@ fn fmt_param(name: &str, hints: &[instckr_core::ParamHint]) -> String {
 }
 
 /// Print warnings/hints about unfilled required and available optional params.
-fn warn_after_add(runtime: &Runtime, source_type: &str) {
+fn warn_after_add(instance: &Instance, source_type: &str) {
     let hints = param_hints_for(source_type);
 
     let Some(required) = required_param_names_for(source_type) else {
         // Custom source: fall back to showing all known params of its base.
-        let Ok(Some(base)) = repo_edit::custom_source_base(runtime, source_type) else {
+        let Ok(Some(base)) = instance.custom_source_base(source_type) else {
             return;
         };
         let Some(params) = known_param_names_for(&base.to_string()) else {
@@ -530,18 +530,18 @@ fn download_options(
 
 #[async_trait]
 impl Action for Repo {
-    async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
+    async fn invoke(&self, instance: &Arc<Instance>) -> Result<(), RuntimeError> {
         match &self.command {
             RepoCommand::SourceConfig { command } => match command {
                 SourceConfigCmd::Add { source_type } => {
-                    repo_edit::add_config(runtime, source_type)?;
+                    instance.add_config(source_type)?;
                     println!(
                         "  {} repo-level config for '{source_type}'",
                         "Added".green().bold()
                     );
                 }
                 SourceConfigCmd::Remove { source_type } => {
-                    repo_edit::remove_config(runtime, source_type)?;
+                    instance.remove_config(source_type)?;
                     println!(
                         "  {} repo-level config for '{source_type}'",
                         "Removed".green().bold()
@@ -552,14 +552,14 @@ impl Action for Repo {
                     kv,
                     value_type,
                 } => {
-                    repo_edit::set_config_param(runtime, source_type, kv, (*value_type).into())?;
+                    instance.set_config_param(source_type, kv, (*value_type).into())?;
                     println!(
                         "  {} param on repo-level config for '{source_type}'",
                         "Set".green().bold()
                     );
                 }
                 SourceConfigCmd::Unset { source_type, key } => {
-                    repo_edit::unset_config_param(runtime, source_type, key)?;
+                    instance.unset_config_param(source_type, key)?;
                     println!(
                         "  {} param on repo-level config for '{source_type}'",
                         "Unset".green().bold()
@@ -573,7 +573,7 @@ impl Action for Repo {
                     name,
                     description,
                 } => {
-                    repo_edit::add_software(runtime, id, name, description.as_deref())?;
+                    instance.add_software(id, name, description.as_deref())?;
                     println!("{} software '{id}' ('{name}')", "Added".green().bold());
                     println!(
                         "{} use 'repo software channel add' to add a channel",
@@ -586,8 +586,7 @@ impl Action for Repo {
                     new_name,
                     description,
                 } => {
-                    repo_edit::modify_software(
-                        runtime,
+                    instance.modify_software(
                         id,
                         new_id.as_deref(),
                         new_name.as_deref(),
@@ -600,17 +599,17 @@ impl Action for Repo {
                         println!("Cancelled.");
                         return Ok(());
                     }
-                    repo_edit::remove_software(runtime, id)?;
+                    instance.remove_software(id)?;
                     println!("{} software '{id}'", "Removed".green().bold());
                 }
                 SoftwareCmd::SourceConfig { command } => match command {
                     SoftwareSourceCmd::Add { id, source_type } => {
-                        repo_edit::add_software_source(runtime, id, source_type)?;
+                        instance.add_empty_source(id, None, source_type)?;
                         println!(
                             "{} source '{source_type}' to '{id}'",
                             "Added".green().bold()
                         );
-                        warn_after_add(runtime, source_type);
+                        warn_after_add(instance, source_type);
                     }
                     SoftwareSourceCmd::Set {
                         id,
@@ -618,9 +617,9 @@ impl Action for Repo {
                         kv,
                         value_type,
                     } => {
-                        repo_edit::set_software_source_param(
-                            runtime,
+                        instance.set_source_param(
                             id,
+                            None,
                             source_type,
                             kv,
                             (*value_type).into(),
@@ -632,11 +631,11 @@ impl Action for Repo {
                         source_type,
                         key,
                     } => {
-                        repo_edit::unset_software_source_param(runtime, id, source_type, key)?;
+                        instance.unset_source_param(id, None, source_type, key)?;
                         println!("Unset param on '{source_type}' for '{id}'");
                     }
                     SoftwareSourceCmd::Remove { id, source_type } => {
-                        repo_edit::remove_software_source(runtime, id, source_type)?;
+                        instance.remove_source(id, None, source_type)?;
                         println!("Removed source '{source_type}' from '{id}'");
                     }
                 },
@@ -646,7 +645,7 @@ impl Action for Repo {
                         channel_name,
                         description,
                     } => {
-                        repo_edit::add_channel(runtime, id, channel_name, description.as_deref())?;
+                        instance.add_channel(id, channel_name, description.as_deref())?;
                         println!(
                             "{} channel '{channel_name}' to '{id}'",
                             "Added".green().bold()
@@ -658,8 +657,7 @@ impl Action for Repo {
                         new_name,
                         description,
                     } => {
-                        repo_edit::modify_channel(
-                            runtime,
+                        instance.modify_channel(
                             id,
                             channel_name,
                             new_name.as_deref(),
@@ -679,7 +677,7 @@ impl Action for Repo {
                             println!("Cancelled.");
                             return Ok(());
                         }
-                        repo_edit::remove_channel(runtime, id, channel_name)?;
+                        instance.remove_channel(id, channel_name)?;
                     }
                     ChannelCmd::Source { command } => match command {
                         ChannelSourceCmd::Add {
@@ -687,12 +685,12 @@ impl Action for Repo {
                             channel_name,
                             source_type,
                         } => {
-                            repo_edit::add_channel_source(runtime, id, channel_name, source_type)?;
+                            instance.add_empty_source(id, Some(channel_name), source_type)?;
                             println!(
                                 "{} source '{source_type}' to '{id}' channel '{channel_name}'",
                                 "Added".green().bold()
                             );
-                            warn_after_add(runtime, source_type);
+                            warn_after_add(instance, source_type);
                         }
                         ChannelSourceCmd::Set {
                             id,
@@ -701,10 +699,9 @@ impl Action for Repo {
                             kv,
                             value_type,
                         } => {
-                            repo_edit::set_channel_source_param(
-                                runtime,
+                            instance.set_source_param(
                                 id,
-                                channel_name,
+                                Some(channel_name),
                                 source_type,
                                 kv,
                                 (*value_type).into(),
@@ -719,10 +716,9 @@ impl Action for Repo {
                             source_type,
                             key,
                         } => {
-                            repo_edit::unset_channel_source_param(
-                                runtime,
+                            instance.unset_source_param(
                                 id,
-                                channel_name,
+                                Some(channel_name),
                                 source_type,
                                 key,
                             )?;
@@ -735,12 +731,7 @@ impl Action for Repo {
                             channel_name,
                             source_type,
                         } => {
-                            repo_edit::remove_channel_source(
-                                runtime,
-                                id,
-                                channel_name,
-                                source_type,
-                            )?;
+                            instance.remove_source(id, Some(channel_name), source_type)?;
                             println!(
                                 "  Removed source '{source_type}' from '{id}' channel '{channel_name}'"
                             );
@@ -758,8 +749,7 @@ impl Action for Repo {
                             } => {
                                 let options =
                                     download_options(url, url_raw, glob, prefix_type, description);
-                                let index = repo_edit::add_download_entry(
-                                    runtime,
+                                let index = instance.add_download_entry(
                                     id,
                                     channel_name,
                                     source_type,
@@ -787,8 +777,7 @@ impl Action for Repo {
                             } => {
                                 let options =
                                     download_options(url, url_raw, glob, prefix_type, description);
-                                repo_edit::modify_download_entry(
-                                    runtime,
+                                instance.modify_download_entry(
                                     id,
                                     channel_name,
                                     source_type,
@@ -810,8 +799,7 @@ impl Action for Repo {
                                 source_type,
                                 index,
                             } => {
-                                repo_edit::remove_download_entry(
-                                    runtime,
+                                instance.remove_download_entry(
                                     id,
                                     channel_name,
                                     source_type,
@@ -837,8 +825,7 @@ impl Action for Repo {
                     base,
                     description,
                 } => {
-                    repo_edit::add_custom_source(
-                        runtime,
+                    instance.add_custom_source(
                         name,
                         CustomSourceDefinition {
                             base: Some(base.clone()),
@@ -857,8 +844,7 @@ impl Action for Repo {
                     new_base,
                     description,
                 } => {
-                    repo_edit::update_custom_source(
-                        runtime,
+                    instance.update_custom_source(
                         name,
                         new_name.as_deref(),
                         CustomSourceDefinition {
@@ -874,7 +860,7 @@ impl Action for Repo {
                         println!("Cancelled.");
                         return Ok(());
                     }
-                    repo_edit::remove_custom_source(runtime, name)?;
+                    instance.remove_custom_source(name)?;
                     println!("{} custom source '{name}'", "Removed".green().bold());
                 }
                 CustomCmd::Args { command } => match command {
@@ -884,8 +870,7 @@ impl Action for Repo {
                         required,
                         description,
                     } => {
-                        repo_edit::add_custom_arg(
-                            runtime,
+                        instance.add_custom_arg(
                             name,
                             arg_name,
                             *required,
@@ -902,8 +887,7 @@ impl Action for Repo {
                         required,
                         description,
                     } => {
-                        repo_edit::modify_custom_arg(
-                            runtime,
+                        instance.modify_custom_arg(
                             name,
                             arg_name,
                             *required,
@@ -912,7 +896,7 @@ impl Action for Repo {
                         println!("Modified arg '{arg_name}' in custom source '{name}'");
                     }
                     CustomArgsCmd::Remove { name, arg_name } => {
-                        repo_edit::remove_custom_arg(runtime, name, arg_name)?;
+                        instance.remove_custom_arg(name, arg_name)?;
                         println!("Removed arg '{arg_name}' from custom source '{name}'");
                     }
                 },
@@ -924,13 +908,7 @@ impl Action for Repo {
                         condition,
                     } => {
                         let condition = parse_condition(condition)?;
-                        repo_edit::set_custom_params(
-                            runtime,
-                            name,
-                            kvs,
-                            (*value_type).into(),
-                            condition,
-                        )?;
+                        instance.set_custom_params(name, kvs, (*value_type).into(), condition)?;
                         println!("Set params on custom source '{name}'");
                     }
                     CustomParamsCmd::Remove {
@@ -939,7 +917,7 @@ impl Action for Repo {
                         condition,
                     } => {
                         let condition = parse_condition(condition)?;
-                        repo_edit::remove_custom_param(runtime, name, key, condition)?;
+                        instance.remove_custom_param(name, key, condition)?;
                         println!("Removed param from custom source '{name}'");
                     }
                 },

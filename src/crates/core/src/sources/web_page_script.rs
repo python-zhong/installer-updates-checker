@@ -7,9 +7,9 @@ use reqwest::header::{ACCEPT, HeaderMap, HeaderValue};
 use scraper::{Html, Selector};
 
 use crate::common::RuntimeError;
+use crate::data::{SourceKind, TOMLTable};
 use crate::params::Param;
-use crate::repo::{SourceKind, TOMLTable};
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 use crate::sources::{CheckResult, Source};
 
 /// Resolve a potentially-relative script `src` against a base page URL.
@@ -105,7 +105,7 @@ impl Source for WebPageScript {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
+    async fn check(&self, _runtime: &RepoPaths) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::WebPageScript;
 
         // ── 1. Build HTTP client ────────────────────────────────────────────

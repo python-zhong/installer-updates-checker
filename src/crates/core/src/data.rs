@@ -1,4 +1,6 @@
-use std::{collections::HashMap, str::FromStr};
+use std::collections::HashMap;
+use std::str::FromStr;
+use std::sync::Arc;
 
 use scraper::{Html, Selector};
 use strfmt::strfmt;
@@ -56,6 +58,30 @@ impl FromStr for SourceKind {
     type Err = Void;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Ok(Self::parse_name(s))
+    }
+}
+
+impl From<&SourceKind> for SourceKind {
+    fn from(kind: &SourceKind) -> Self {
+        kind.clone()
+    }
+}
+
+impl From<&str> for SourceKind {
+    fn from(name: &str) -> Self {
+        Self::parse_name(name)
+    }
+}
+
+impl From<&String> for SourceKind {
+    fn from(name: &String) -> Self {
+        Self::parse_name(name)
+    }
+}
+
+impl From<String> for SourceKind {
+    fn from(name: String) -> Self {
+        Self::parse_name(&name)
     }
 }
 
@@ -139,7 +165,9 @@ pub struct Software {
     pub id: String,
     pub name: String,
     pub description: Option<String>,
-    pub channels: Vec<Channel>,
+    /// Shared so that a handle can point at one element of the parsed
+    /// configuration without copying it.
+    pub channels: Vec<Arc<Channel>>,
     pub source_configs: SourceConfig,
 }
 
@@ -164,7 +192,9 @@ pub struct CustomSource {
 /// The full repository configuration parsed from `repo.toml`.
 #[derive(Debug, Clone)]
 pub struct Repository {
-    pub softwares: Vec<Software>,
+    /// Shared so that a handle can point at one element of the parsed
+    /// configuration without copying it.
+    pub softwares: Vec<Arc<Software>>,
     pub custom_sources: Vec<CustomSource>,
     pub default_config: SourceConfig,
 }
@@ -216,14 +246,14 @@ pub fn resolve_sources(
     // sees ALL variables at once (e.g. arch from software + edition from channel).
     let mut custom_acc: HashMap<String, TOMLTable> = HashMap::new();
 
-    let apply_defaults = |entry: &mut TOMLTable, concrete_kind: &SourceKind| {
-        if let Some(repo_params) = repo_config.get(concrete_kind) {
-            entry.extend(repo_params.iter().map(|(k, v)| (k.clone(), v.clone())));
-        }
-    };
-
     // Non-Custom sources are merged immediately.  Custom sources are
     // accumulated across levels and resolved once at the end.
+    //
+    // Repo-level parameters are *defaults*: they fill the keys that no more
+    // specific level sets, so they are applied when an entry is first created.
+    // Re-applying them while merging the channel would let `[config]` override a
+    // software-level value, which contradicts the documented precedence
+    // (channel > software > repo defaults, see doc/config-file.md).
     let extend_or_accum = |resolved: &mut SourceConfig,
                            acc: &mut HashMap<String, TOMLTable>,
                            kind: &SourceKind,
@@ -236,8 +266,9 @@ pub fn resolve_sources(
                     .extend(params.iter().map(|(k, v)| (k.clone(), v.clone())));
             }
             other => {
-                let entry = resolved.entry(other.clone()).or_default();
-                apply_defaults(entry, other);
+                let entry = resolved
+                    .entry(other.clone())
+                    .or_insert_with(|| defaults_for(repo_config, other));
                 entry.extend(params.iter().map(|(k, v)| (k.clone(), v.clone())));
             }
         }
@@ -258,12 +289,18 @@ pub fn resolve_sources(
             .find(|s| s.name == *name)
             .ok_or_else(|| RuntimeError::UnknownSource(name.clone()))?;
         let (rk, rp) = resolve_custom_source(custom, accumulated)?;
-        let entry = resolved.entry(rk.clone()).or_default();
-        apply_defaults(entry, &rk);
+        let entry = resolved
+            .entry(rk.clone())
+            .or_insert_with(|| defaults_for(repo_config, &rk));
         entry.extend(rp);
     }
 
     Ok(resolved)
+}
+
+/// The repo-level defaults for one kind, as a fresh table.
+fn defaults_for(repo_config: &SourceConfig, kind: &SourceKind) -> TOMLTable {
+    repo_config.get(kind).cloned().unwrap_or_default()
 }
 
 /// Resolve a custom source into a concrete source kind and its parameter map.
@@ -719,6 +756,70 @@ pub fn format_download_urls(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The documented precedence is channel > software > `[config]` defaults.
+    /// Repo defaults used to be re-applied while merging the channel, which let
+    /// them replace a software-level value whenever the channel mentioned the
+    /// kind at all.
+    #[test]
+    fn repo_defaults_do_not_override_a_more_specific_level() {
+        let mut repo_config = SourceConfig::new();
+        let mut defaults = TOMLTable::new();
+        defaults.insert("args".into(), toml::Value::String("from-repo".into()));
+        defaults.insert("timeout".into(), toml::Value::Integer(10));
+        repo_config.insert(SourceKind::ExternalCommand, defaults);
+
+        let mut software_config = SourceConfig::new();
+        let mut software_params = TOMLTable::new();
+        software_params.insert("args".into(), toml::Value::String("from-software".into()));
+        software_config.insert(SourceKind::ExternalCommand, software_params);
+
+        let mut channel_sources = SourceConfig::new();
+        let mut channel_params = TOMLTable::new();
+        // The channel mentions the kind, which is enough for the old code to
+        // re-apply (and thereby clobber with) the repo defaults.
+        channel_params.insert("timeout".into(), toml::Value::Integer(20));
+        channel_sources.insert(SourceKind::ExternalCommand, channel_params);
+
+        let resolved =
+            resolve_sources(&channel_sources, &software_config, &[], &repo_config).unwrap();
+        let entry = resolved.get(&SourceKind::ExternalCommand).unwrap();
+
+        assert_eq!(
+            entry.get("args").and_then(|v| v.as_str()),
+            Some("from-software"),
+            "a repo-level default must not replace a software-level value"
+        );
+        assert_eq!(
+            entry.get("timeout").and_then(|v| v.as_integer()),
+            Some(20),
+            "the channel still wins"
+        );
+    }
+
+    /// A key nobody overrides still comes from the repo defaults.
+    #[test]
+    fn repo_defaults_fill_the_gaps() {
+        let mut repo_config = SourceConfig::new();
+        let mut defaults = TOMLTable::new();
+        defaults.insert("timeout".into(), toml::Value::Integer(10));
+        repo_config.insert(SourceKind::ExternalCommand, defaults);
+
+        let mut channel_sources = SourceConfig::new();
+        let mut channel_params = TOMLTable::new();
+        channel_params.insert("args".into(), toml::Value::String("from-channel".into()));
+        channel_sources.insert(SourceKind::ExternalCommand, channel_params);
+
+        let resolved =
+            resolve_sources(&channel_sources, &SourceConfig::new(), &[], &repo_config).unwrap();
+        let entry = resolved.get(&SourceKind::ExternalCommand).unwrap();
+
+        assert_eq!(
+            entry.get("args").and_then(|v| v.as_str()),
+            Some("from-channel")
+        );
+        assert_eq!(entry.get("timeout").and_then(|v| v.as_integer()), Some(10));
+    }
 
     #[test]
     fn glob_match_simple() {

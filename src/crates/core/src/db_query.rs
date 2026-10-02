@@ -1,6 +1,6 @@
 use crate::common::RuntimeError;
+use crate::data::{Channel, Software, SourceKind, TOMLTable};
 use crate::database::SoftwareInfoDB;
-use crate::repo::{Channel, Software, SourceKind, TOMLTable};
 use crate::version;
 
 /// A single row of source info in the list/show output.

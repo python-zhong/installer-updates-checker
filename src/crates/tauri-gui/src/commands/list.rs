@@ -20,19 +20,10 @@ pub struct ListEntryDto {
 
 #[tauri::command]
 pub async fn list_software(state: State<'_, AppState>) -> Result<Vec<ListEntryDto>, String> {
-    let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
-
-    let config = rt.load_config().await.map_err(|e| e.to_string())?;
-    let current_db = rt.load_database("current.db").map_err(|e| e.to_string())?;
-    let local_db = rt.load_database("local.db").map_err(|e| e.to_string())?;
-
-    let entries = list::collect_list_entries(
-        &current_db,
-        &local_db,
-        &config.softwares,
-        &ListFilters::default(),
-    )
-    .map_err(|e| e.to_string())?;
+    let instance = state.instance()?;
+    let entries = instance
+        .list(&ListFilters::default())
+        .map_err(|e| e.to_string())?;
 
     Ok(entries
         .into_iter()
@@ -57,19 +48,10 @@ pub async fn list_software(state: State<'_, AppState>) -> Result<Vec<ListEntryDt
 
 #[tauri::command]
 pub async fn list_software_raw(state: State<'_, AppState>) -> Result<Vec<ListEntryDto>, String> {
-    let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
-
-    let config = rt.load_config().await.map_err(|e| e.to_string())?;
-    let current_db = rt.load_database("current.db").map_err(|e| e.to_string())?;
-    let local_db = rt.load_database("local.db").map_err(|e| e.to_string())?;
-
-    let entries = list::collect_list_entries_raw(
-        &current_db,
-        &local_db,
-        &config.softwares,
-        &ListFilters::default(),
-    )
-    .map_err(|e| e.to_string())?;
+    let instance = state.instance()?;
+    let entries = instance
+        .list_raw(&ListFilters::default())
+        .map_err(|e| e.to_string())?;
 
     Ok(entries
         .into_iter()

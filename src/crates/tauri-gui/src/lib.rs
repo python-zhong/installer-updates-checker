@@ -1,6 +1,9 @@
 pub mod commands;
 
-use instckr_core::{RepoLock, Runtime};
+use instckr_core::RuntimeError;
+use instckr_core::instance::Instance;
+
+use crate::commands::CommandError;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -11,12 +14,70 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder, MenuItemKind, SubmenuBuilder};
 
 use crate::commands::config::{load_config, save_config};
 
+/// Everything a command needs to reach the user's repository.
 pub struct AppState {
-    pub runtime: Mutex<Runtime>,
+    /// The selected data directory, whether or not it holds a `repo.toml` yet.
+    dir: Mutex<Option<PathBuf>>,
+    /// The open repository. An instance exists as soon as `repo.toml` does, and
+    /// holds `repo.lock` until it is dropped.
+    instance: Mutex<Option<Arc<Instance>>>,
     pub cancel_check: Mutex<Option<Arc<AtomicBool>>>,
-    /// Held while a repo directory is open; dropping the guard deletes
-    /// `repo.lock`.
-    pub repo_lock: Mutex<Option<RepoLock>>,
+}
+
+impl AppState {
+    /// The selected data directory, if any.
+    pub fn dir(&self) -> Result<Option<PathBuf>, String> {
+        Ok(self.dir.lock().map_err(|e| e.to_string())?.clone())
+    }
+
+    /// Select a directory, opening the repository in it when `repo.toml` exists.
+    ///
+    /// A directory without `repo.toml` is a valid state: the UI shows its
+    /// "no configuration yet" screen there.
+    pub fn select_dir(&self, path: PathBuf) -> Result<(), CommandError> {
+        let instance = if path.join("repo.toml").exists() {
+            // The lock conflict is the one failure the Dashboard treats
+            // specially, so it keeps its own error variant.
+            Some(Instance::open(&path).map_err(|e| match e {
+                RuntimeError::RepoDirError(message) => CommandError::Locked { message },
+                other => CommandError::from(other.to_string()),
+            })?)
+        } else {
+            None
+        };
+        *self.dir.lock().map_err(|e| e.to_string())? = Some(path);
+        // Replacing the instance drops the previous one, releasing its lock.
+        *self.instance.lock().map_err(|e| e.to_string())? = instance;
+        Ok(())
+    }
+
+    /// Clear the selection, releasing `repo.lock`.
+    pub fn clear(&self) -> Result<(), String> {
+        *self.dir.lock().map_err(|e| e.to_string())? = None;
+        *self.instance.lock().map_err(|e| e.to_string())? = None;
+        Ok(())
+    }
+
+    /// The open repository.
+    ///
+    /// The `Arc` is cloned out so a command can drop the mutex guard before it
+    /// awaits, which is what keeps a long check from blocking every other
+    /// command.
+    pub fn instance(&self) -> Result<Arc<Instance>, String> {
+        self.instance
+            .lock()
+            .map_err(|e| e.to_string())?
+            .clone()
+            .ok_or_else(missing_repo_error)
+    }
+}
+
+/// The error the frontend recognises as "no repository is open".
+pub fn missing_repo_error() -> String {
+    format!(
+        "{}: no repository is open (repo.toml not found)",
+        crate::commands::MISSING_REPO_BRAND
+    )
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -29,9 +90,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(AppState {
-            runtime: Mutex::new(Runtime::new(None)),
+            dir: Mutex::new(None),
+            instance: Mutex::new(None),
             cancel_check: Mutex::new(None),
-            repo_lock: Mutex::new(None),
         })
         .setup(|app| {
             // Create native menu handles during setup (fast, on main thread).
@@ -81,7 +142,7 @@ pub fn run() {
             // Startup: restore last directory from persisted config
             if let Some(_window) = app.get_webview_window("main") {
                 let state = app.state::<AppState>();
-                if let Ok(mut rt) = state.runtime.lock() {
+                {
                     let handle = app.handle();
                     let config = load_config(handle);
                     let behavior = config.startup_behavior.as_str();
@@ -100,9 +161,10 @@ pub fn run() {
                                 .and_then(|c| instckr_core::parse_config(&c).ok())
                                 .is_some();
                         if config_valid {
-                            rt.set_data_dir(path.clone());
-                            // Don't lock_repo here — that happens when user actually starts an operation
-                            // Save it so get_data_dir returns the right path
+                            // The frontend calls `set_data_dir` right after startup
+                            // too, and that is where a lock conflict is reported;
+                            // failing here must not abort the launch.
+                            let _ = state.select_dir(path.clone());
                             let mut new_config = config.clone();
                             if behavior == "last" {
                                 new_config.last_dir = Some(dir.to_string());
@@ -140,9 +202,7 @@ pub fn run() {
                 window.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { .. } = event {
                         let state = win.state::<AppState>();
-                        if let Ok(mut repo_lock) = state.repo_lock.lock() {
-                            drop(repo_lock.take());
-                        }
+                        let _ = state.clear();
                     }
                 });
             }
@@ -153,10 +213,8 @@ pub fn run() {
             let id = event.id().as_ref().to_string();
             if id == "quit" {
                 let state = app.state::<AppState>();
-                // `app.exit` skips destructors, so drop the guard explicitly.
-                if let Ok(mut repo_lock) = state.repo_lock.lock() {
-                    drop(repo_lock.take());
-                }
+                // `app.exit` skips destructors, so release the lock explicitly.
+                let _ = state.clear();
                 app.exit(0);
             } else {
                 let _ = app.emit(&id, ());

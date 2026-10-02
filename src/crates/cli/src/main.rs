@@ -2,14 +2,18 @@ mod actions;
 mod cli;
 mod display;
 
-use crate::actions::Action;
-use crate::cli::{Cli, Command};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use anstream::eprintln;
 use clap::Parser;
 use colored::Colorize;
-use instckr_core::{RepoLock, Runtime, RuntimeError};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use instckr_core::RuntimeError;
+use instckr_core::instance::Instance;
+
+use crate::actions::Action;
+use crate::cli::{Cli, Command};
 
 #[tokio::main]
 async fn main() {
@@ -34,31 +38,41 @@ async fn main() {
     // anstream/colorchoice (output adaptation for old terminals)
     color.apply();
 
-    let runtime = Runtime::new(data_dir);
-    // Held for the whole command; dropping it removes `repo.lock`.
-    let mut repo_lock: Option<RepoLock> = None;
-    // `init` and `validate` skip repo.toml existence check and lock
-    if !matches!(command, Command::Init {} | Command::Validate { .. }) {
-        if !runtime.repo_file_path().exists() {
+    let data_dir = data_dir.unwrap_or_else(|| PathBuf::from("."));
+
+    // `init` is the one command that runs before a repository exists.
+    if matches!(command, Command::Init {}) {
+        if let Err(error) = actions::init::create(data_dir) {
+            report(&error);
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    // `validate` only reads `repo.toml`, so it neither locks the repository nor
+    // needs its databases. Every other command opens an instance, which holds
+    // `repo.lock` until it is dropped.
+    let opened = if matches!(command, Command::Validate { .. }) {
+        Instance::open_read_only(data_dir)
+    } else {
+        if !data_dir.join("repo.toml").exists() {
             eprintln!(
                 "{}: repo.toml not found in '{}'. Run `instckr init` to create one.",
                 "error".red().bold(),
-                runtime.data_dir().display()
+                data_dir.display()
             );
             std::process::exit(1);
         }
-        if let Err(e) = runtime.create_data_dir() {
-            eprintln!("{}: {}", "error".red().bold(), e);
+        Instance::open(data_dir)
+    };
+    let instance = match opened {
+        Ok(instance) => instance,
+        Err(error) => {
+            report(&error);
             std::process::exit(1);
         }
-        match runtime.lock_repo() {
-            Ok(lock) => repo_lock = Some(lock),
-            Err(e) => {
-                eprintln!("{}: {}", "error".red().bold(), e);
-                std::process::exit(1);
-            }
-        }
-    }
+    };
+
     let action: Box<dyn Action> = match command {
         Command::Check {
             quiet,
@@ -95,14 +109,17 @@ async fn main() {
             include_ids,
         )),
         Command::Show { id, format } => Box::new(actions::show::Show::new(id, format)),
-        Command::Init {} => Box::new(actions::init::Init::new()),
         Command::Repo { command } => Box::new(actions::repo::Repo::new(command)),
         Command::Validate { format } => Box::new(actions::validate::Validate::new(format)),
+        // Handled above, before an instance could be opened.
+        Command::Init {} => unreachable!("init returns before the instance is opened"),
     };
-    let result = action.invoke(&runtime).await;
-    // `process::exit` does not run destructors, so the lock guard must be
-    // dropped explicitly or `repo.lock` would outlive this process.
-    drop(repo_lock.take());
+    let result = action.invoke(&instance).await;
+    // `process::exit` does not run destructors, so the instance (and with it
+    // `repo.lock`) must be dropped explicitly or the lock would outlive this
+    // process.
+    drop(instance);
+
     if cancelled.load(Ordering::SeqCst) {
         // Ctrl-C is not a failure: exit like a signal-terminated process and
         // don't print a spurious error. A cancelled check returns `Ok` (the
@@ -110,11 +127,16 @@ async fn main() {
         // checked before reporting the error of an otherwise failed run.
         std::process::exit(130);
     }
-    if let Err(e) = result {
+    if let Err(error) = result {
         // CheckFailed already printed its own summary
-        if !matches!(e, RuntimeError::CheckFailed(_)) {
-            eprintln!("{}: {}", "error".red().bold(), e);
+        if !matches!(error, RuntimeError::CheckFailed(_)) {
+            report(&error);
         }
         std::process::exit(1);
     }
+}
+
+/// Print a failure the way every command does.
+fn report(error: &RuntimeError) {
+    eprintln!("{}: {}", "error".red().bold(), error);
 }

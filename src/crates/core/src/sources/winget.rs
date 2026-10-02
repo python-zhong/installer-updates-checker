@@ -8,9 +8,9 @@ use async_trait::async_trait;
 use regex::Regex;
 
 use crate::common::RuntimeError;
+use crate::data::{SourceKind, TOMLTable};
 use crate::params::Param;
-use crate::repo::{SourceKind, TOMLTable};
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 use crate::sources::{CheckResult, Source};
 
 /// Typed parameters for WinGet.
@@ -66,31 +66,28 @@ impl WinGet {
     }
 
     /// Get the per-source cache data directory.
-    fn data_dir(&self, runtime: &Runtime) -> PathBuf {
-        runtime
-            .source_data_dir()
-            .join("winget")
-            .join(&self.cache_dir)
+    fn data_dir(&self, paths: &RepoPaths) -> PathBuf {
+        paths.source_data_dir().join("winget").join(&self.cache_dir)
     }
 
     /// Path to the file that stores the cached source version.
-    fn cache_info_path(&self, runtime: &Runtime) -> PathBuf {
-        self.data_dir(runtime).join("cache.info")
+    fn cache_info_path(&self, paths: &RepoPaths) -> PathBuf {
+        self.data_dir(paths).join("cache.info")
     }
 
     /// Path to the downloaded source2.msix file.
-    fn msix_path(&self, runtime: &Runtime) -> PathBuf {
-        self.data_dir(runtime).join("source2.msix")
+    fn msix_path(&self, paths: &RepoPaths) -> PathBuf {
+        self.data_dir(paths).join("source2.msix")
     }
 
     /// Path to the extracted index.db file.
-    fn index_path(&self, runtime: &Runtime) -> PathBuf {
-        self.data_dir(runtime).join("index.db")
+    fn index_path(&self, paths: &RepoPaths) -> PathBuf {
+        self.data_dir(paths).join("index.db")
     }
 
     /// Read the cached source version string from disk, if it exists.
-    fn read_cache_version(&self, runtime: &Runtime) -> Option<String> {
-        std::fs::read_to_string(self.cache_info_path(runtime))
+    fn read_cache_version(&self, paths: &RepoPaths) -> Option<String> {
+        std::fs::read_to_string(self.cache_info_path(paths))
             .ok()
             .map(|s| s.trim().to_string())
     }
@@ -134,7 +131,7 @@ impl WinGet {
         &self,
         client: &reqwest::Client,
         msix_url: &str,
-        runtime: &Runtime,
+        paths: &RepoPaths,
     ) -> Result<(), RuntimeError> {
         let kind = SourceKind::WinGet;
         let response = client.get(msix_url).send().await.map_err(|e| {
@@ -155,7 +152,7 @@ impl WinGet {
             )
         })?;
 
-        tokio::fs::write(self.msix_path(runtime), &bytes)
+        tokio::fs::write(self.msix_path(paths), &bytes)
             .await
             .map_err(|e| {
                 RuntimeError::SourceError(kind, format!("failed to write source2.msix: {e}"))
@@ -165,9 +162,9 @@ impl WinGet {
     }
 
     /// Extract Public/index.db from the downloaded source2.msix (ZIP) archive.
-    fn extract_index_db(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
+    fn extract_index_db(&self, paths: &RepoPaths) -> Result<(), RuntimeError> {
         let kind = SourceKind::WinGet;
-        let file = std::fs::File::open(self.msix_path(runtime)).map_err(|e| {
+        let file = std::fs::File::open(self.msix_path(paths)).map_err(|e| {
             RuntimeError::SourceError(kind.clone(), format!("failed to open source2.msix: {e}"))
         })?;
         let mut archive = zip::ZipArchive::new(file).map_err(|e| {
@@ -194,7 +191,7 @@ impl WinGet {
                 )
             })?;
 
-        std::fs::write(self.index_path(runtime), buf).map_err(|e| {
+        std::fs::write(self.index_path(paths), buf).map_err(|e| {
             RuntimeError::SourceError(kind, format!("failed to write index.db: {e}"))
         })?;
 
@@ -204,10 +201,10 @@ impl WinGet {
     /// Query the extracted index.db for the latest version of the configured winget-id.
     fn query_latest_version(
         &self,
-        runtime: &Runtime,
+        paths: &RepoPaths,
     ) -> Result<(String, HashMap<String, String>), RuntimeError> {
         let kind = SourceKind::WinGet;
-        let conn = rusqlite::Connection::open(self.index_path(runtime)).map_err(|e| {
+        let conn = rusqlite::Connection::open(self.index_path(paths)).map_err(|e| {
             RuntimeError::SourceError(kind.clone(), format!("failed to open index.db: {e}"))
         })?;
 
@@ -232,8 +229,8 @@ impl WinGet {
     }
 
     /// Persist the current source version to the local cache.info file.
-    fn write_cache_version(&self, version: &str, runtime: &Runtime) -> Result<(), RuntimeError> {
-        std::fs::write(self.cache_info_path(runtime), version).map_err(|e| {
+    fn write_cache_version(&self, version: &str, paths: &RepoPaths) -> Result<(), RuntimeError> {
+        std::fs::write(self.cache_info_path(paths), version).map_err(|e| {
             RuntimeError::SourceError(
                 SourceKind::WinGet,
                 format!("failed to write cache.info: {e}"),
@@ -243,26 +240,25 @@ impl WinGet {
 
     /// Refresh the local WinGet cache: download source2.msix and extract index.db
     /// if the remote source version has changed (or no local cache exists).
-    pub async fn refresh_cache(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
+    pub async fn refresh_cache(&self, paths: &RepoPaths) -> Result<(), RuntimeError> {
         let kind = SourceKind::WinGet;
 
-        let data_dir = self.data_dir(runtime);
+        let data_dir = self.data_dir(paths);
         tokio::fs::create_dir_all(&data_dir).await.map_err(|e| {
             RuntimeError::SourceError(kind, format!("failed to create winget data dir: {e}"))
         })?;
 
         let msix_url = Self::msix_url_from(&self.params.source_url);
 
-        let cached = self.read_cache_version(runtime);
+        let cached = self.read_cache_version(paths);
         let remote = self.head_source_version(&self.client, &msix_url).await?;
 
         if cached.as_deref() != Some(&remote) {
-            self.download_source(&self.client, &msix_url, runtime)
-                .await?;
-            self.extract_index_db(runtime)?;
-            self.write_cache_version(&remote, runtime)?;
-        } else if !self.index_path(runtime).exists() {
-            self.extract_index_db(runtime)?;
+            self.download_source(&self.client, &msix_url, paths).await?;
+            self.extract_index_db(paths)?;
+            self.write_cache_version(&remote, paths)?;
+        } else if !self.index_path(paths).exists() {
+            self.extract_index_db(paths)?;
         }
 
         Ok(())
@@ -301,15 +297,15 @@ impl Source for WinGet {
         })
     }
 
-    async fn check(&self, runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
-        if !self.index_path(runtime).exists() {
+    async fn check(&self, paths: &RepoPaths) -> Result<CheckResult, RuntimeError> {
+        if !self.index_path(paths).exists() {
             return Err(RuntimeError::SourceError(
                 SourceKind::WinGet,
                 "WinGet cache not found, run cache refresh first".to_string(),
             ));
         }
 
-        let (raw, mut metadata) = self.query_latest_version(runtime)?;
+        let (raw, mut metadata) = self.query_latest_version(paths)?;
         metadata.insert("winget_id".to_string(), self.params.winget_id.clone());
         metadata.insert("raw_version".to_string(), raw.clone());
 
@@ -336,7 +332,7 @@ impl Source for WinGet {
 
 /// Refresh the WinGet cache for a given source URL globally.
 /// Used by the check action to pre-fetch all unique WinGet caches before running concurrent checks.
-pub async fn refresh_cache(runtime: &Runtime, source_url: &str) -> Result<(), RuntimeError> {
+pub async fn refresh_cache(paths: &RepoPaths, source_url: &str) -> Result<(), RuntimeError> {
     let mut params = TOMLTable::new();
     params.insert(
         "winget-id".to_string(),
@@ -347,5 +343,5 @@ pub async fn refresh_cache(runtime: &Runtime, source_url: &str) -> Result<(), Ru
         toml::Value::String(source_url.to_string()),
     );
 
-    WinGet::new(&params)?.refresh_cache(runtime).await
+    WinGet::new(&params)?.refresh_cache(paths).await
 }

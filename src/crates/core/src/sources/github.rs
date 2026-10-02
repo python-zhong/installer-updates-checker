@@ -6,9 +6,9 @@ use regex::Regex;
 use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
 
 use crate::common::RuntimeError;
+use crate::data::{SourceKind, TOMLTable};
 use crate::params::Param;
-use crate::repo::{SourceKind, TOMLTable};
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 use crate::sources::{CheckResult, Source};
 
 /// Default GitHub API base, used when `base-url` is not configured.
@@ -415,7 +415,7 @@ impl Source for GitHubRelease {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
+    async fn check(&self, _runtime: &RepoPaths) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::GitHubRelease;
         let headers = build_headers(&kind, &self.api_key)?;
 
@@ -597,7 +597,7 @@ impl Source for GitHubTag {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
+    async fn check(&self, _runtime: &RepoPaths) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::GitHubTag;
         let headers = build_headers(&kind, &self.api_key)?;
 
@@ -727,7 +727,7 @@ impl Source for GitHubRepoArchive {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
+    async fn check(&self, _runtime: &RepoPaths) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::GitHubRepoArchive;
         let mut url = format!(
             "{}/repos/{}/commits?per_page=1",

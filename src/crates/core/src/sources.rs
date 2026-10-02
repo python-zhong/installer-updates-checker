@@ -19,9 +19,9 @@ use std::sync::LazyLock;
 use async_trait::async_trait;
 
 use crate::common::RuntimeError;
+use crate::data::{SourceConfig, SourceKind, TOMLTable};
 use crate::params::{Param, ParamHint, ParamType};
-use crate::repo::{SourceConfig, SourceKind, TOMLTable};
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 
 /// The result of a source check, containing the detected version string and additional
 /// metadata about the check (tag names, file URLs, raw content, etc.) that can be used
@@ -88,7 +88,7 @@ pub trait Source: Send + Sync {
         Self: Sized;
     /// Check the source for the latest version and return the result including
     /// the version string and any additional metadata.
-    async fn check(&self, runtime: &Runtime) -> Result<CheckResult, RuntimeError>;
+    async fn check(&self, paths: &RepoPaths) -> Result<CheckResult, RuntimeError>;
 }
 
 /// Create a `Source` instance from a `SourceKind` and its resolved configuration.

@@ -1,5 +1,4 @@
 use instckr_core::check::CheckFilters;
-use instckr_core::refresh::perform_refresh;
 use serde::Serialize;
 use tauri::State;
 
@@ -15,7 +14,7 @@ pub struct RefreshResultDto {
 /// Acknowledge checked versions into `local.db`.
 ///
 /// The whole operation (which entries exist, what counts as an update, the write
-/// and the cleanup of stale rows) lives in `instckr_core::perform_refresh`; this
+/// and the cleanup of stale rows) lives in `Instance::refresh`; this
 /// command only adapts it to Tauri.
 #[tauri::command]
 pub async fn run_refresh(
@@ -23,14 +22,13 @@ pub async fn run_refresh(
     exclude_ids: Option<String>,
     include_ids: Option<String>,
 ) -> Result<RefreshResultDto, String> {
-    let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
-    let config = rt.load_config().await.map_err(|e| e.to_string())?;
+    let instance = state.instance()?;
 
     let filters = CheckFilters {
         exclude_ids,
         include_ids,
     };
-    let summary = perform_refresh(&rt, &config, &filters).map_err(|e| e.to_string())?;
+    let summary = instance.refresh(&filters).map_err(|e| e.to_string())?;
 
     Ok(RefreshResultDto {
         updated: summary.updated() as u32,

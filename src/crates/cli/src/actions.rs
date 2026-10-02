@@ -9,11 +9,16 @@ pub mod validate;
 
 use async_trait::async_trait;
 
-use instckr_core::Runtime;
-use instckr_core::RuntimeError;
+use std::sync::Arc;
 
-/// A subcommand that can be invoked against the runtime.
+use instckr_core::RuntimeError;
+use instckr_core::instance::Instance;
+
+/// A subcommand that can be invoked against an open repository.
+///
+/// The instance is shared by `Arc`: handles borrow it for their whole life, so
+/// an action needs a strong reference rather than a plain `&Instance`.
 #[async_trait]
 pub trait Action {
-    async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError>;
+    async fn invoke(&self, instance: &Arc<Instance>) -> Result<(), RuntimeError>;
 }

@@ -1,19 +1,72 @@
+use std::sync::Arc;
+
 use anstream::println;
 use async_trait::async_trait;
 use colored::Colorize;
 
 use crate::actions::Action;
 use crate::cli::ShowFormat;
-use instckr_core::show::{channel_description, channel_has_update, group_by_channel};
-use instckr_core::{Runtime, RuntimeError, ShowEntry, Software, version};
+use instckr_core::instance::Instance;
+use instckr_core::{Channel, RuntimeError, ShowEntry, Software, is_update_available, version};
 
 /// The "show" subcommand: displays detailed info for a single software by id.
 ///
-/// Collection and channel grouping come from `instckr_core::show`; only the text
-/// and JSON renderings live here.
+/// Data collection comes from `instckr_core::show`; the grouping and the text and
+/// JSON renderings are presentation and live here, next to the two renderers
+/// that use them.
 pub struct Show {
     id: String,
     format: ShowFormat,
+}
+
+// -- Layout helpers --------------------------------------------------------
+
+/// Group entries by channel, in the order the channels are declared in
+/// `repo.toml`.
+///
+/// Driving the grouping from the configuration rather than from the order of
+/// `entries` is what keeps this order correct: the caller used to sort entries by
+/// `last_check` first, which reordered the channels by whenever they happened to
+/// have been checked.
+///
+/// Every configured channel is returned, including ones with no sources and no
+/// entries, so an empty channel renders in its declared position rather than
+/// being appended at the end. Entries whose channel is not configured are
+/// dropped; `collect_show_entries` only emits configured channels, so that
+/// cannot normally happen.
+fn group_by_channel<'a>(
+    sw: &'a Software,
+    entries: &'a [ShowEntry],
+) -> Vec<(&'a str, Vec<&'a ShowEntry>)> {
+    sw.channels
+        .iter()
+        .map(|ch| {
+            let for_channel: Vec<&ShowEntry> = entries
+                .iter()
+                .filter(|entry| entry.channel_name == ch.name)
+                .collect();
+            (ch.name.as_str(), for_channel)
+        })
+        .collect()
+}
+
+/// Whether any entry of a channel reports an available update.
+fn channel_has_update(entries: &[&ShowEntry]) -> bool {
+    entries.iter().any(|entry| {
+        is_update_available(
+            entry.version_info.as_deref(),
+            entry.local_version.as_deref(),
+            &entry.version_type,
+        )
+    })
+}
+
+/// The configured description of a channel, if it has a non-empty one.
+fn channel_description(channel: &Channel) -> Option<&str> {
+    channel
+        .description
+        .as_deref()
+        .filter(|description| !description.is_empty())
 }
 
 impl Show {
@@ -199,15 +252,8 @@ impl Show {
 
 #[async_trait]
 impl Action for Show {
-    async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
-        let config = runtime.load_config().await?;
-
-        let sw = config
-            .softwares
-            .iter()
-            .find(|s| s.id.eq_ignore_ascii_case(&self.id));
-
-        let Some(sw) = sw else {
+    async fn invoke(&self, instance: &Arc<Instance>) -> Result<(), RuntimeError> {
+        let Some(software) = instance.software(&self.id) else {
             match self.format {
                 ShowFormat::JSON => println!("{{}}"),
                 ShowFormat::Text => println!("software with id '{}' not found", self.id),
@@ -215,9 +261,8 @@ impl Action for Show {
             return Ok(());
         };
 
-        let current_db = runtime.load_database("current.db")?;
-        let local_db = runtime.load_database("local.db")?;
-        let entries = instckr_core::collect_show_entries(&current_db, &local_db, sw)?;
+        let entries = software.entries()?;
+        let sw = software.data();
 
         match self.format {
             ShowFormat::Text => self.output_text(sw, &entries),
@@ -225,5 +270,98 @@ impl Action for Show {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    fn software(channels: &[&str]) -> Software {
+        Software {
+            id: "s".into(),
+            name: "S".into(),
+            description: None,
+            channels: channels
+                .iter()
+                .map(|name| {
+                    Arc::new(Channel {
+                        name: (*name).into(),
+                        description: None,
+                        sources: Default::default(),
+                    })
+                })
+                .collect(),
+            source_configs: Default::default(),
+        }
+    }
+
+    fn entry(channel: &str, source: &str) -> ShowEntry {
+        ShowEntry {
+            channel_name: channel.into(),
+            source_name: source.into(),
+            version_info: None,
+            last_check: None,
+            local_version: None,
+            download_urls: None,
+            version_type: "dotted".into(),
+            instance_description: None,
+        }
+    }
+
+    /// The bug: `show` sorted entries by `last_check` before rendering, and both
+    /// renderers group consecutive entries by channel — so channels appeared in
+    /// the order they happened to be checked rather than the order they are
+    /// declared in `repo.toml`.
+    #[test]
+    fn channels_follow_repo_toml_order_not_entry_order() {
+        let sw = software(&["stable", "beta", "nightly"]);
+        // Deliberately reverse of the declared order, as the old sort produced.
+        let entries = vec![
+            entry("nightly", "github-release"),
+            entry("beta", "github-release"),
+            entry("stable", "github-release"),
+        ];
+
+        let grouped = group_by_channel(&sw, &entries);
+        let names: Vec<&str> = grouped.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, vec!["stable", "beta", "nightly"]);
+    }
+
+    #[test]
+    fn sources_keep_their_within_channel_order() {
+        let sw = software(&["stable"]);
+        let entries = vec![entry("stable", "github-release"), entry("stable", "winget")];
+
+        let grouped = group_by_channel(&sw, &entries);
+        let sources: Vec<&str> = grouped[0]
+            .1
+            .iter()
+            .map(|entry| entry.source_name.as_str())
+            .collect();
+        assert_eq!(sources, vec!["github-release", "winget"]);
+    }
+
+    /// A configured channel with no sources must stay in position rather than
+    /// being appended after the populated ones.
+    #[test]
+    fn empty_channels_keep_their_declared_position() {
+        let sw = software(&["first", "middle-empty", "last"]);
+        let entries = vec![entry("last", "github-release"), entry("first", "winget")];
+
+        let grouped = group_by_channel(&sw, &entries);
+        let shape: Vec<(&str, usize)> = grouped.iter().map(|(name, e)| (*name, e.len())).collect();
+        assert_eq!(shape, vec![("first", 1), ("middle-empty", 0), ("last", 1)]);
+    }
+
+    #[test]
+    fn entries_for_unconfigured_channels_are_dropped() {
+        let sw = software(&["stable"]);
+        let entries = vec![entry("stable", "github-release"), entry("ghost", "winget")];
+
+        let grouped = group_by_channel(&sw, &entries);
+        assert_eq!(grouped.len(), 1);
+        assert_eq!(grouped[0].0, "stable");
+        assert_eq!(grouped[0].1.len(), 1);
     }
 }

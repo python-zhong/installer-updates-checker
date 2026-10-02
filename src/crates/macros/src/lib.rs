@@ -496,8 +496,8 @@ pub fn derive_param(input: TokenStream) -> TokenStream {
 
     let expanded = quote! {
         impl ::instckr_core::params::Param for #struct_name {
-            fn from_table(config: &::instckr_core::repo::TOMLTable) -> Result<Self, ::instckr_core::common::RuntimeError> {
-                use ::instckr_core::{common::RuntimeError, params, repo::SourceKind};
+            fn from_table(config: &::instckr_core::data::TOMLTable) -> Result<Self, ::instckr_core::common::RuntimeError> {
+                use ::instckr_core::{common::RuntimeError, params, data::SourceKind};
                 Ok(Self {
                     #(#field_table)*
                 })

@@ -6,9 +6,9 @@ use regex::Regex;
 use reqwest::header::{HeaderMap, HeaderValue, USER_AGENT};
 
 use crate::common::RuntimeError;
+use crate::data::{SourceKind, TOMLTable};
 use crate::params::Param;
-use crate::repo::{SourceKind, TOMLTable};
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 use crate::sources::{CheckResult, Source};
 
 /// Resolve the API key: check param first, fall back to the GITCODE_TOKEN environment variable.
@@ -316,7 +316,7 @@ impl Source for GitCodeRelease {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
+    async fn check(&self, _runtime: &RepoPaths) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::GitCodeRelease;
         let headers = build_headers(&self.api_key)?;
 
@@ -471,7 +471,7 @@ impl Source for GitCodeTag {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
+    async fn check(&self, _runtime: &RepoPaths) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::GitCodeTag;
         let headers = build_headers(&self.api_key)?;
 
@@ -593,7 +593,7 @@ impl Source for GitCodeRepoArchive {
         })
     }
 
-    async fn check(&self, _runtime: &Runtime) -> Result<CheckResult, RuntimeError> {
+    async fn check(&self, _runtime: &RepoPaths) -> Result<CheckResult, RuntimeError> {
         let kind = SourceKind::GitCodeRepoArchive;
         let mut url = format!("{}/repos/{}/commits", self._base_url, self.params.repo);
         if let Some(ref branch) = self.params.branch {

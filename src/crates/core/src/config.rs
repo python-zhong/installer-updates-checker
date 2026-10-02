@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::{env, path::PathBuf};
 
 use serde::Deserialize;
 
-use crate::{common::RuntimeError, repo::*};
+use crate::{common::RuntimeError, data::*};
 
 #[derive(Deserialize)]
 struct RawConfig {
@@ -182,7 +183,7 @@ fn parse_raw_sources(raw: HashMap<String, TOMLTable>) -> Result<SourceConfig, Ru
     Ok(config)
 }
 
-fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError> {
+fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Arc<Software>>, RuntimeError> {
     let mut softwares = Vec::with_capacity(raw.len());
     for sw in raw {
         let mut seen: HashSet<&str> = HashSet::new();
@@ -217,15 +218,15 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
                 )?;
             }
         }
-        softwares.push(Software {
+        softwares.push(Arc::new(Software {
             id: sw.id,
             name: sw.name,
             description: sw.description,
             channels: sw
                 .channels
                 .into_iter()
-                .map(|i| -> Result<Channel, RuntimeError> {
-                    Ok(Channel {
+                .map(|i| -> Result<Arc<Channel>, RuntimeError> {
+                    Ok(Arc::new(Channel {
                         name: i.name,
                         description: i.description,
                         sources: i
@@ -236,9 +237,9 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
                                 Ok((kind, params))
                             })
                             .collect::<Result<SourceConfig, _>>()?,
-                    })
+                    }))
                 })
-                .collect::<Result<Vec<Channel>, _>>()?,
+                .collect::<Result<Vec<Arc<Channel>>, _>>()?,
             source_configs: sw
                 .sources
                 .into_iter()
@@ -247,7 +248,7 @@ fn parse_softwares(raw: Vec<RawSoftware>) -> Result<Vec<Software>, RuntimeError>
                     Ok((kind, params))
                 })
                 .collect::<Result<SourceConfig, _>>()?,
-        });
+        }));
     }
     Ok(softwares)
 }

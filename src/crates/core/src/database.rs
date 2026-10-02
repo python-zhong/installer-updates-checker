@@ -1,9 +1,10 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use rusqlite::Connection;
 
 use crate::common::RuntimeError;
-use crate::repo::{Channel, Software, SourceKind};
+use crate::data::{Channel, Software, SourceKind};
 
 /// A stored version check result retrieved from the database.
 #[derive(Debug, Clone)]
@@ -59,8 +60,12 @@ impl SoftwareInfoDB {
         Ok(())
     }
 
-    /// Remove database rows for software/channel/source combinations that no longer exist in config.
-    pub fn remove_unused(&self, softwares: &[Software]) -> Result<(), RuntimeError> {
+    /// Remove database rows for software/channel/source combinations that no
+    /// longer exist in config.
+    ///
+    /// Takes the parsed configuration in the shape `Repository` holds it
+    /// (`Vec<Arc<Software>>`), so callers can pass it straight through.
+    pub fn remove_unused(&self, softwares: &[Arc<Software>]) -> Result<(), RuntimeError> {
         use std::collections::HashSet;
 
         let mut valid: HashSet<(String, String, String)> = HashSet::new();

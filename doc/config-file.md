@@ -668,6 +668,8 @@ project = "my-app"
 
 Each source instance under a software or channel can have its own `description` field, stored as a key inside the source's parameter table. It is displayed in the CLI `show` command and the GUI Dashboard.
 
+The field labels the definition it is written on and is **not inherited**: a channel-level source that omits `description` shows none, even when the software-level source of the same type has one. Real configuration parameters, by contrast, are merged — see [Configuration Merge Rules](#configuration-merge-rules).
+
 ```toml
 [softwares.channels.sources.github-release]
 description = "Tags page"

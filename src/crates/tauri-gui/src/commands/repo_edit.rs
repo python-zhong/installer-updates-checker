@@ -6,28 +6,18 @@
 //! frontend displays. Keeping the command names and argument names unchanged is
 //! what lets the frontend stay as it is.
 
+use std::sync::Arc;
+
+use instckr_core::instance::Instance;
 use instckr_core::repo_edit::{
     self, ArgDefinition, CustomSourceDefinition, DownloadEntryOptions, MoveDirection,
 };
-use instckr_core::{ParamCondition, Runtime, RuntimeError};
+use instckr_core::{ParamCondition, RuntimeError};
 use tauri::State;
 
 use crate::AppState;
 
 // ── Adapters ────────────────────────────────────────────────────────────────
-
-/// Error string for "no repository is open", recognisable by the frontend.
-///
-/// Every command funnels through [`with_repo`], so tagging this one case here
-/// gives all of them a stable signal and removes the frontend's need to guess
-/// from OS text (`"No such file"`, `"os error 2"`, ...), which varies by
-/// platform and locale and used to swallow unrelated failures.
-fn missing_repo_error() -> String {
-    format!(
-        "{}: no repository is open (repo.toml not found)",
-        crate::commands::MISSING_REPO_BRAND
-    )
-}
 
 /// Render a core error the way the frontend shows it.
 ///
@@ -45,13 +35,12 @@ fn error_text(error: RuntimeError) -> String {
 /// Run `edit` against the open repository.
 fn with_repo<T>(
     state: &State<'_, AppState>,
-    edit: impl FnOnce(&Runtime) -> Result<T, RuntimeError>,
+    edit: impl FnOnce(&Arc<Instance>) -> Result<T, RuntimeError>,
 ) -> Result<T, String> {
-    let runtime = state.runtime.lock().map_err(|e| e.to_string())?.clone();
-    if !runtime.is_configured() || !runtime.repo_file_path().exists() {
-        return Err(missing_repo_error());
-    }
-    edit(&runtime).map_err(error_text)
+    // `instance()` reports "no repository is open" with the token the frontend
+    // recognises.
+    let instance = state.instance()?;
+    edit(&instance).map_err(error_text)
 }
 
 /// The optional channel of a source: the frontend sends `""` for software-level.
@@ -111,8 +100,8 @@ impl From<DownloadEntryInput> for DownloadEntryOptions {
 
 #[tauri::command]
 pub async fn get_repository_json(state: State<'_, AppState>) -> Result<String, String> {
-    let json = with_repo(&state, |runtime| {
-        repo_edit::read_doc(runtime).map(|doc| repo_edit::doc_to_json(&doc))
+    let json = with_repo(&state, |instance| {
+        repo_edit::read_doc(instance.paths()).map(|doc| repo_edit::doc_to_json(&doc))
     })?;
     serde_json::to_string_pretty(&json).map_err(|e| e.to_string())
 }
@@ -122,9 +111,7 @@ pub async fn get_source_params_info(
     state: State<'_, AppState>,
     kind: String,
 ) -> Result<String, String> {
-    let info = with_repo(&state, |runtime| {
-        repo_edit::source_params_info(runtime, &kind)
-    })?;
+    let info = with_repo(&state, |instance| instance.source_params_info(&kind))?;
     serde_json::to_string(&info).map_err(|e| e.to_string())
 }
 
@@ -135,8 +122,8 @@ pub async fn get_resolved_source_params(
     channel_name: String,
     kind: String,
 ) -> Result<String, String> {
-    let resolved = with_repo(&state, |runtime| {
-        repo_edit::resolved_source_params(runtime, &sw_id, &channel_name, &kind)
+    let resolved = with_repo(&state, |instance| {
+        instance.resolved_source_params(&sw_id, &channel_name, &kind)
     })?;
     serde_json::to_string(&resolved).map_err(|e| e.to_string())
 }
@@ -150,19 +137,18 @@ pub async fn add_software(
     sw_name: String,
     description: Option<String>,
 ) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::add_software(runtime, &sw_id, &sw_name, description.as_deref())?;
+    with_repo(&state, |instance| {
+        let software = instance.add_software(&sw_id, &sw_name, description.as_deref())?;
         // The UI expects a new software to be usable right away, so it starts
         // with one channel.
-        repo_edit::add_channel(runtime, &sw_id, "stable", None)
+        software.add_channel("stable", None)?;
+        Ok(())
     })
 }
 
 #[tauri::command]
 pub async fn remove_software(state: State<'_, AppState>, sw_id: String) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::remove_software(runtime, &sw_id)
-    })
+    with_repo(&state, |instance| instance.remove_software(&sw_id))
 }
 
 #[tauri::command]
@@ -172,14 +158,8 @@ pub async fn update_software(
     sw_name: String,
     description: Option<String>,
 ) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::modify_software(
-            runtime,
-            &sw_id,
-            None,
-            Some(&sw_name),
-            description.as_deref(),
-        )
+    with_repo(&state, |instance| {
+        instance.modify_software(&sw_id, None, Some(&sw_name), description.as_deref())
     })
 }
 
@@ -190,8 +170,9 @@ pub async fn add_channel(
     channel_name: String,
     description: Option<String>,
 ) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::add_channel(runtime, &sw_id, &channel_name, description.as_deref())
+    with_repo(&state, |instance| {
+        instance.add_channel(&sw_id, &channel_name, description.as_deref())?;
+        Ok(())
     })
 }
 
@@ -201,8 +182,8 @@ pub async fn remove_channel(
     sw_id: String,
     channel_name: String,
 ) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::remove_channel(runtime, &sw_id, &channel_name)
+    with_repo(&state, |instance| {
+        instance.remove_channel(&sw_id, &channel_name)
     })
 }
 
@@ -214,9 +195,8 @@ pub async fn update_channel(
     new_name: String,
     description: Option<String>,
 ) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::modify_channel(
-            runtime,
+    with_repo(&state, |instance| {
+        instance.modify_channel(
             &sw_id,
             &channel_name,
             Some(&new_name),
@@ -232,9 +212,7 @@ pub async fn move_software(
     direction: String,
 ) -> Result<(), String> {
     let direction: MoveDirection = direction.parse().map_err(error_text)?;
-    with_repo(&state, |runtime| {
-        repo_edit::move_software(runtime, &sw_id, direction)
-    })
+    with_repo(&state, |instance| instance.move_software(&sw_id, direction))
 }
 
 #[tauri::command]
@@ -245,8 +223,8 @@ pub async fn move_channel(
     direction: String,
 ) -> Result<(), String> {
     let direction: MoveDirection = direction.parse().map_err(error_text)?;
-    with_repo(&state, |runtime| {
-        repo_edit::move_channel(runtime, &sw_id, &channel_name, direction)
+    with_repo(&state, |instance| {
+        instance.move_channel(&sw_id, &channel_name, direction)
     })
 }
 
@@ -261,9 +239,8 @@ pub async fn add_source(
     params_json: String,
 ) -> Result<(), String> {
     let params = parse_params(&params_json)?;
-    with_repo(&state, |runtime| {
-        repo_edit::add_source(
-            runtime,
+    with_repo(&state, |instance| {
+        instance.add_source(
             &sw_id,
             channel_of(&channel_name),
             &kind,
@@ -281,9 +258,8 @@ pub async fn update_source(
     params_json: String,
 ) -> Result<(), String> {
     let params = parse_params(&params_json)?;
-    with_repo(&state, |runtime| {
-        repo_edit::set_source_params(
-            runtime,
+    with_repo(&state, |instance| {
+        instance.set_source_params(
             &sw_id,
             channel_of(&channel_name),
             &kind,
@@ -299,8 +275,8 @@ pub async fn remove_source(
     channel_name: String,
     kind: String,
 ) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::remove_source(runtime, &sw_id, channel_of(&channel_name), &kind)
+    with_repo(&state, |instance| {
+        instance.remove_source(&sw_id, channel_of(&channel_name), &kind)
     })
 }
 
@@ -317,9 +293,8 @@ pub async fn add_custom_source(
 ) -> Result<(), String> {
     let args = parse_args(&args_json)?;
     let params = parse_params(&params_json)?;
-    with_repo(&state, |runtime| {
-        repo_edit::add_custom_source(
-            runtime,
+    with_repo(&state, |instance| {
+        instance.add_custom_source(
             &name,
             CustomSourceDefinition {
                 base: Some(base),
@@ -343,9 +318,8 @@ pub async fn update_custom_source(
 ) -> Result<(), String> {
     let args = parse_args(&args_json)?;
     let params = parse_params(&params_json)?;
-    with_repo(&state, |runtime| {
-        repo_edit::update_custom_source(
-            runtime,
+    with_repo(&state, |instance| {
+        instance.update_custom_source(
             &name,
             new_name.as_deref(),
             CustomSourceDefinition {
@@ -360,17 +334,17 @@ pub async fn update_custom_source(
 
 #[tauri::command]
 pub async fn remove_custom_source(state: State<'_, AppState>, name: String) -> Result<(), String> {
-    with_repo(&state, |runtime| {
+    with_repo(&state, |instance| {
         // Removing a custom source that is still referenced would leave the
         // configuration broken, so refuse and name the users.
-        let users = repo_edit::custom_source_used_by(runtime, &name)?;
+        let users = instance.custom_source_used_by(&name)?;
         if !users.is_empty() {
             return Err(RuntimeError::RepoDirError(format!(
                 "cannot remove custom source '{name}': used by software: {}",
                 users.join(", ")
             )));
         }
-        repo_edit::remove_custom_source(runtime, &name)
+        instance.remove_custom_source(&name)
     })
 }
 
@@ -381,8 +355,8 @@ pub async fn move_custom_source(
     direction: String,
 ) -> Result<(), String> {
     let direction: MoveDirection = direction.parse().map_err(error_text)?;
-    with_repo(&state, |runtime| {
-        repo_edit::move_custom_source(runtime, &name, direction)
+    with_repo(&state, |instance| {
+        instance.move_custom_source(&name, direction)
     })
 }
 
@@ -394,8 +368,8 @@ pub async fn add_custom_arg(
     required: bool,
     description: Option<String>,
 ) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::add_custom_arg(runtime, &name, &arg_name, required, description.as_deref())
+    with_repo(&state, |instance| {
+        instance.add_custom_arg(&name, &arg_name, required, description.as_deref())
     })
 }
 
@@ -405,8 +379,8 @@ pub async fn remove_custom_arg(
     name: String,
     arg_name: String,
 ) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::remove_custom_arg(runtime, &name, &arg_name)
+    with_repo(&state, |instance| {
+        instance.remove_custom_arg(&name, &arg_name)
     })
 }
 
@@ -420,9 +394,8 @@ pub async fn add_custom_condition(
 ) -> Result<(), String> {
     let condition: ParamCondition = condition.parse().map_err(error_text)?;
     let params = parse_params(&params_json)?;
-    with_repo(&state, |runtime| {
-        repo_edit::set_custom_condition(
-            runtime,
+    with_repo(&state, |instance| {
+        instance.set_custom_condition(
             &name,
             repo_edit::ConditionalParams {
                 arg: &arg,
@@ -441,9 +414,8 @@ pub async fn remove_custom_condition(
     condition: String,
 ) -> Result<(), String> {
     let condition: ParamCondition = condition.parse().map_err(error_text)?;
-    with_repo(&state, |runtime| {
-        repo_edit::remove_custom_condition(
-            runtime,
+    with_repo(&state, |instance| {
+        instance.remove_custom_condition(
             &name,
             repo_edit::ConditionalParams {
                 arg: &arg,
@@ -457,16 +429,12 @@ pub async fn remove_custom_condition(
 
 #[tauri::command]
 pub async fn add_config(state: State<'_, AppState>, source_type: String) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::add_config(runtime, &source_type)
-    })
+    with_repo(&state, |instance| instance.add_config(&source_type))
 }
 
 #[tauri::command]
 pub async fn remove_config(state: State<'_, AppState>, source_type: String) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::remove_config(runtime, &source_type)
-    })
+    with_repo(&state, |instance| instance.remove_config(&source_type))
 }
 
 #[tauri::command]
@@ -476,8 +444,8 @@ pub async fn set_config(
     params_json: String,
 ) -> Result<(), String> {
     let params = parse_params(&params_json)?;
-    with_repo(&state, |runtime| {
-        repo_edit::set_config(runtime, &source_type, repo_edit::params_from_json(&params))
+    with_repo(&state, |instance| {
+        instance.set_config(&source_type, repo_edit::params_from_json(&params))
     })
 }
 
@@ -487,8 +455,8 @@ pub async fn unset_config_param(
     source_type: String,
     key: String,
 ) -> Result<(), String> {
-    with_repo(&state, |runtime| {
-        repo_edit::unset_config_param(runtime, &source_type, &key)
+    with_repo(&state, |instance| {
+        instance.unset_config_param(&source_type, &key)
     })
 }
 
@@ -505,8 +473,8 @@ pub async fn set_download_entries(
     let entries: Vec<DownloadEntryInput> =
         serde_json::from_str(&entries_json).map_err(|e| format!("invalid entries JSON: {e}"))?;
     let entries: Vec<DownloadEntryOptions> = entries.into_iter().map(Into::into).collect();
-    with_repo(&state, |runtime| {
-        repo_edit::set_download_entries(runtime, &sw_id, &channel_name, &kind, &entries)
+    with_repo(&state, |instance| {
+        instance.set_download_entries(&sw_id, &channel_name, &kind, &entries)
     })
 }
 

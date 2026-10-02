@@ -10,9 +10,9 @@ use instckr_core::repo_edit::{
     self, ArgDefinition, ConditionalParams, CustomSourceDefinition, DownloadEntryOptions,
     MoveDirection,
 };
-use instckr_core::{ParamCondition, Runtime, validate_config};
+use instckr_core::{ParamCondition, RepoPaths, validate_config};
 
-fn temp_runtime(tag: &str) -> (Runtime, std::path::PathBuf) {
+fn temp_runtime(tag: &str) -> (RepoPaths, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!(
         "instckr-gui-flow-{tag}-{}-{}",
         std::process::id(),
@@ -22,28 +22,28 @@ fn temp_runtime(tag: &str) -> (Runtime, std::path::PathBuf) {
             .as_nanos()
     ));
     let _ = std::fs::remove_dir_all(&dir);
-    let runtime = Runtime::new(Some(dir.clone()));
-    runtime.create_data_dir().unwrap();
+    let paths = RepoPaths::new(dir.clone());
+    paths.create_data_dir().unwrap();
     std::fs::write(
-        runtime.repo_file_path(),
+        paths.repo_file_path(),
         "# Managed by the GUI\n\n[[softwares]]\nid = \"one.app\"\nname = \"One\"\n",
     )
     .unwrap();
-    (runtime, dir)
+    (paths, dir)
 }
 
-fn load(runtime: &Runtime) -> instckr_core::Repository {
-    instckr_core::parse_config(&std::fs::read_to_string(runtime.repo_file_path()).unwrap())
+fn load(paths: &RepoPaths) -> instckr_core::Repository {
+    instckr_core::parse_config(&std::fs::read_to_string(paths.repo_file_path()).unwrap())
         .expect("every edit must leave a loadable repo.toml")
 }
 
 #[test]
 fn a_gui_session_ends_with_a_valid_configuration() {
-    let (runtime, dir) = temp_runtime("session");
+    let (paths, dir) = temp_runtime("session");
 
     // "Add software" creates the entry and its first channel.
-    repo_edit::add_software(&runtime, "two.app", "Two", Some("second")).unwrap();
-    repo_edit::add_channel(&runtime, "two.app", "stable", None).unwrap();
+    repo_edit::add_software(&paths, "two.app", "Two", Some("second")).unwrap();
+    repo_edit::add_channel(&paths, "two.app", "stable", None).unwrap();
 
     // "Add source" submits the parameter form as JSON.
     let json: serde_json::Value = serde_json::json!({
@@ -57,7 +57,7 @@ fn a_gui_session_ends_with_a_valid_configuration() {
         unreachable!()
     };
     repo_edit::add_source(
-        &runtime,
+        &paths,
         "two.app",
         Some("stable"),
         "github-release",
@@ -65,7 +65,7 @@ fn a_gui_session_ends_with_a_valid_configuration() {
     )
     .unwrap();
 
-    let software = load(&runtime)
+    let software = load(&paths)
         .softwares
         .into_iter()
         .find(|sw| sw.id == "two.app")
@@ -89,7 +89,7 @@ fn a_gui_session_ends_with_a_valid_configuration() {
 
     // "Edit source" replaces the parameters and keeps the download list.
     repo_edit::set_download_entries(
-        &runtime,
+        &paths,
         "two.app",
         "stable",
         "github-release",
@@ -109,7 +109,7 @@ fn a_gui_session_ends_with_a_valid_configuration() {
         unreachable!()
     };
     repo_edit::set_source_params(
-        &runtime,
+        &paths,
         "two.app",
         Some("stable"),
         "github-release",
@@ -117,13 +117,13 @@ fn a_gui_session_ends_with_a_valid_configuration() {
     )
     .unwrap();
     assert_eq!(
-        load(&runtime).softwares[1].channels[0].sources[&instckr_core::SourceKind::GitHubRelease]
+        load(&paths).softwares[1].channels[0].sources[&instckr_core::SourceKind::GitHubRelease]
             .get("repo")
             .and_then(|value| value.as_str()),
         Some("other/repo")
     );
     assert!(
-        repo_edit::read_doc(&runtime)
+        repo_edit::read_doc(&paths)
             .unwrap()
             .to_string()
             .contains("glob"),
@@ -143,7 +143,7 @@ fn a_gui_session_ends_with_a_valid_configuration() {
         unreachable!()
     };
     repo_edit::add_custom_source(
-        &runtime,
+        &paths,
         "mine",
         CustomSourceDefinition {
             base: Some("github-release".into()),
@@ -160,7 +160,7 @@ fn a_gui_session_ends_with_a_valid_configuration() {
 
     // Use it from the channel, then rename it from the custom source card.
     repo_edit::add_source(
-        &runtime,
+        &paths,
         "two.app",
         Some("stable"),
         "mine",
@@ -168,11 +168,11 @@ fn a_gui_session_ends_with_a_valid_configuration() {
     )
     .unwrap();
     assert_eq!(
-        repo_edit::custom_source_used_by(&runtime, "mine").unwrap(),
+        repo_edit::custom_source_used_by(&paths, "mine").unwrap(),
         vec!["Two".to_string()]
     );
     repo_edit::update_custom_source(
-        &runtime,
+        &paths,
         "mine",
         Some("theirs"),
         CustomSourceDefinition {
@@ -187,7 +187,7 @@ fn a_gui_session_ends_with_a_valid_configuration() {
         },
     )
     .unwrap();
-    let config = load(&runtime);
+    let config = load(&paths);
     assert_eq!(config.custom_sources[0].name, "theirs");
     assert!(
         config.softwares[1].channels[0]
@@ -196,9 +196,9 @@ fn a_gui_session_ends_with_a_valid_configuration() {
     );
 
     // Reorder from the card arrows.
-    repo_edit::add_channel(&runtime, "two.app", "beta", None).unwrap();
+    repo_edit::add_channel(&paths, "two.app", "beta", None).unwrap();
     repo_edit::add_custom_source(
-        &runtime,
+        &paths,
         "other",
         CustomSourceDefinition {
             base: Some("webpage-tag".into()),
@@ -207,10 +207,10 @@ fn a_gui_session_ends_with_a_valid_configuration() {
     )
     .unwrap();
 
-    repo_edit::move_software(&runtime, "two.app", MoveDirection::Up).unwrap();
-    repo_edit::move_channel(&runtime, "two.app", "stable", MoveDirection::Down).unwrap();
-    repo_edit::move_custom_source(&runtime, "theirs", MoveDirection::Down).unwrap();
-    let config = load(&runtime);
+    repo_edit::move_software(&paths, "two.app", MoveDirection::Up).unwrap();
+    repo_edit::move_channel(&paths, "two.app", "stable", MoveDirection::Down).unwrap();
+    repo_edit::move_custom_source(&paths, "theirs", MoveDirection::Down).unwrap();
+    let config = load(&paths);
     assert_eq!(config.softwares[0].id, "two.app");
     assert_eq!(config.softwares[0].channels[0].name, "beta");
     assert_eq!(config.custom_sources[0].name, "other");
@@ -226,15 +226,15 @@ fn a_gui_session_ends_with_a_valid_configuration() {
     let serde_json::Value::Object(defaults) = defaults else {
         unreachable!()
     };
-    repo_edit::add_config(&runtime, "github-release").unwrap();
+    repo_edit::add_config(&paths, "github-release").unwrap();
     repo_edit::set_config(
-        &runtime,
+        &paths,
         "github-release",
         repo_edit::params_from_json(&defaults),
     )
     .unwrap();
 
-    let config = load(&runtime);
+    let config = load(&paths);
     let issues = validate_config(&config);
     assert!(
         issues.is_empty(),
@@ -242,7 +242,7 @@ fn a_gui_session_ends_with_a_valid_configuration() {
     );
 
     // The frontend's repository view is rendered from this JSON.
-    let json = repo_edit::doc_to_json(&repo_edit::read_doc(&runtime).unwrap());
+    let json = repo_edit::doc_to_json(&repo_edit::read_doc(&paths).unwrap());
     assert_eq!(json["softwares"][0]["id"], "two.app");
     assert_eq!(json["custom_sources"][1]["name"], "theirs");
     assert_eq!(json["config"]["github-release"]["timeout"], 45);
@@ -254,10 +254,10 @@ fn a_gui_session_ends_with_a_valid_configuration() {
 /// load, which requires the `params` key to exist.
 #[test]
 fn an_empty_custom_source_form_still_writes_a_loadable_file() {
-    let (runtime, dir) = temp_runtime("empty-custom");
+    let (paths, dir) = temp_runtime("empty-custom");
 
     repo_edit::add_custom_source(
-        &runtime,
+        &paths,
         "empty",
         CustomSourceDefinition {
             base: Some("github-release".into()),
@@ -267,11 +267,11 @@ fn an_empty_custom_source_form_still_writes_a_loadable_file() {
         },
     )
     .unwrap();
-    assert_eq!(load(&runtime).custom_sources.len(), 1);
+    assert_eq!(load(&paths).custom_sources.len(), 1);
 
     // Removing the last argument and condition leaves an empty form again.
     repo_edit::set_custom_condition(
-        &runtime,
+        &paths,
         "empty",
         ConditionalParams {
             arg: "token",
@@ -281,7 +281,7 @@ fn an_empty_custom_source_form_still_writes_a_loadable_file() {
     )
     .unwrap();
     repo_edit::remove_custom_condition(
-        &runtime,
+        &paths,
         "empty",
         ConditionalParams {
             arg: "token",
@@ -289,11 +289,7 @@ fn an_empty_custom_source_form_still_writes_a_loadable_file() {
         },
     )
     .unwrap();
-    assert!(
-        load(&runtime).custom_sources[0]
-            .conditional_params
-            .is_empty()
-    );
+    assert!(load(&paths).custom_sources[0].conditional_params.is_empty());
 
     let _ = std::fs::remove_dir_all(&dir);
 }

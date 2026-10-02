@@ -3,7 +3,7 @@ use serde::Serialize;
 pub use instckr_derive::*;
 
 use crate::common::RuntimeError;
-use crate::repo::TOMLTable;
+use crate::data::TOMLTable;
 
 /// The expected type of a source parameter value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

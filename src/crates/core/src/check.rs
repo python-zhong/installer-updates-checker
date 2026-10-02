@@ -17,10 +17,10 @@ use std::time::Duration;
 use tokio::sync::{Semaphore, mpsc};
 
 use crate::common::RuntimeError;
-use crate::repo::{
+use crate::data::{
     Repository, Software, SourceConfig, SourceKind, TOMLTable, resolve_kind, resolve_sources,
 };
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 use crate::sources::{Source, dispatch_source};
 
 /// Filter criteria for a check run.
@@ -30,6 +30,29 @@ pub struct CheckFilters {
     pub exclude_ids: Option<String>,
     /// Comma-separated tokens; everything except the listed items is checked.
     pub include_ids: Option<String>,
+}
+
+impl CheckFilters {
+    /// A filter that selects exactly one software, all of its channels.
+    pub fn for_software(id: &str) -> Self {
+        Self {
+            include_ids: Some(id.to_string()),
+            exclude_ids: None,
+        }
+    }
+
+    /// A filter that selects exactly one channel of one software.
+    pub fn for_channel(id: &str, channel: &str) -> Self {
+        Self {
+            include_ids: Some(format!("{id}:{channel}")),
+            exclude_ids: None,
+        }
+    }
+
+    /// Whether any filtering is requested at all.
+    pub fn is_unfiltered(&self) -> bool {
+        self.include_ids.is_none() && self.exclude_ids.is_none()
+    }
 }
 
 /// Identifies one source instance: a software, one of its channels, and one
@@ -53,7 +76,7 @@ pub struct CheckItemResult {
 }
 
 /// Summary of a complete check run.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CheckSummary {
     /// Every item the run attempted, including ones abandoned by cancellation
     /// and ones whose source could not even be constructed.
@@ -107,7 +130,7 @@ pub enum CheckEvent {
     Cancelled,
 }
 
-/// Options for a check run.
+/// What a frontend asks for: which items to check, and how to run them.
 #[derive(Debug, Default)]
 pub struct CheckOptions {
     pub filters: CheckFilters,
@@ -118,6 +141,54 @@ pub struct CheckOptions {
     pub cancel: Option<Arc<AtomicBool>>,
     /// Where to send live progress. `None` disables progress reporting.
     pub events: Option<mpsc::UnboundedSender<CheckEvent>>,
+}
+
+impl CheckOptions {
+    /// Split a request into the item filter and the engine options.
+    pub fn into_parts(self) -> (CheckFilters, CheckRunOptions) {
+        let Self {
+            filters,
+            retry,
+            cancel,
+            events,
+        } = self;
+        (
+            filters,
+            CheckRunOptions {
+                retry,
+                cancel,
+                events,
+            },
+        )
+    }
+}
+
+/// Options for a run over an explicit item list.
+///
+/// The engine takes the items already resolved, so a caller can narrow a run to
+/// a single instance without inventing a filter syntax for it.
+#[derive(Debug, Default)]
+pub struct CheckRunOptions {
+    /// How many times a retryable failure is retried. `0` disables retries.
+    pub retry: u32,
+    /// Set by the frontend to request cancellation; checked between results and
+    /// while waiting for the next one, so a cancel is noticed promptly.
+    pub cancel: Option<Arc<AtomicBool>>,
+    /// Where to send live progress. `None` disables progress reporting.
+    pub events: Option<mpsc::UnboundedSender<CheckEvent>>,
+}
+
+/// The outcome of a check run: the summary plus the version rows to write.
+///
+/// The engine does not touch a database. The caller applies
+/// [`CheckRun::updates`] to the checked-state database, which lets an
+/// [`crate::instance::Instance`] write through the single connection it owns —
+/// and lets a caller that only wants the versions skip the write entirely.
+#[derive(Debug, Clone, Default)]
+pub struct CheckRun {
+    pub summary: CheckSummary,
+    /// Rows for the checked-state database, one per successful check.
+    pub updates: Vec<crate::database::VersionUpdate>,
 }
 
 /// Internal: a source instance queued (or waiting to be retried).
@@ -248,7 +319,7 @@ pub enum FilterTokenIssue {
 ///
 /// Empty entries from consecutive commas (e.g. `vim.vim,,other`) are not typos
 /// and are documented as silently ignored, so they classify as usable.
-pub fn classify_filter_token(token: &str, softwares: &[Software]) -> Option<FilterTokenIssue> {
+pub fn classify_filter_token(token: &str, softwares: &[Arc<Software>]) -> Option<FilterTokenIssue> {
     let token = token.trim();
     if token.is_empty() {
         return None;
@@ -327,6 +398,69 @@ pub fn check_configured_version_type(
     })
 }
 
+/// Every source instance a run with these filters visits, in `repo.toml` order.
+///
+/// This is the item list [`perform_check`] runs. Passing a narrowed list (for
+/// example the single item behind a `Source` handle) checks exactly that, which
+/// is how per-instance checks stay on the one pipeline.
+pub fn collect_items(config: &Repository, filters: &CheckFilters) -> Vec<CheckItem> {
+    let mut items = Vec::new();
+    for sw in &config.softwares {
+        if is_sw_filtered(sw, filters) {
+            continue;
+        }
+        for ch in &sw.channels {
+            if is_item_filtered(&sw.id, &ch.name, filters) {
+                continue;
+            }
+            let mut seen = HashSet::new();
+            for kind in ch.sources.keys().chain(sw.source_configs.keys()) {
+                if !seen.insert(kind) {
+                    continue;
+                }
+                items.push(CheckItem {
+                    sw_id: sw.id.clone(),
+                    sw_name: sw.name.clone(),
+                    channel_name: ch.name.clone(),
+                    source_kind: kind.clone(),
+                });
+            }
+        }
+    }
+    items
+}
+
+/// The merged configuration an item names: the concrete kind it dispatches to
+/// and every resolved parameter of the channel instance.
+fn resolve_item(
+    config: &Repository,
+    item: &CheckItem,
+) -> Result<(SourceKind, SourceConfig), RuntimeError> {
+    let software = config
+        .softwares
+        .iter()
+        .find(|software| software.id == item.sw_id)
+        .ok_or_else(|| missing("software", &item.sw_id))?;
+    let channel = software
+        .channels
+        .iter()
+        .find(|channel| channel.name == item.channel_name)
+        .ok_or_else(|| missing("channel", &item.channel_name))?;
+    let resolved = resolve_sources(
+        &channel.sources,
+        &software.source_configs,
+        &config.custom_sources,
+        &config.default_config,
+    )?;
+    let resolved_kind = resolve_kind(&item.source_kind, &config.custom_sources)?;
+    Ok((resolved_kind, resolved))
+}
+
+/// The error for an item that names something the configuration does not have.
+fn missing(kind: &str, name: &str) -> RuntimeError {
+    RuntimeError::RepoDirError(format!("{kind} '{name}' not found"))
+}
+
 /// Perform a full check run and write the results to `current.db`.
 ///
 /// The run pre-scans WinGet caches, resolves every configured source, checks
@@ -337,13 +471,21 @@ pub fn check_configured_version_type(
 /// Progress is reported through [`CheckOptions::events`]; cancellation through
 /// [`CheckOptions::cancel`], which is honoured between results and while waiting
 /// for the next one.
+/// Perform a check run over `items` and return the versions to store.
+///
+/// This is the pipeline every frontend goes through; `items` comes from
+/// [`collect_items`] or is narrowed by hand, and the returned [`CheckRun`] has to
+/// be written by the caller. The run pre-scans WinGet caches, resolves every
+/// configured source, checks them concurrently (at most
+/// [`MAX_CONCURRENT_CHECKS`] at a time), retries transient failures, and buffers
+/// the versions so a partial run cannot half-update a database.
 pub async fn perform_check(
-    runtime: &Runtime,
+    paths: &RepoPaths,
     config: &Repository,
-    options: CheckOptions,
-) -> Result<CheckSummary, RuntimeError> {
-    let CheckOptions {
-        filters,
+    items: &[CheckItem],
+    options: CheckRunOptions,
+) -> Result<CheckRun, RuntimeError> {
+    let CheckRunOptions {
         retry,
         cancel,
         events,
@@ -360,10 +502,9 @@ pub async fn perform_check(
             .is_some_and(|flag| flag.load(Ordering::Relaxed))
     };
 
-    let mut db = runtime.load_database("current.db")?;
-
-    // Version results are buffered and flushed in one transaction at the end,
-    // so an aborted run cannot leave a partially updated database.
+    // Version results are buffered and returned, so the caller can flush them in
+    // one transaction and an aborted run cannot leave a partially updated
+    // database.
     let mut updates: Vec<crate::database::VersionUpdate> = Vec::new();
 
     let mut success = 0u32;
@@ -375,81 +516,52 @@ pub async fn perform_check(
     let mut results: Vec<CheckItemResult> = Vec::new();
 
     // Pre-scan: collect unique WinGet source URLs and refresh their caches.
-    let winget_urls = collect_winget_urls(config, &filters)?;
+    let winget_urls = collect_winget_urls(config, items)?;
     if !winget_urls.is_empty() {
         emit(CheckEvent::WingetFetching {
             count: winget_urls.len() as u32,
         });
     }
     for url in &winget_urls {
-        crate::sources::winget::refresh_cache(runtime, url).await?;
+        crate::sources::winget::refresh_cache(paths, url).await?;
     }
 
-    // Resolve every source instance into a queued check.
-    let mut items: Vec<PendingCheck> = Vec::new();
-    for sw in &config.softwares {
-        if is_sw_filtered(sw, &filters) {
-            continue;
-        }
-
-        for ch in &sw.channels {
-            if is_item_filtered(&sw.id, &ch.name, &filters) {
+    // Resolve every queued item into a runnable check.
+    let mut pending: Vec<PendingCheck> = Vec::new();
+    for item in items {
+        let (resolved_kind, resolved) = resolve_item(config, item)?;
+        let params = resolved.get(&resolved_kind).cloned().unwrap_or_default();
+        let source = match dispatch_source(&resolved_kind, &resolved) {
+            Ok(source) => source,
+            Err(e) => {
+                // No `Started` for this one: the check never began. It still
+                // counts as failed and appears in the summary.
+                failed += 1;
+                dispatch_failures += 1;
+                emit(CheckEvent::Failed {
+                    item: item.clone(),
+                    error: e.to_string(),
+                    attempt: 0,
+                    retries_left: 0,
+                    total_retries: 0,
+                });
+                results.push(CheckItemResult {
+                    item: item.clone(),
+                    version: None,
+                    error: Some(e.to_string()),
+                });
                 continue;
             }
-            let resolved = resolve_sources(
-                &ch.sources,
-                &sw.source_configs,
-                &config.custom_sources,
-                &config.default_config,
-            )?;
-
-            let mut seen = HashSet::new();
-            for original_sk in ch.sources.keys().chain(sw.source_configs.keys()) {
-                if !seen.insert(original_sk) {
-                    continue;
-                }
-
-                let item = CheckItem {
-                    sw_id: sw.id.clone(),
-                    sw_name: sw.name.clone(),
-                    channel_name: ch.name.clone(),
-                    source_kind: original_sk.clone(),
-                };
-                let resolved_sk = resolve_kind(original_sk, &config.custom_sources)?;
-                let params = resolved.get(&resolved_sk).cloned().unwrap_or_default();
-                let source = match dispatch_source(&resolved_sk, &resolved) {
-                    Ok(source) => source,
-                    Err(e) => {
-                        // No `Started` for this one: the check never began. It
-                        // still counts as failed and appears in the summary.
-                        failed += 1;
-                        dispatch_failures += 1;
-                        emit(CheckEvent::Failed {
-                            item: item.clone(),
-                            error: e.to_string(),
-                            attempt: 0,
-                            retries_left: 0,
-                            total_retries: 0,
-                        });
-                        results.push(CheckItemResult {
-                            item,
-                            version: None,
-                            error: Some(e.to_string()),
-                        });
-                        continue;
-                    }
-                };
-                items.push(PendingCheck {
-                    version_type: configured_version_type(&params).to_string(),
-                    item,
-                    source,
-                    params,
-                });
-            }
-        }
+        };
+        pending.push(PendingCheck {
+            version_type: configured_version_type(&params).to_string(),
+            item: item.clone(),
+            source,
+            params,
+        });
     }
 
-    let resolved_total = items.len() as u32;
+    let resolved_total = pending.len() as u32;
     emit(CheckEvent::Begin {
         total: resolved_total,
     });
@@ -458,16 +570,16 @@ pub async fn perform_check(
     // not open hundreds of connections at once.
     let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_CHECKS));
     let mut join_set = tokio::task::JoinSet::new();
-    for check in items {
+    for check in pending {
         emit(CheckEvent::Started {
             item: check.item.clone(),
             attempt: 0,
         });
-        let runtime = runtime.clone();
+        let paths = paths.clone();
         let semaphore = semaphore.clone();
         join_set.spawn(async move {
             let _permit = semaphore.acquire().await.ok();
-            let result = check.source.check(&runtime).await;
+            let result = check.source.check(&paths).await;
             (result, check)
         });
     }
@@ -600,7 +712,7 @@ pub async fn perform_check(
             dispatch_source(&resolved_sk, &cfg)?
         };
 
-        match source.check(runtime).await {
+        match source.check(paths).await {
             Ok(check_result) => {
                 if let Err(e) = check_configured_version_type(
                     &retry_item.item.sw_id,
@@ -673,17 +785,17 @@ pub async fn perform_check(
         }
     }
 
-    db.apply_updates(&updates)?;
-    db.remove_unused(&config.softwares)?;
-
     let cancelled = resolved_total.saturating_sub(completed);
-    Ok(CheckSummary {
-        total: resolved_total + dispatch_failures,
-        success,
-        failed,
-        cancelled,
-        total_retries,
-        results,
+    Ok(CheckRun {
+        summary: CheckSummary {
+            total: resolved_total + dispatch_failures,
+            success,
+            failed,
+            cancelled,
+            total_retries,
+            results,
+        },
+        updates,
     })
 }
 
@@ -709,7 +821,7 @@ fn accept_result(
 ) -> Result<(String, crate::database::VersionUpdate, Vec<String>), RuntimeError> {
     let version = check_result.version;
     let (download_urls, warnings) =
-        crate::repo::format_download_urls(&params, &version, &check_result.metadata)
+        crate::data::format_download_urls(&params, &version, &check_result.metadata)
             .unwrap_or((None, Vec::new()));
     let update = crate::database::VersionUpdate {
         sw_id: item.sw_id.clone(),
@@ -726,34 +838,20 @@ fn accept_result(
 /// Collect the distinct WinGet index URLs a run needs.
 fn collect_winget_urls(
     config: &Repository,
-    filters: &CheckFilters,
+    items: &[CheckItem],
 ) -> Result<HashSet<String>, RuntimeError> {
     let mut urls = HashSet::new();
-    for sw in &config.softwares {
-        if is_sw_filtered(sw, filters) {
-            continue;
-        }
-        for ch in &sw.channels {
-            if is_item_filtered(&sw.id, &ch.name, filters) {
-                continue;
-            }
-            let resolved = resolve_sources(
-                &ch.sources,
-                &sw.source_configs,
-                &config.custom_sources,
-                &config.default_config,
-            )?;
-            for (sk, params) in &resolved {
-                if let SourceKind::WinGet = sk {
-                    urls.insert(
-                        params
-                            .get("source-url")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("https://cdn.winget.microsoft.com/cache")
-                            .to_string(),
-                    );
-                }
-            }
+    for item in items {
+        let (resolved_kind, resolved) = resolve_item(config, item)?;
+        if let SourceKind::WinGet = resolved_kind {
+            let params = resolved.get(&resolved_kind).cloned().unwrap_or_default();
+            urls.insert(
+                params
+                    .get("source-url")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("https://cdn.winget.microsoft.com/cache")
+                    .to_string(),
+            );
         }
     }
     Ok(urls)
@@ -762,7 +860,7 @@ fn collect_winget_urls(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repo::Software;
+    use crate::data::Software;
 
     fn sw(id: &str) -> Software {
         Software {
@@ -878,25 +976,25 @@ mod tests {
 
     // ── filter token classification ─────────────────────────────────────
 
-    fn configured_softwares() -> Vec<Software> {
-        vec![Software {
+    fn configured_softwares() -> Vec<Arc<Software>> {
+        vec![Arc::new(Software {
             id: "vim.vim".into(),
             name: "Vim".into(),
             description: None,
             channels: vec![
-                crate::repo::Channel {
+                Arc::new(crate::data::Channel {
                     name: "stable".into(),
                     description: None,
                     sources: Default::default(),
-                },
-                crate::repo::Channel {
+                }),
+                Arc::new(crate::data::Channel {
                     name: "beta".into(),
                     description: None,
                     sources: Default::default(),
-                },
+                }),
             ],
             source_configs: Default::default(),
-        }]
+        })]
     }
 
     #[test]

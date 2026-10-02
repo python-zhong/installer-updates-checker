@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use instckr_core::check::{self, CheckEvent, CheckFilters, CheckItem, CheckOptions, CheckSummary};
+use instckr_core::check::{CheckEvent, CheckFilters, CheckItem, CheckOptions, CheckSummary};
 use serde::Serialize;
 use tauri::{Emitter, State};
 
@@ -184,14 +184,13 @@ pub async fn run_check_filtered(
     include_ids: Option<String>,
     retry: Option<u32>,
 ) -> Result<CheckResultDto, String> {
-    let rt = state.runtime.lock().map_err(|e| e.to_string())?.clone();
+    let instance = state.instance()?;
 
     let cancel = Arc::new(AtomicBool::new(false));
     *state.cancel_check.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
 
     let (events, _forwarder) = spawn_progress_forwarder(&app_handle);
 
-    let config = rt.load_config().await.map_err(|e| e.to_string())?;
     let options = CheckOptions {
         filters: CheckFilters {
             exclude_ids,
@@ -201,9 +200,7 @@ pub async fn run_check_filtered(
         cancel: Some(cancel),
         events: Some(events),
     };
-    let summary = check::perform_check(&rt, &config, options)
-        .await
-        .map_err(|e| e.to_string())?;
+    let summary = instance.check(options).await.map_err(|e| e.to_string())?;
 
     *state.cancel_check.lock().map_err(|e| e.to_string())? = None;
 

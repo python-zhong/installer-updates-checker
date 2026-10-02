@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use crate::common::RuntimeError;
-use crate::runtime::Runtime;
+use crate::repo_paths::RepoPaths;
 
 /// The `repo.toml` written by [`init_repo`].
 ///
@@ -33,15 +33,15 @@ pub const DEFAULT_REPO_TEMPLATE: &str = r#"# See doc/config-file.md and doc/comm
 ///
 /// Returns the path of the created file. Fails if the directory already holds a
 /// `repo.toml`, so an existing configuration is never overwritten.
-pub fn init_repo(runtime: &Runtime) -> Result<PathBuf, RuntimeError> {
-    let repo_file = runtime.repo_file_path();
+pub fn init_repo(paths: &RepoPaths) -> Result<PathBuf, RuntimeError> {
+    let repo_file = paths.repo_file_path();
     if repo_file.exists() {
         return Err(RuntimeError::RepoDirError(format!(
             "repo.toml already exists at '{}'",
             repo_file.display()
         )));
     }
-    runtime.create_data_dir()?;
+    paths.create_data_dir()?;
     std::fs::write(&repo_file, DEFAULT_REPO_TEMPLATE)?;
     Ok(repo_file)
 }
@@ -69,15 +69,15 @@ mod tests {
                 .as_nanos()
         ));
         let _ = std::fs::remove_dir_all(&dir);
-        let runtime = Runtime::new(Some(dir.clone()));
+        let paths = RepoPaths::new(dir.clone());
 
-        let created = init_repo(&runtime).expect("first init succeeds");
+        let created = init_repo(&paths).expect("first init succeeds");
         assert!(created.exists());
         assert_eq!(
             std::fs::read_to_string(&created).unwrap(),
             DEFAULT_REPO_TEMPLATE
         );
-        assert!(init_repo(&runtime).is_err(), "second init must be refused");
+        assert!(init_repo(&paths).is_err(), "second init must be refused");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

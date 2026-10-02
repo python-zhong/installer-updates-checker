@@ -1,15 +1,17 @@
 use anstream::println;
 use async_trait::async_trait;
 use colored::Colorize;
+use std::sync::Arc;
 
 use crate::actions::Action;
 use crate::actions::filters;
-use instckr_core::{CheckFilters, RefreshOutcome, Runtime, RuntimeError};
+use instckr_core::instance::Instance;
+use instckr_core::{CheckFilters, RefreshOutcome, RuntimeError};
 
 /// The "refresh" subcommand: acknowledges checked versions into `local.db`.
 ///
 /// Which entries exist, what counts as an update, and the write itself all live
-/// in `instckr_core::perform_refresh`; this type only renders the result.
+/// in `Instance::refresh`; this type only renders the result.
 pub struct Refresh {
     quiet: bool,
     exclude_ids: Option<String>,
@@ -34,8 +36,8 @@ impl Refresh {
 
 #[async_trait]
 impl Action for Refresh {
-    async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
-        let config = runtime.load_config().await?;
+    async fn invoke(&self, instance: &Arc<Instance>) -> Result<(), RuntimeError> {
+        let config = instance.config();
 
         // Warn if any --include-ids / --exclude-ids don't match
         if let Some(ref include) = self.include_ids {
@@ -49,7 +51,7 @@ impl Action for Refresh {
             exclude_ids: self.exclude_ids.clone(),
             include_ids: self.include_ids.clone(),
         };
-        let summary = instckr_core::perform_refresh(runtime, &config, &filters)?;
+        let summary = instance.refresh(&filters)?;
 
         for entry in &summary.entries {
             // An already-current entry has nothing to acknowledge, so it is not

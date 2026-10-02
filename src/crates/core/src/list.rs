@@ -1,9 +1,10 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use crate::common::RuntimeError;
+use crate::data::Software;
 use crate::database::SoftwareInfoDB;
 use crate::db_query::{self, fetch_source_info};
-use crate::repo::Software;
 use crate::version;
 
 /// Filter criteria for a list operation.
@@ -58,7 +59,7 @@ fn should_include(sw: &Software, filters: &ListFilters) -> bool {
 fn collect_entries(
     current_db: &SoftwareInfoDB,
     local_db: &SoftwareInfoDB,
-    softwares: &[Software],
+    softwares: &[Arc<Software>],
     filters: &ListFilters,
 ) -> Result<Vec<SourceEntry>, RuntimeError> {
     let mut entries = Vec::new();
@@ -204,7 +205,7 @@ fn merge_entries(entries: Vec<SourceEntry>) -> Vec<ListEntry> {
 pub fn collect_list_entries(
     current_db: &SoftwareInfoDB,
     local_db: &SoftwareInfoDB,
-    softwares: &[Software],
+    softwares: &[Arc<Software>],
     filters: &ListFilters,
 ) -> Result<Vec<ListEntry>, RuntimeError> {
     let entries = collect_entries(current_db, local_db, softwares, filters)?;
@@ -233,7 +234,7 @@ pub fn collect_list_entries(
 pub fn collect_list_entries_raw(
     current_db: &SoftwareInfoDB,
     local_db: &SoftwareInfoDB,
-    softwares: &[Software],
+    softwares: &[Arc<Software>],
     filters: &ListFilters,
 ) -> Result<Vec<ListEntry>, RuntimeError> {
     let entries = collect_entries(current_db, local_db, softwares, filters)?;

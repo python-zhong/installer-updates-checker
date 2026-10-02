@@ -2,12 +2,14 @@ use anstream::print;
 use anstream::println;
 use async_trait::async_trait;
 use colored::Colorize;
+use std::sync::Arc;
 
 use crate::actions::Action;
 use crate::cli::ListFormat;
 use crate::display::build_table;
-use instckr_core::Runtime;
 use instckr_core::RuntimeError;
+use instckr_core::instance::Instance;
+use instckr_core::list::ListFilters;
 use instckr_core::version;
 
 /// The "list" subcommand: displays all configured softwares, their channels, sources, and versions.
@@ -172,29 +174,16 @@ fn output_json(entries: &[instckr_core::list::ListEntry], with_check_time: bool)
 
 #[async_trait]
 impl Action for List {
-    async fn invoke(&self, runtime: &Runtime) -> Result<(), RuntimeError> {
-        let config = runtime.load_config().await?;
-
-        let current_db = runtime.load_database("current.db")?;
-        current_db.create_tables()?;
-
-        let local_db = runtime.load_database("local.db")?;
-        local_db.create_tables()?;
-
+    async fn invoke(&self, instance: &Arc<Instance>) -> Result<(), RuntimeError> {
         // Collection, merging (one row per channel+version-type) and
-        // --only-outdated filtering all live in `instckr_core::list`, so the
-        // CLI, the GUI and any future frontend cannot drift apart.
-        let filters = instckr_core::list::ListFilters {
+        // --only-outdated filtering all live in the core, so the CLI, the GUI
+        // and any future frontend cannot drift apart.
+        let filters = ListFilters {
             include_id: self.include_id.clone(),
             include_name: self.include_name.clone(),
             only_outdated: self.only_outdated,
         };
-        let merged = instckr_core::list::collect_list_entries(
-            &current_db,
-            &local_db,
-            &config.softwares,
-            &filters,
-        )?;
+        let merged = instance.list(&filters)?;
 
         match self.format {
             ListFormat::Table => output_table(&merged, self.with_check_time),
