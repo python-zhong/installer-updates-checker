@@ -42,9 +42,13 @@ pub fn classify_acknowledgement(previous: Option<&str>, current: &str) -> Refres
 /// One entry considered by a refresh run.
 #[derive(Debug, Clone)]
 pub struct RefreshEntry {
+    /// The software id this acknowledgement belongs to.
     pub sw_id: String,
+    /// The software's display name.
     pub sw_name: String,
+    /// The channel the instance was acknowledged under.
     pub channel_name: String,
+    /// The configured source kind (the custom-source name, when applicable).
     pub source_kind: SourceKind,
     /// The version stored in `local.db` before this run, if any.
     pub previous_version: Option<String>,
@@ -54,12 +58,14 @@ pub struct RefreshEntry {
     pub last_check: Option<String>,
     /// Download URLs copied along with the version.
     pub download_urls: Option<String>,
+    /// What this acknowledgement did to the baseline.
     pub outcome: RefreshOutcome,
 }
 
 /// The result of a refresh run, in `repo.toml` order.
 #[derive(Debug, Clone, Default)]
 pub struct RefreshSummary {
+    /// One entry per acknowledged instance, in `repo.toml` order.
     pub entries: Vec<RefreshEntry>,
 }
 

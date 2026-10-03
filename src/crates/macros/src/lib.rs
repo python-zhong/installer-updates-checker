@@ -1,3 +1,15 @@
+//! `#[derive(Param)]` support for source parameter metadata.
+//!
+//! Each source implementation in `instckr-core` declares its parameters as a
+//! plain struct and annotates every field with `#[param(...)]`. This derive
+//! generates the code that parses a resolved TOML table into that struct, and the
+//! `ParamHint` metadata the frontends build parameter forms from.
+//!
+//! The crate is used through its re-export, `instckr_core::params::Param`; nothing
+//! here is meant to be depended on directly.
+
+#![warn(missing_docs)]
+
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::ext::IdentExt;

@@ -1,3 +1,11 @@
+//! Parameter metadata for source kinds.
+//!
+//! [`ParamHint`] describes one parameter (type, requiredness, choices, help text)
+//! and [`Param`] is the trait the `#[derive(Param)]` macro implements for each
+//! source's parameter struct, which is what
+//! [`param_hints_for`](crate::sources::param_hints_for) and the GUI's form builder
+//! read.
+
 use serde::Serialize;
 
 pub use instckr_derive::*;
@@ -8,21 +16,33 @@ use crate::data::TOMLTable;
 /// The expected type of a source parameter value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum ParamType {
+    /// Free-form text.
     String,
+    /// `true` / `false`.
     Bool,
+    /// A JSON document, stored as a string.
     Json,
+    /// An integer or float.
     Number,
+    /// A TOML array, e.g. `args = ["cmd", "arg"]`.
     Array,
 }
 
 /// Metadata describing one parameter of a source kind.
 #[derive(Debug, Clone, Serialize)]
 pub struct ParamHint {
+    /// The parameter name as written in `repo.toml`.
     pub name: &'static str,
+    /// The type the value must have.
     pub param_type: ParamType,
+    /// Whether a source of this kind is unusable without it.
     pub required: bool,
+    /// The values a frontend should offer, when the parameter is an enum. Empty
+    /// means "free-form".
     pub choices: &'static [&'static str],
+    /// One-line help text.
     pub description: &'static str,
+    /// Whether the value is a template that may contain `{key}` placeholders.
     pub template_key: bool,
 }
 

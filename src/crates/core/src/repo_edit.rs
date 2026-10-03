@@ -86,8 +86,11 @@ pub struct ConditionalParams<'a> {
 /// One argument definition of a custom source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArgDefinition {
+    /// The argument name, which templates reference as `{name}`.
     pub name: String,
+    /// Whether usage sites must set it.
     pub required: bool,
+    /// Help text for frontends that build a form.
     pub description: Option<String>,
 }
 
@@ -1045,9 +1048,8 @@ pub fn add_source(
 
 /// Replace every parameter of an existing source.
 ///
-/// Keys in [`PRESERVED_SOURCE_KEYS`] are carried over from the current
-/// definition, so a frontend that does not model download entries cannot
-/// destroy them.
+/// Keys holding download entries are carried over from the current definition,
+/// so a frontend that does not model them cannot destroy them.
 pub fn set_source_params(
     paths: &RepoPaths,
     sw_id: &str,
@@ -1943,7 +1945,9 @@ pub fn remove_custom_param(
 /// Which way to move an entry within its list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MoveDirection {
+    /// Towards the top of the file.
     Up,
+    /// Towards the bottom of the file.
     Down,
 }
 
@@ -2100,6 +2104,7 @@ pub fn move_custom_source(
 pub struct ConditionalRule {
     /// `arg-exists` or `arg-not-exist`.
     pub condition: String,
+    /// The custom-source argument the rule is conditioned on.
     pub arg: String,
     /// Parameter name → value, as written in the file.
     pub params: BTreeMap<String, String>,
@@ -2110,12 +2115,15 @@ pub struct ConditionalRule {
 /// conditionally.
 #[derive(Debug, Clone, Serialize)]
 pub struct SourceParamsInfo {
+    /// The kind that was asked about: a built-in name or a custom-source name.
     pub kind: String,
     /// The built-in base type; equal to `kind` for a built-in kind.
     pub base: String,
+    /// The definition's own `description`, if it has one.
     pub description: Option<String>,
     /// Every parameter name the form should offer.
     pub params: Vec<String>,
+    /// Whether `kind` is a `[[sources]]` definition rather than a built-in.
     pub is_custom: bool,
     /// Params defined by the custom source itself, not inherited from its base.
     pub custom_params: Vec<String>,
@@ -2123,7 +2131,9 @@ pub struct SourceParamsInfo {
     pub defaults: BTreeMap<String, String>,
     /// Custom source argument names, which the frontend treats as required.
     pub args: Vec<String>,
+    /// Help text per argument name.
     pub arg_descriptions: BTreeMap<String, String>,
+    /// Conditional injection rules, in file order.
     pub conditionals: Vec<ConditionalRule>,
 }
 
@@ -2301,7 +2311,9 @@ fn custom_source_params_info(doc: &DocumentMut, kind: &str) -> Option<SourcePara
 /// One parameter of a configured source, and where its value comes from.
 #[derive(Debug, Clone, Serialize)]
 pub struct ResolvedParam {
+    /// The parameter name.
     pub key: String,
+    /// Its effective value, rendered as text.
     pub value: Option<String>,
     /// `channel`, `software`, `custom-source` or `repo-config`.
     pub source: String,
@@ -2310,6 +2322,9 @@ pub struct ResolvedParam {
 /// The effective parameters of one source instance.
 #[derive(Debug, Clone, Serialize)]
 pub struct ResolvedSourceParams {
+    /// The parameters that are set, with the level each value came from.
+    /// Parameters that are known but set nowhere are in
+    /// [`ResolvedSourceParams::missing`] instead.
     pub params: Vec<ResolvedParam>,
     /// Every parameter name the kind knows about.
     pub all_params: Vec<String>,

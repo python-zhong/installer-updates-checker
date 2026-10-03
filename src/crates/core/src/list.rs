@@ -1,3 +1,10 @@
+//! Building the rows `list` prints: one per (channel, version type), merged from
+//! every source in that channel.
+//!
+//! Collection, merging, `--only-outdated` filtering and ordering live here so the
+//! CLI, the GUI and any future frontend cannot drift apart;
+//! [`Instance::list`](crate::instance::Instance::list) is the usual entry point.
+
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -10,23 +17,43 @@ use crate::version;
 /// Filter criteria for a list operation.
 #[derive(Debug, Default, Clone)]
 pub struct ListFilters {
+    /// Comma-separated tokens; only softwares whose id matches are listed. The
+    /// token syntax is the same as the check filters (`id`, `id:channel`).
     pub include_id: Option<String>,
+    /// Comma-separated substring patterns matched against the software name,
+    /// case-insensitively.
     pub include_name: Option<String>,
+    /// Keep only rows whose stored version differs from the acknowledged local
+    /// version.
     pub only_outdated: bool,
 }
 
 /// A merged entry — one row per (channel, version_type).
 #[derive(Debug, Clone)]
 pub struct ListEntry {
+    /// The software's display name.
     pub sw_name: String,
+    /// The software id, which is what `show` and the editing commands take.
     pub sw_id: String,
+    /// The channel this row belongs to.
     pub channel_name: String,
+    /// The source the row's version came from. Several sources of one version
+    /// type merge into a single row, and this names whichever provided the
+    /// version the row kept (the greatest one, by
+    /// [`is_greater`](crate::version::is_greater)).
     pub source_label: String,
+    /// The version type the merged row is compared as.
     pub version_type: String,
+    /// The version the last check found, if the source has been checked.
     pub version_info: Option<String>,
+    /// When that check ran, as a local timestamp.
     pub last_check: Option<String>,
+    /// The version the user has acknowledged as installed.
     pub local_version: Option<String>,
+    /// The download URLs stored with the checked version, as JSON.
     pub download_urls: Option<String>,
+    /// The row's index in `repo.toml` order, so a frontend can restore the order
+    /// after filtering or merging.
     pub position: usize,
 }
 

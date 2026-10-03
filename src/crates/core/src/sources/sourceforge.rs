@@ -34,6 +34,8 @@ pub struct SourceForgeReleaseParams {
     pub timeout: u64,
 }
 
+/// The `sourceforge-release` source: the newest file of a SourceForge project.
+/// See `doc/config-file.md`.
 pub struct SourceForgeRelease {
     params: SourceForgeReleaseParams,
     version_regex: Regex,

@@ -1,3 +1,12 @@
+//! The two SQLite databases: `current.db` (what a check found) and `local.db`
+//! (what the user has acknowledged).
+//!
+//! Both are the same schema and the same code. Writes go through
+//! [`SoftwareInfoDB::update_info`] for a single row or
+//! [`SoftwareInfoDB::apply_updates`] for a whole run, the latter inside one
+//! transaction. The database file is created on first use, so a frontend can open
+//! a fresh instance directory without preparing anything.
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -9,8 +18,12 @@ use crate::data::{Channel, Software, SourceKind};
 /// A stored version check result retrieved from the database.
 #[derive(Debug, Clone)]
 pub struct LastCheckInfo {
+    /// The version the source reported.
     pub version_info: String,
+    /// When the check ran, as a local timestamp string.
     pub last_check: String,
+    /// The download URLs resolved for that version, as JSON, when the source
+    /// provides any.
     pub download_urls: Option<String>,
 }
 
@@ -21,12 +34,21 @@ pub struct LastCheckInfo {
 /// `current.db` holding only part of the results.
 #[derive(Debug, Clone)]
 pub struct VersionUpdate {
+    /// The software id this row belongs to.
     pub sw_id: String,
+    /// The software's display name at the time of the check. The row is keyed by
+    /// id, so this is informational; it is written with the row and not read back
+    /// by [`SoftwareInfoDB::fetch_info`].
     pub sw_name: String,
+    /// The channel the instance was checked under.
     pub channel: String,
+    /// The configured source kind (the custom-source name, when applicable).
     pub source: SourceKind,
+    /// The version to store.
     pub version_info: String,
+    /// When the check ran, as a local timestamp string.
     pub last_check: String,
+    /// The download URLs to store, as JSON.
     pub download_urls: Option<String>,
 }
 

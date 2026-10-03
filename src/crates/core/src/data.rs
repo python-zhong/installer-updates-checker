@@ -1,3 +1,14 @@
+//! The parsed `repo.toml`, as plain data.
+//!
+//! Nothing here performs I/O: [`parse_config`](crate::parse_config) turns the file
+//! into a [`Repository`], and every other layer works on that value. Elements are
+//! shared through [`Arc`] (`Repository::softwares`, `Software::channels`) so that
+//! the handles in [`crate::instance`] can point at one element of one snapshot
+//! without copying the configuration.
+//!
+//! The merge rules that decide what a source instance actually resolves to live
+//! in [`resolve_sources`]; they are documented in `doc/config-file.md`.
+
 use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -10,20 +21,39 @@ use crate::common::{RuntimeError, Void};
 /// The type of a version source.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SourceKind {
+    /// `external-command` — run a command and read its output.
     ExternalCommand,
+    /// `fixed-link` — a URL whose version comes from the URL itself or from an
+    /// HTTP header.
     FixedLink,
+    /// `github-release` — the latest release of a GitHub repository, optionally
+    /// filtered by asset glob.
     GitHubRelease,
+    /// `github-repo` — a GitHub repository's default branch, versioned by commit
+    /// archive.
     GitHubRepoArchive,
+    /// `github-tag` — the newest tag of a GitHub repository.
     GitHubTag,
+    /// `gitcode-release` — the GitCode equivalent of `github-release`.
     GitCodeRelease,
+    /// `gitcode-tag` — the GitCode equivalent of `github-tag`.
     GitCodeTag,
+    /// `gitcode-repo` — the GitCode equivalent of `github-repo`.
     GitCodeRepoArchive,
+    /// `json` — a version read from a JSON document over HTTP.
     Json,
+    /// `sourceforge-release` — the newest file of a SourceForge project.
     SourceForgeRelease,
+    /// `webpage-script` — a version produced by a user script over a page.
     WebPageScript,
+    /// `webpage-tag` — a version scraped from a page element.
     WebPageTag,
+    /// `webpage-text` — a version matched by regex in a page's text.
     WebPageText,
+    /// `winget` — a package looked up in the WinGet index.
     WinGet,
+    /// A `[[sources]]` name rather than a built-in kind. Resolved to its `base`
+    /// by [`resolve_kind`] or [`resolve_sources`].
     Custom(String),
 }
 
@@ -110,7 +140,9 @@ impl std::fmt::Display for SourceKind {
 /// Condition for injecting conditional parameters in a custom source definition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ParamCondition {
+    /// `arg-exists` — inject the block when the argument is set.
     Exists,
+    /// `arg-not-exist` — inject the block when the argument is not set.
     NotExist,
 }
 
@@ -147,45 +179,70 @@ pub type SourceConfig = HashMap<SourceKind, TOMLTable>;
 /// A named channel within a software entry.
 #[derive(Debug, Clone)]
 pub struct Channel {
+    /// The channel name as written in `[[softwares.channels]]`. Configuration
+    /// keys are exact, so lookups by name are case-sensitive.
     pub name: String,
+    /// The channel's own `description`, if it has one. Not inherited from the
+    /// software (see `doc/config-file.md`).
     pub description: Option<String>,
+    /// Sources declared on this channel. A kind that is not listed here is
+    /// inherited from the software level when [`Software::source_configs`] has
+    /// it.
     pub sources: SourceConfig,
 }
 
 /// Describes when a conditional parameter should be injected into a custom source.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ConditionalParam {
+    /// The custom-source argument this block is conditioned on.
     pub arg: String,
+    /// Whether the block applies when `arg` is set or when it is not.
     pub condition: ParamCondition,
 }
 
 /// A software entry parsed from `repo.toml`.
 #[derive(Debug, Clone)]
 pub struct Software {
+    /// The identifier used by every frontend and by both databases; lookups are
+    /// case-insensitive, the stored spelling is preserved.
     pub id: String,
+    /// The display name.
     pub name: String,
+    /// The software's own `description`; shown by `show` and `list`.
     pub description: Option<String>,
     /// Shared so that a handle can point at one element of the parsed
     /// configuration without copying it.
     pub channels: Vec<Arc<Channel>>,
+    /// Sources declared at the software level. Every channel inherits them unless
+    /// the channel declares the same kind itself.
     pub source_configs: SourceConfig,
 }
 
 /// An argument definition for a custom source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArgDef {
+    /// Whether a usage site must set this argument for the custom source to be
+    /// usable.
     pub required: bool,
+    /// Help text shown by frontends that build a form for the argument.
     pub description: Option<String>,
 }
 
 /// A custom source template defined in `[[sources]]`.
 #[derive(Debug, Clone)]
 pub struct CustomSource {
+    /// The name a software, channel or config entry uses to reference it.
     pub name: String,
+    /// The definition's own `description`. Not inherited by the sources that use
+    /// it.
     pub description: Option<String>,
+    /// The built-in kind every parameter of this definition is handed to.
     pub base: SourceKind,
+    /// Arguments the definition accepts, keyed by argument name.
     pub args: HashMap<String, ArgDef>,
+    /// Parameter templates, with `{arg}` placeholders filled from the usage site.
     pub params: HashMap<String, toml::Value>,
+    /// Parameter templates that only apply under a condition on one argument.
     pub conditional_params: HashMap<ConditionalParam, TOMLTable>,
 }
 
@@ -195,7 +252,11 @@ pub struct Repository {
     /// Shared so that a handle can point at one element of the parsed
     /// configuration without copying it.
     pub softwares: Vec<Arc<Software>>,
+    /// The `[[sources]]` definitions, in file order.
     pub custom_sources: Vec<CustomSource>,
+    /// The `[config]` defaults, applied beneath every software and channel:
+    /// they fill the keys no more specific level sets, and never override one
+    /// (see [`resolve_sources`]).
     pub default_config: SourceConfig,
 }
 
@@ -366,8 +427,13 @@ pub fn resolve_kind(
 /// A download entry before template resolution.
 #[derive(Debug, Clone)]
 pub struct DownloadEntryConfig {
+    /// Where the URL comes from: a template, a literal URL, or an asset glob.
     pub source: DownloadEntrySource,
+    /// A label for the entry, stored alongside the resolved URL.
     pub description: Option<String>,
+    /// A keyword naming a pre-computed URL base the source provides
+    /// (`release-download`, `tag-archive`, `commit-archive`, `repo-raw`, …),
+    /// prepended to the templated path. See `doc/config-file.md`.
     pub prefix_type: Option<String>,
 }
 
@@ -385,7 +451,9 @@ pub enum DownloadEntrySource {
 /// A resolved download entry ready for storage and display.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DownloadEntry {
+    /// The resolved URL, with every template variable expanded.
     pub url: String,
+    /// The label carried over from [`DownloadEntryConfig::description`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }

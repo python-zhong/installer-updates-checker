@@ -1,3 +1,6 @@
+//! Reading version information back out of the databases and merging it with the
+//! local baseline.
+
 use crate::common::RuntimeError;
 use crate::data::{Channel, Software, SourceKind, TOMLTable};
 use crate::database::SoftwareInfoDB;

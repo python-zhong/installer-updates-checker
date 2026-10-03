@@ -120,6 +120,11 @@
 //!   failures ([`RuntimeError::is_retryable`]) from permanent configuration
 //!   problems.
 
+// Every public item carries a doc comment. CI denies warnings (its clippy step
+// passes `-D warnings`), so an undocumented addition fails the build instead of
+// quietly shrinking the API reference.
+#![warn(missing_docs)]
+
 extern crate self as instckr_core;
 
 pub mod check;

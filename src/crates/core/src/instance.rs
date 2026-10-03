@@ -744,14 +744,17 @@ impl Software {
         }
     }
 
+    /// The software id, which every other lookup and both databases key on.
     pub fn id(&self) -> &str {
         &self.data.id
     }
 
+    /// The display name.
     pub fn name(&self) -> &str {
         &self.data.name
     }
 
+    /// The software's own `description`, if the entry has one.
     pub fn description(&self) -> Option<&str> {
         self.data.description.as_deref()
     }
@@ -881,10 +884,14 @@ pub struct Channel {
 }
 
 impl Channel {
+    /// The channel name. Configuration keys are exact, so lookups by name are
+    /// case-sensitive.
     pub fn name(&self) -> &str {
         &self.data.name
     }
 
+    /// The channel's own `description`, if it has one. Not inherited from the
+    /// software.
     pub fn description(&self) -> Option<&str> {
         self.data.description.as_deref()
     }
@@ -916,10 +923,12 @@ impl Channel {
         })
     }
 
+    /// The revision of the configuration this handle was taken from.
     pub fn revision(&self) -> u64 {
         self.software.revision
     }
 
+    /// Whether the instance has reloaded since this handle was taken.
     pub fn is_stale(&self) -> bool {
         self.software.is_stale()
     }
@@ -1009,10 +1018,13 @@ pub struct Source {
 }
 
 impl Source {
+    /// The source kind as written in the configuration: the custom-source name
+    /// when the instance comes from a `[[sources]]` definition.
     pub fn kind(&self) -> &data::SourceKind {
         &self.kind
     }
 
+    /// The channel the instance is checked and stored under.
     pub fn channel_name(&self) -> &str {
         &self.channel.data.name
     }
@@ -1082,10 +1094,12 @@ impl Source {
         })
     }
 
+    /// The revision of the configuration this handle was taken from.
     pub fn revision(&self) -> u64 {
         self.software.revision
     }
 
+    /// Whether the instance has reloaded since this handle was taken.
     pub fn is_stale(&self) -> bool {
         self.software.is_stale()
     }

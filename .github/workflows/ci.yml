@@ -58,6 +58,15 @@ jobs:
           --all-targets
           -- -D warnings
 
+      # `missing_docs` is part of the warnings clippy already denies, so this
+      # step covers what clippy cannot see: broken intra-doc links, links to
+      # private items, and malformed code blocks in the API reference.
+      - name: Documentation
+        if: matrix.os == 'ubuntu-latest'
+        run: >-
+          RUSTDOCFLAGS="-D warnings"
+          cargo doc -p instckr-core -p instckr-derive --no-deps
+
       - name: Test
         run: cargo test -p instckr-core -p instckr-cli -p instckr-derive
 

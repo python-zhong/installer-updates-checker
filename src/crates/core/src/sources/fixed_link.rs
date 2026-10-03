@@ -39,6 +39,8 @@ pub struct FixedLinkParams {
     pub timeout: u64,
 }
 
+/// The `fixed-link` source: one URL, whose version is taken from a header or
+/// from the URL itself. See `doc/config-file.md`.
 pub struct FixedLink {
     params: FixedLinkParams,
     version_in_filename: Option<Regex>,

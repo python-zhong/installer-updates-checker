@@ -1,3 +1,10 @@
+//! Version types and comparison.
+//!
+//! A source declares how its version strings should be compared (`text`,
+//! `dotted`, `date`, `datetime`); the default depends on the kind and on which
+//! parameters are set. `dotted` comparison is segment-wise and numeric, which is
+//! what keeps `1.10 > 1.9`.
+
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
@@ -9,9 +16,14 @@ use crate::data::SourceKind;
 type TOMLTable = HashMap<String, toml::Value>;
 
 /// The recognized version types a user can assign to a source.
+///
+/// Arbitrary text; compared by equality only.
 pub const TYPE_TEXT: &str = "text";
+/// Dotted numeric versions (`1.2.3`), compared segment by segment.
 pub const TYPE_DOTTED: &str = "dotted";
+/// Dates (`2024-05-06`), compared chronologically.
 pub const TYPE_DATE: &str = "date";
+/// Date and time (`2024-05-06T07:08:09`), compared chronologically.
 pub const TYPE_DATETIME: &str = "datetime";
 
 /// The label to show for a version type.

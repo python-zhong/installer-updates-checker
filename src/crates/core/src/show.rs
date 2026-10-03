@@ -16,12 +16,19 @@ use crate::db_query::fetch_source_info;
 /// A single source instance in the show output.
 #[derive(Debug, Clone)]
 pub struct ShowEntry {
+    /// The channel this instance is shown under.
     pub channel_name: String,
+    /// The configured source kind, or the custom-source name.
     pub source_name: String,
+    /// The version the last check found, if any.
     pub version_info: Option<String>,
+    /// When that check ran, as a local timestamp.
     pub last_check: Option<String>,
+    /// The acknowledged local version, if any.
     pub local_version: Option<String>,
+    /// The download URLs stored with the checked version, as JSON.
     pub download_urls: Option<String>,
+    /// The version type this instance is compared as.
     pub version_type: String,
     /// The `description` of the source definition this instance comes from.
     pub instance_description: Option<String>,

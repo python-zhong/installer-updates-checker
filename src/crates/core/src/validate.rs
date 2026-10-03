@@ -1,3 +1,11 @@
+//! Checking a parsed configuration for problems that parsing alone cannot catch:
+//! unknown source kinds, missing required parameters, contradictory version
+//! types, unreachable `[[sources]]` definitions.
+//!
+//! Problems are returned, never printed;
+//! [`Instance::validate`](crate::instance::Instance::validate) is the entry point
+//! that frontends use.
+
 use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
@@ -9,9 +17,14 @@ use crate::sources::param_hints_for;
 /// A single validation issue with structured context for JSON output.
 #[derive(Debug, Clone, Serialize)]
 pub struct ValidationIssue {
+    /// The software the issue was found in, when it is about one.
     pub software: Option<String>,
+    /// The channel, when the issue is about a channel-level setting.
     pub channel: Option<String>,
+    /// The source, when the issue is about one source instance.
     pub source: Option<String>,
+    /// The problem, phrased for a user. [`ValidationIssue::location`] renders the
+    /// `software/channel/source` part as a prefix.
     pub description: String,
 }
 

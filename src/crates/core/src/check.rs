@@ -59,15 +59,23 @@ impl CheckFilters {
 /// source kind configured on that channel (or on the software itself).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckItem {
+    /// The id of the software this instance belongs to.
     pub sw_id: String,
+    /// The software's display name at the time the item was collected, so events
+    /// and results can be rendered without looking the software up again.
     pub sw_name: String,
+    /// The channel the instance is checked under. A software-level source appears
+    /// once per channel, because the stored result is per channel.
     pub channel_name: String,
+    /// The kind as written in the configuration, which is the custom-source name
+    /// when the instance comes from a `[[sources]]` definition.
     pub source_kind: SourceKind,
 }
 
 /// The final outcome of checking one source instance.
 #[derive(Debug, Clone)]
 pub struct CheckItemResult {
+    /// The instance this result is about.
     pub item: CheckItem,
     /// The version the source reported, when the check succeeded.
     pub version: Option<String>,
@@ -100,29 +108,55 @@ pub struct CheckSummary {
 #[derive(Debug, Clone)]
 pub enum CheckEvent {
     /// WinGet package indexes are being refreshed before checks start.
-    WingetFetching { count: u32 },
+    WingetFetching {
+        /// How many distinct WinGet source URLs are being refreshed.
+        count: u32,
+    },
     /// Source resolution finished; `total` checks will run.
-    Begin { total: u32 },
+    Begin {
+        /// How many checks will run, including ones whose source could not be
+        /// constructed.
+        total: u32,
+    },
     /// A check started. `attempt` is `0` for the first pass and `1..` for a
     /// retry.
-    Started { item: CheckItem, attempt: u32 },
+    Started {
+        /// The instance that started.
+        item: CheckItem,
+        /// `0` for the first pass, `1..` for a retry.
+        attempt: u32,
+    },
     /// A check succeeded. `warnings` carries download-URL resolution problems.
     Succeeded {
+        /// The instance that succeeded.
         item: CheckItem,
+        /// The version the source reported.
         version: String,
+        /// Non-fatal problems, such as a download URL whose template still had
+        /// unresolved placeholders.
         warnings: Vec<String>,
     },
     /// A check succeeded but reported a version that contradicts the source's
     /// explicitly configured `version-type`. The value is rejected and not
     /// stored; the source configuration needs fixing.
-    VersionRejected { item: CheckItem, error: String },
+    VersionRejected {
+        /// The instance whose version was rejected.
+        item: CheckItem,
+        /// Why the value contradicts the configured `version-type`.
+        error: String,
+    },
     /// A check failed. `retries_left > 0` means it will be retried;
     /// `attempt` is `0` for the first pass and `1..` for a retry.
     Failed {
+        /// The instance that failed.
         item: CheckItem,
+        /// The failure, already formatted for display.
         error: String,
+        /// `0` for the first pass, `1..` for a retry.
         attempt: u32,
+        /// How many attempts are still queued. `0` means this is final.
         retries_left: u32,
+        /// Retries performed for this instance so far.
         total_retries: u32,
     },
     /// The run was cancelled: in-flight checks are abandoned and the results
@@ -133,6 +167,9 @@ pub enum CheckEvent {
 /// What a frontend asks for: which items to check, and how to run them.
 #[derive(Debug, Default)]
 pub struct CheckOptions {
+    /// Which instances to visit. Use [`CheckFilters::for_software`] or
+    /// [`CheckFilters::for_channel`] to scope a run to one part of the
+    /// configuration.
     pub filters: CheckFilters,
     /// How many times a retryable failure is retried. `0` disables retries.
     pub retry: u32,
@@ -186,6 +223,7 @@ pub struct CheckRunOptions {
 /// and lets a caller that only wants the versions skip the write entirely.
 #[derive(Debug, Clone, Default)]
 pub struct CheckRun {
+    /// What happened, including items abandoned by cancellation.
     pub summary: CheckSummary,
     /// Rows for the checked-state database, one per successful check.
     pub updates: Vec<crate::database::VersionUpdate>,

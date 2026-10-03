@@ -1,16 +1,32 @@
+//! The source kinds: one implementation per way of learning a version.
+//!
+//! A source is created from its resolved parameters
+//! ([`dispatch_source`]) and then checked
+//! ([`Source::check`]). This module holds the shared pieces: the trait itself,
+//! [`CheckResult`], parameter metadata helpers, and the list of built-in kinds.
+
 /// Browser User-Agent used by non-GitHub HTTP sources to avoid server rejection.
 pub const BROWSER_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 /// Application User-Agent used by sources that expect an app identifier.
 pub const APP_UA: &str = concat!("instckr/", env!("CARGO_PKG_VERSION"));
 
+/// `external-command`: run a program and read its stdout.
 pub mod external_command;
+/// `fixed-link`: a URL whose version comes from the URL or an HTTP header.
 pub mod fixed_link;
+/// `gitcode-release` / `gitcode-tag` / `gitcode-repo`.
 pub mod gitcode;
+/// `github-release` / `github-tag` / `github-repo`.
 pub mod github;
+/// `json`: a version read from a JSON document over HTTP.
 pub mod json;
+/// `sourceforge-release`: the newest file of a SourceForge project.
 pub mod sourceforge;
+/// `webpage-tag` / `webpage-text`: values scraped from an HTML page.
 pub mod web_page;
+/// `webpage-script`: a version produced by a user-provided page script.
 pub mod web_page_script;
+/// `winget`: a package looked up in the WinGet index.
 pub mod winget;
 
 use std::collections::HashMap;
@@ -28,7 +44,11 @@ use crate::repo_paths::RepoPaths;
 /// by `download-url` templates.
 #[derive(Debug, Clone)]
 pub struct CheckResult {
+    /// The version the source detected.
     pub version: String,
+    /// Extra values the check produced (tag names, asset URLs, raw response
+    /// bodies, timestamps). They become the variables of `download-url`
+    /// templates; a source documents its own keys.
     pub metadata: HashMap<String, String>,
 }
 
@@ -183,6 +203,9 @@ pub fn required_param_names_for(kind: &str) -> Option<Vec<&'static str>> {
     })
 }
 
+/// Every built-in source kind name, in the order frontends should offer them.
+///
+/// Custom sources (`[[sources]]`) are not listed: they are defined by the user.
 pub static ALL_BUILTIN_KINDS: &[&str] = &[
     "external-command",
     "fixed-link",

@@ -1,3 +1,11 @@
+//! Parsing `repo.toml` into a [`Repository`].
+//!
+//! [`parse_config`] is the entry point. It validates the
+//! shape of the file (required parameters, version types, duplicate channels) and
+//! fails with [`RuntimeError::TOMLParse`] or
+//! [`RuntimeError::InvalidConfig`] rather than
+//! returning a half-valid configuration.
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::{env, path::PathBuf};

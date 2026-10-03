@@ -1,3 +1,5 @@
+//! Where an instance's files live, and how to take its lock.
+
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};

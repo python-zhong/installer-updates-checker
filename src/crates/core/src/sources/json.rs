@@ -45,6 +45,8 @@ pub struct JsonParams {
     pub timeout: u64,
 }
 
+/// The `json` source: fetch a JSON document and extract a version from it.
+/// See `doc/config-file.md`.
 pub struct Json {
     params: JsonParams,
     json_path: Vec<String>,
