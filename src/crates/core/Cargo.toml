@@ -10,7 +10,7 @@ description = "Updates Checker for Installers - core crate"
 regex = "1.13.1"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 scraper = "0.27.0"
-strfmt = "0.2.5"
+strfmt = "0.2.6"
 url = "2.5.8"
 zip = "8.6.0"
 
