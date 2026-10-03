@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use instckr_core::check::{CheckEvent, CheckFilters, CheckOptions};
 use instckr_core::instance::Instance;
@@ -217,6 +217,11 @@ async fn filters_select_and_skip_configured_items() {
 #[cfg(unix)]
 #[tokio::test]
 async fn cancellation_interrupts_a_running_check() {
+    // Imported here rather than at the top of the file: this test only exists on
+    // unix, so a file-level `Ordering` import is unused — and therefore an error
+    // under CI's `-D warnings` — when the test target is built on Windows.
+    use std::sync::atomic::Ordering;
+
     let (instance, dir) = temp_repo("interrupt", FAST_REPO);
     std::fs::write(instance.repo_file_path(), SLOW_REPO).unwrap();
     instance.reload().unwrap();
