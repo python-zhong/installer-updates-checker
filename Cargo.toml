@@ -20,11 +20,11 @@ async-trait = "0.1.92"
 chrono = "0.4.45"
 reqwest = { version = "0.13.5", features = ["json", "gzip", "brotli", "deflate", "zstd"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.151"
+serde_json = "1.0.154"
 thiserror = "2.0.21"
-tokio = { version = "1.53.1", features = ["full"] }
-toml = "1.1.6"
-toml_edit = "0.25.15"
+tokio = { version = "1.53.3", features = ["full"] }
+toml = "1.1.8"
+toml_edit = "0.25.17"
 
 [profile.release]
 opt-level = 3
