@@ -9,7 +9,17 @@ use crate::common::RuntimeError;
 use crate::data::{SourceKind, TOMLTable};
 use crate::params::Param;
 use crate::repo_paths::RepoPaths;
-use crate::sources::{CheckResult, Source};
+use crate::sources::{CheckResult, Source, format_tried};
+
+/// Upper bound on the number of list pages the release and tag sources walk.
+///
+/// A matching `version-regex` normally hits within the first page or two; the
+/// cap only stops a regex that matches nothing from scanning a repository's
+/// entire history.
+const MAX_LIST_PAGES: usize = 10;
+
+/// Number of items requested per list page.
+const LIST_PER_PAGE: usize = 100;
 
 /// Resolve the API key: check param first, fall back to the GITCODE_TOKEN environment variable.
 fn resolve_api_key(api_key: Option<&str>) -> Option<String> {
@@ -39,13 +49,23 @@ fn build_headers(api_key: &Option<String>) -> Result<HeaderMap, RuntimeError> {
     Ok(headers)
 }
 
-/// Make a GET request to the GitCode API and return the response as parsed JSON.
-async fn gitcode_get(
+/// A parsed GitCode API response plus its advertised page count.
+///
+/// GitCode reports pagination through `total_page`/`total_count` headers
+/// instead of a `Link` header.
+struct GitCodePage {
+    json: serde_json::Value,
+    total_pages: Option<u64>,
+}
+
+/// Make a GET request to the GitCode API and return the parsed body plus the
+/// advertised number of pages (when the API provides it).
+async fn gitcode_get_page(
     client: &reqwest::Client,
     kind: &SourceKind,
     url: &str,
     headers: HeaderMap,
-) -> Result<serde_json::Value, RuntimeError> {
+) -> Result<GitCodePage, RuntimeError> {
     let response = client.get(url).headers(headers).send().await.map_err(|e| {
         RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
     })?;
@@ -59,9 +79,25 @@ async fn gitcode_get(
         ));
     }
 
-    response.json().await.map_err(|e| {
+    let total_pages = response
+        .headers()
+        .get("total_page")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok());
+    let json = response.json().await.map_err(|e| {
         RuntimeError::TransientError(kind.clone(), format!("failed to parse response: {e}"))
-    })
+    })?;
+    Ok(GitCodePage { json, total_pages })
+}
+
+/// Make a GET request to the GitCode API and return the response as parsed JSON.
+async fn gitcode_get(
+    client: &reqwest::Client,
+    kind: &SourceKind,
+    url: &str,
+    headers: HeaderMap,
+) -> Result<serde_json::Value, RuntimeError> {
+    Ok(gitcode_get_page(client, kind, url, headers).await?.json)
 }
 
 // ---------------------------------------------------------------------------
@@ -354,46 +390,86 @@ impl Source for GitCodeRelease {
             );
         }
 
-        // Fallback: list all releases and find the newest matching one.
-        let all_url = format!("{}/repos/{}/releases", self._base_url, self.params.repo);
-        let json = gitcode_get(&self.client, &kind, &all_url, headers).await?;
-
-        let releases = json.as_array().ok_or_else(|| {
-            RuntimeError::SourceError(
-                kind.clone(),
-                "GitCode API response is not an array".to_string(),
-            )
-        })?;
-
+        // Fallback: list releases newest-first and find the newest matching
+        // one. The API defaults to oldest-first, so `direction=desc` is
+        // required; pagination makes older channel lines reachable.
         let mut tried: Vec<String> = Vec::new();
-        for release in releases {
-            if !self.params.include_prerelease && release["prerelease"].as_bool().unwrap_or(false) {
-                continue;
+        let mut page_number = 1usize;
+        let mut saw_release = false;
+        let mut stopped_at_limit = false;
+
+        loop {
+            if page_number > MAX_LIST_PAGES {
+                stopped_at_limit = true;
+                break;
             }
-            let raw = match self.release_type {
-                ReleaseType::Tag => release["tag_name"].as_str(),
-                ReleaseType::Title => release["name"].as_str(),
+
+            let page_url = format!(
+                "{}/repos/{}/releases?per_page={LIST_PER_PAGE}&direction=desc&page={page_number}",
+                self._base_url, self.params.repo
+            );
+            let page = gitcode_get_page(&self.client, &kind, &page_url, headers.clone()).await?;
+            let releases = page.json.as_array().ok_or_else(|| {
+                RuntimeError::SourceError(
+                    kind.clone(),
+                    "GitCode API response is not an array".to_string(),
+                )
+            })?;
+            if !releases.is_empty() {
+                saw_release = true;
+            }
+
+            for release in releases {
+                if !self.params.include_prerelease
+                    && release["prerelease"].as_bool().unwrap_or(false)
+                {
+                    continue;
+                }
+                let raw = match self.release_type {
+                    ReleaseType::Tag => release["tag_name"].as_str(),
+                    ReleaseType::Title => release["name"].as_str(),
+                };
+                if let Some(raw) = raw {
+                    tried.push(raw.to_string());
+                }
+                let (version_opt, tag_name, release_name) = extract(release);
+                if let Some(version) = version_opt {
+                    return build_release_metadata(
+                        &self.params.repo,
+                        version,
+                        release,
+                        tag_name,
+                        release_name,
+                    );
+                }
+            }
+
+            let is_last_page = match page.total_pages {
+                Some(total) => page_number as u64 >= total,
+                None => releases.len() < LIST_PER_PAGE,
             };
-            if let Some(raw) = raw {
-                tried.push(raw.to_string());
+            if is_last_page {
+                break;
             }
-            let (version_opt, tag_name, release_name) = extract(release);
-            if let Some(version) = version_opt {
-                return build_release_metadata(
-                    &self.params.repo,
-                    version,
-                    release,
-                    tag_name,
-                    release_name,
-                );
-            }
+            page_number += 1;
         }
 
-        let tried_display = format!("[{}]", tried.join(", "));
+        let detail = if tried.is_empty() && saw_release && !self.params.include_prerelease {
+            "every release was a prerelease — set include-prerelease = true to accept them"
+                .to_string()
+        } else if stopped_at_limit {
+            format!(
+                "no release matched in the first {} releases, tried: {}",
+                tried.len(),
+                format_tried(&tried)
+            )
+        } else {
+            format!("tried: {}", format_tried(&tried))
+        };
 
         Err(RuntimeError::SourceError(
             kind.clone(),
-            format!("version-regex did not match any release, tried: {tried_display}"),
+            format!("version-regex did not match any release, {detail}"),
         ))
     }
 }
@@ -475,40 +551,71 @@ impl Source for GitCodeTag {
         let kind = SourceKind::GitCodeTag;
         let headers = build_headers(&self.api_key)?;
 
-        let url = format!("{}/repos/{}/tags", self._base_url, self.params.repo);
-        let json = gitcode_get(&self.client, &kind, &url, headers).await?;
-
-        let tags = json.as_array().ok_or_else(|| {
-            RuntimeError::SourceError(
-                kind.clone(),
-                "GitCode API response is not an array".to_string(),
-            )
-        })?;
-
+        // Tags are paginated newest-first; without an explicit page size the
+        // API returns only the first dozen, so older release lines need
+        // pagination to be reachable.
         let mut tried: Vec<String> = Vec::new();
-        for tag in tags {
-            let name = tag["name"].as_str().ok_or_else(|| {
+        let mut page_number = 1usize;
+        let mut stopped_at_limit = false;
+
+        loop {
+            if page_number > MAX_LIST_PAGES {
+                stopped_at_limit = true;
+                break;
+            }
+
+            let page_url = format!(
+                "{}/repos/{}/tags?per_page={LIST_PER_PAGE}&page={page_number}",
+                self._base_url, self.params.repo
+            );
+            let page = gitcode_get_page(&self.client, &kind, &page_url, headers.clone()).await?;
+            let tags = page.json.as_array().ok_or_else(|| {
                 RuntimeError::SourceError(
                     kind.clone(),
-                    "GitCode API tag missing 'name' field".to_string(),
+                    "GitCode API response is not an array".to_string(),
                 )
             })?;
-            tried.push(name.to_string());
-            if let Some(version) = self
-                .version_regex
-                .captures(name)
-                .and_then(|caps| caps.name("version"))
-                .map(|m| m.as_str().to_string())
-            {
-                return build_tag_metadata(&self.params.repo, version, tag);
+
+            for tag in tags {
+                let name = tag["name"].as_str().ok_or_else(|| {
+                    RuntimeError::SourceError(
+                        kind.clone(),
+                        "GitCode API tag missing 'name' field".to_string(),
+                    )
+                })?;
+                tried.push(name.to_string());
+                if let Some(version) = self
+                    .version_regex
+                    .captures(name)
+                    .and_then(|caps| caps.name("version"))
+                    .map(|m| m.as_str().to_string())
+                {
+                    return build_tag_metadata(&self.params.repo, version, tag);
+                }
             }
+
+            let is_last_page = match page.total_pages {
+                Some(total) => page_number as u64 >= total,
+                None => tags.len() < LIST_PER_PAGE,
+            };
+            if is_last_page {
+                break;
+            }
+            page_number += 1;
         }
 
-        let tried_display = format!("[{}]", tried.join(", "));
+        let detail = if stopped_at_limit {
+            format!(
+                "version-regex did not match any tag in the first {} tags",
+                tried.len()
+            )
+        } else {
+            "version-regex did not match any tag".to_string()
+        };
 
         Err(RuntimeError::SourceError(
             kind,
-            format!("version-regex did not match any tag, tried: {tried_display}"),
+            format!("{detail}, tried: {}", format_tried(&tried)),
         ))
     }
 }

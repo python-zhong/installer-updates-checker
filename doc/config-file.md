@@ -275,7 +275,7 @@ version-regex = '(?P<version>.+)'
 
 > **Notes:**
 >
-> - If `version-regex` does not match the latest release, the source automatically falls back to listing all releases and returns the newest matching one.
+> - If `version-regex` does not match the latest release, the source automatically falls back to listing recent releases (up to 10 pages) and returns the newest matching one.
 > - By default, pre-releases are skipped in the fallback. Set `include-prerelease = true` to also consider pre-releases.
 
 ### `github-repo`
@@ -315,7 +315,7 @@ repo = "my-org/my-repo"
 version-regex = 'v(?P<version>[0-9.]+)'
 ```
 
-> **Note:** Tags are fetched from the GitHub API sorted by creation time (most recent first). The first tag matching `version-regex` is returned.
+> **Note:** Tags are fetched from the GitHub API sorted by creation time (most recent first), following pagination up to 10 pages. The first tag matching `version-regex` is returned.
 
 ### `gitcode-release`
 
@@ -340,7 +340,7 @@ version-regex = '(?P<version>.+)'
 
 > **Notes:**
 >
-> - GitCode API lists all releases sorted by creation time (newest first). The source iterates over them and returns the first one matching `version-regex`.
+> - GitCode API lists releases sorted by creation time; the source requests them newest first (`direction=desc`) and follows pagination (up to 10 pages), returning the first one matching `version-regex`.
 > - By default, pre-releases are skipped. Set `include-prerelease = true` to also consider pre-releases.
 > - The GitCode API returns `browser_download_url` with the `api.gitcode.com` domain. The source automatically rewrites it to `gitcode.com` so that download URLs (glob match, `{asset_url}`) are functional.
 
@@ -381,7 +381,7 @@ repo = "my-org/my-repo"
 version-regex = 'v(?P<version>[0-9.]+)'
 ```
 
-> **Note:** Tags are fetched from the GitCode API sorted by creation time (most recent first). The first tag matching `version-regex` is returned. The GitCode API returns some URLs with the `api.gitcode.com` domain; the source automatically rewrites them to `gitcode.com` for functional download links.
+> **Note:** Tags are fetched from the GitCode API sorted by creation time (most recent first), following pagination up to 10 pages. The first tag matching `version-regex` is returned. The GitCode API returns some URLs with the `api.gitcode.com` domain; the source automatically rewrites them to `gitcode.com` for functional download links.
 
 ### `json`
 

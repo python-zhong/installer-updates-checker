@@ -72,6 +72,29 @@ pub fn parse_timeout(config: &TOMLTable) -> Result<u64, RuntimeError> {
     }
 }
 
+/// Format the candidates a failed `version-regex` search looked at.
+///
+/// The list is truncated so the error stays readable when several API pages
+/// were fetched. Shared by the GitHub and GitCode list sources.
+pub(crate) fn format_tried(tried: &[String]) -> String {
+    const DISPLAY_LIMIT: usize = 100;
+
+    let shown: Vec<&str> = tried
+        .iter()
+        .take(DISPLAY_LIMIT)
+        .map(String::as_str)
+        .collect();
+    if tried.len() > DISPLAY_LIMIT {
+        format!(
+            "[{}, ... ({} more)]",
+            shown.join(", "),
+            tried.len() - DISPLAY_LIMIT
+        )
+    } else {
+        format!("[{}]", shown.join(", "))
+    }
+}
+
 /// Build a `HeaderMap` from configured `headers` name/value pairs.
 ///
 /// Invalid names/values are reported as `SourceError` against `kind` so the

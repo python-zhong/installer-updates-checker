@@ -270,7 +270,7 @@ version-regex = '(?P<version>.+)'
 
 > **说明：**
 >
-> - 如果 `version-regex` 无法匹配最新 release，会自动回退到遍历所有 releases，返回最新一个能匹配的版本。
+> - 如果 `version-regex` 无法匹配最新 release，会自动回退到遍历最近的 releases（最多 10 页），返回最新一个能匹配的版本。
 > - 回退时默认跳过预发布版。设置 `include-prerelease = true` 以同时考虑预发布版。
 
 ### `github-repo`
@@ -310,7 +310,7 @@ repo = "my-org/my-repo"
 version-regex = 'v(?P<version>[0-9.]+)'
 ```
 
-> **说明：** Tags 从 GitHub API 按创建时间排序（最新的在前）。返回第一个匹配 `version-regex` 的 tag。
+> **说明：** Tags 从 GitHub API 按创建时间排序（最新的在前），最多翻 10 页。返回第一个匹配 `version-regex` 的 tag。
 
 ### `gitcode-release`
 
@@ -335,7 +335,7 @@ version-regex = '(?P<version>.+)'
 
 > **说明：**
 >
-> - GitCode API 按创建时间列出所有发布版（最新的在前）。遍历并返回第一个匹配 `version-regex` 的发布版。
+> - GitCode API 的发布版列表按创建时间排序；源会按创建时间倒序请求（`direction=desc`）并翻页（最多 10 页），返回第一个匹配 `version-regex` 的发布版。
 > - 默认跳过预发布版。设置 `include-prerelease = true` 也会考虑预发布版。
 > - GitCode API 返回的 `browser_download_url` 域名是 `api.gitcode.com`，源内部会自动改写为 `gitcode.com`，以确保 glob 匹配和 `{asset_url}` 模板生成的下载链接可用。
 
@@ -376,7 +376,7 @@ repo = "my-org/my-repo"
 version-regex = 'v(?P<version>[0-9.]+)'
 ```
 
-> **说明：** Tags 从 GitCode API 按创建时间排序（最新的在前）。返回第一个匹配 `version-regex` 的 tag。GitCode API 返回的部分 URL 使用 `api.gitcode.com` 域名，源内部会自动改写为 `gitcode.com`。
+> **说明：** Tags 从 GitCode API 按创建时间排序（最新的在前），最多翻 10 页。返回第一个匹配 `version-regex` 的 tag。GitCode API 返回的部分 URL 使用 `api.gitcode.com` 域名，源内部会自动改写为 `gitcode.com`。
 
 ### `json`
 

@@ -3,17 +3,27 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use regex::Regex;
-use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
+use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, LINK, USER_AGENT};
 
 use crate::common::RuntimeError;
 use crate::data::{SourceKind, TOMLTable};
 use crate::params::Param;
 use crate::repo_paths::RepoPaths;
-use crate::sources::{CheckResult, Source};
+use crate::sources::{CheckResult, Source, format_tried};
 
 /// Default GitHub API base, used when `base-url` is not configured.
 /// Override it to point at a GitHub Enterprise instance.
 const DEFAULT_API_BASE: &str = "https://api.github.com";
+
+/// Upper bound on the number of list pages the release and tag sources walk.
+///
+/// A matching `version-regex` normally hits within the first page or two; the
+/// cap only stops a regex that matches nothing from scanning a repository's
+/// entire history and exhausting the API rate limit.
+const MAX_LIST_PAGES: usize = 10;
+
+/// Number of items requested per list page (the GitHub API maximum).
+const LIST_PER_PAGE: usize = 100;
 
 /// Resolve the API key for a GitHub host.
 ///
@@ -121,13 +131,37 @@ fn build_headers(kind: &SourceKind, api_key: &Option<String>) -> Result<HeaderMa
     Ok(headers)
 }
 
-/// Make a GET request to the GitHub API and return the response as parsed JSON.
-async fn github_get(
+/// A parsed GitHub API response together with its pagination cursor.
+///
+/// Only the tag source follows pagination; `github_get` keeps the other
+/// callers on a single page by discarding `next_url`.
+struct GitHubPage {
+    json: serde_json::Value,
+    next_url: Option<String>,
+}
+
+/// Return the `rel="next"` target of an RFC 8288 `Link` header, if present.
+fn next_link(headers: &HeaderMap) -> Option<String> {
+    let value = headers.get(LINK)?.to_str().ok()?;
+    value.split(',').find_map(|part| {
+        // A Link header may carry several relations; only the next one matters.
+        if !part.contains(r#"rel="next""#) {
+            return None;
+        }
+        let start = part.find('<')? + 1;
+        let end = part[start..].find('>')? + start;
+        Some(part[start..end].to_string())
+    })
+}
+
+/// Make a GET request to the GitHub API and return the parsed body plus the
+/// URL of the following page (when the API advertises one).
+async fn github_get_page(
     client: &reqwest::Client,
     kind: &SourceKind,
     url: &str,
     headers: HeaderMap,
-) -> Result<serde_json::Value, RuntimeError> {
+) -> Result<GitHubPage, RuntimeError> {
     let response = client.get(url).headers(headers).send().await.map_err(|e| {
         RuntimeError::TransientError(kind.clone(), format!("HTTP request failed: {e}"))
     })?;
@@ -150,9 +184,21 @@ async fn github_get(
         ));
     }
 
-    response.json().await.map_err(|e| {
+    let next_url = next_link(response.headers());
+    let json = response.json().await.map_err(|e| {
         RuntimeError::TransientError(kind.clone(), format!("failed to parse response: {e}"))
-    })
+    })?;
+    Ok(GitHubPage { json, next_url })
+}
+
+/// Make a GET request to the GitHub API and return the response as parsed JSON.
+async fn github_get(
+    client: &reqwest::Client,
+    kind: &SourceKind,
+    url: &str,
+    headers: HeaderMap,
+) -> Result<serde_json::Value, RuntimeError> {
+    Ok(github_get_page(client, kind, url, headers).await?.json)
 }
 
 /// Build CheckResult metadata for a GitHub release API response.
@@ -466,56 +512,82 @@ impl Source for GitHubRelease {
             }
         }
 
-        let all_url = format!(
-            "{}/repos/{}/releases?per_page=100",
+        // Releases are paginated newest-first. Older channel lines (a v2 release
+        // behind many v3 releases, for example) can sit past the first page, so
+        // follow `rel="next"` until a release matches.
+        let mut url = Some(format!(
+            "{}/repos/{}/releases?per_page={LIST_PER_PAGE}",
             self.base_url, self.params.repo
-        );
-        let json = github_get(&self.client, &kind, &all_url, headers).await?;
-
-        let releases = json.as_array().ok_or_else(|| {
-            RuntimeError::SourceError(
-                kind.clone(),
-                "GitHub API response is not an array".to_string(),
-            )
-        })?;
-
+        ));
         let mut tried: Vec<String> = Vec::new();
-        for release in releases {
-            if !self.params.include_prerelease && release["prerelease"].as_bool().unwrap_or(false) {
-                continue;
+        let mut pages_fetched = 0usize;
+        let mut saw_release = false;
+        let mut stopped_at_limit = false;
+
+        while let Some(page_url) = url {
+            if pages_fetched == MAX_LIST_PAGES {
+                stopped_at_limit = true;
+                break;
             }
-            let raw = match self.release_type {
-                ReleaseType::Tag => release["tag_name"].as_str(),
-                ReleaseType::Title => release["name"].as_str(),
-            };
-            if let Some(raw) = raw {
-                tried.push(raw.to_string());
+
+            let page = github_get_page(&self.client, &kind, &page_url, headers.clone()).await?;
+            let releases = page.json.as_array().ok_or_else(|| {
+                RuntimeError::SourceError(
+                    kind.clone(),
+                    "GitHub API response is not an array".to_string(),
+                )
+            })?;
+            if !releases.is_empty() {
+                saw_release = true;
             }
-            let (version_opt, tag_name, release_name) = extract(release);
-            if let Some(version) = version_opt {
-                return build_release_metadata(
-                    &self.params.repo,
-                    version,
-                    release,
-                    tag_name,
-                    release_name,
-                );
+
+            for release in releases {
+                if !self.params.include_prerelease
+                    && release["prerelease"].as_bool().unwrap_or(false)
+                {
+                    continue;
+                }
+                let raw = match self.release_type {
+                    ReleaseType::Tag => release["tag_name"].as_str(),
+                    ReleaseType::Title => release["name"].as_str(),
+                };
+                if let Some(raw) = raw {
+                    tried.push(raw.to_string());
+                }
+                let (version_opt, tag_name, release_name) = extract(release);
+                if let Some(version) = version_opt {
+                    return build_release_metadata(
+                        &self.params.repo,
+                        version,
+                        release,
+                        tag_name,
+                        release_name,
+                    );
+                }
             }
+
+            pages_fetched += 1;
+            url = page.next_url;
         }
 
         // `tried` is empty when every release was filtered out as a prerelease.
         // Say so instead of printing an empty list, which reads like a bug.
-        let detail = if tried.is_empty() && !releases.is_empty() && !self.params.include_prerelease
-        {
+        let detail = if tried.is_empty() && saw_release && !self.params.include_prerelease {
             "every release was a prerelease — set include-prerelease = true to accept them"
                 .to_string()
         } else if let Some(latest) = &latest_no_match {
             format!(
-                "latest release is \"{latest}\"; no release matched. tried: [{}]",
-                tried.join(", ")
+                "latest release is \"{latest}\"; no release matched. tried: {}",
+                format_tried(&tried)
+            )
+        } else if stopped_at_limit {
+            format!(
+                "no release matched in the first {} releases, tried: {}",
+                tried.len(),
+                format_tried(&tried)
             )
         } else {
-            format!("tried: [{}]", tried.join(", "))
+            format!("tried: {}", format_tried(&tried))
         };
 
         Err(RuntimeError::SourceError(
@@ -601,43 +673,65 @@ impl Source for GitHubTag {
         let kind = SourceKind::GitHubTag;
         let headers = build_headers(&kind, &self.api_key)?;
 
-        let url = format!(
-            "{}/repos/{}/tags?per_page=100",
+        // Tags are paginated newest-first. A release line can sit far past the
+        // first page (Python 3.11, for example, starts on page 2 once newer
+        // alphas exist), so follow `rel="next"` until a tag matches.
+        let mut url = Some(format!(
+            "{}/repos/{}/tags?per_page={LIST_PER_PAGE}",
             self.base_url, self.params.repo
-        );
-        let json = github_get(&self.client, &kind, &url, headers).await?;
-
-        let tags = json.as_array().ok_or_else(|| {
-            RuntimeError::SourceError(
-                kind.clone(),
-                "GitHub API response is not an array".to_string(),
-            )
-        })?;
-
+        ));
         let mut tried: Vec<String> = Vec::new();
-        for tag in tags {
-            let name = tag["name"].as_str().ok_or_else(|| {
+        let mut pages_fetched = 0usize;
+        let mut stopped_at_limit = false;
+
+        while let Some(page_url) = url {
+            if pages_fetched == MAX_LIST_PAGES {
+                stopped_at_limit = true;
+                break;
+            }
+
+            let page = github_get_page(&self.client, &kind, &page_url, headers.clone()).await?;
+            let tags = page.json.as_array().ok_or_else(|| {
                 RuntimeError::SourceError(
                     kind.clone(),
-                    "GitHub API tag missing 'name' field".to_string(),
+                    "GitHub API response is not an array".to_string(),
                 )
             })?;
-            tried.push(name.to_string());
-            if let Some(version) = self
-                .version_regex
-                .captures(name)
-                .and_then(|caps| caps.name("version"))
-                .map(|m| m.as_str().to_string())
-            {
-                return build_tag_metadata(&self.params.repo, version, tag);
+
+            for tag in tags {
+                let name = tag["name"].as_str().ok_or_else(|| {
+                    RuntimeError::SourceError(
+                        kind.clone(),
+                        "GitHub API tag missing 'name' field".to_string(),
+                    )
+                })?;
+                tried.push(name.to_string());
+                if let Some(version) = self
+                    .version_regex
+                    .captures(name)
+                    .and_then(|caps| caps.name("version"))
+                    .map(|m| m.as_str().to_string())
+                {
+                    return build_tag_metadata(&self.params.repo, version, tag);
+                }
             }
+
+            pages_fetched += 1;
+            url = page.next_url;
         }
 
-        let tried_display = format!("[{}]", tried.join(", "));
+        let detail = if stopped_at_limit {
+            format!(
+                "version-regex did not match any tag in the first {} tags",
+                tried.len()
+            )
+        } else {
+            "version-regex did not match any tag".to_string()
+        };
 
         Err(RuntimeError::SourceError(
             kind,
-            format!("version-regex did not match any tag, tried: {tried_display}"),
+            format!("{detail}, tried: {}", format_tried(&tried)),
         ))
     }
 }
@@ -917,5 +1011,53 @@ mod auth_tests {
         let got = resolve(None, "not a url", &[("GITHUB_TOKEN", "ci")]);
         assert_eq!(got.as_deref(), Some("ci"));
         assert!(!is_enterprise_host("not a url"));
+    }
+}
+
+#[cfg(test)]
+mod pagination_tests {
+    use super::{format_tried, next_link};
+    use reqwest::header::{HeaderMap, HeaderValue, LINK};
+
+    fn link_header(value: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(LINK, HeaderValue::from_str(value).unwrap());
+        headers
+    }
+
+    #[test]
+    fn next_link_returns_the_next_relation() {
+        let headers = link_header(
+            r#"<https://api.github.com/repositories/1/tags?per_page=100&page=2>; rel="next", <https://api.github.com/repositories/1/tags?per_page=100&page=7>; rel="last""#,
+        );
+        assert_eq!(
+            next_link(&headers).as_deref(),
+            Some("https://api.github.com/repositories/1/tags?per_page=100&page=2")
+        );
+    }
+
+    #[test]
+    fn next_link_is_none_on_the_last_page() {
+        let headers = link_header(r#"<https://api.github.com/x?page=1>; rel="prev""#);
+        assert_eq!(next_link(&headers), None);
+    }
+
+    #[test]
+    fn next_link_is_none_without_the_header() {
+        assert_eq!(next_link(&HeaderMap::new()), None);
+    }
+
+    #[test]
+    fn format_tried_keeps_short_lists_intact() {
+        let tried = vec!["v1.0.0".to_string(), "v1.0.1".to_string()];
+        assert_eq!(format_tried(&tried), "[v1.0.0, v1.0.1]");
+    }
+
+    #[test]
+    fn format_tried_summarizes_long_lists() {
+        let tried: Vec<String> = (0..150).map(|n| format!("v{n}")).collect();
+        let rendered = format_tried(&tried);
+        assert!(rendered.starts_with("[v0, v1,"), "{rendered}");
+        assert!(rendered.ends_with("... (50 more)]"), "{rendered}");
     }
 }
