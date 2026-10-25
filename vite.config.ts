@@ -18,7 +18,17 @@ export default defineConfig(async () => ({
               }
             : undefined,
         watch: {
-            ignored: ["**/src/crates/tauri-gui/**"],
+            // The dev server watches the project root. Rust builds write into
+            // `target/` and Tauri's build script can rewrite generated files
+            // under `src/crates/`; watching those makes the frontend reload on
+            // every `cargo build` and, on Windows, surfaces EBUSY for the
+            // linker's locked outputs. The prod build output is not an input
+            // either.
+            ignored: [
+                "**/target/**",
+                "**/src/crates/**",
+                "**/src/tauri-gui-frontend/dist/**",
+            ],
         },
     },
     build: {

@@ -1,0 +1,10 @@
+# Keeps `tauri dev`'s Rust watcher out of trees that the build itself rewrites.
+# Checked by the Tauri CLI (same syntax as .gitignore); see
+# TAURI_CLI_WATCHER_IGNORE_FILENAME in the Tauri v2 environment-variable docs.
+#
+# The file lives at the project root so it also applies when the CLI watches
+# the Cargo workspace root. A copy next to `tauri.conf.json` covers the case
+# where the watcher is rooted at the app crate.
+target/
+node_modules/
+src/tauri-gui-frontend/dist/

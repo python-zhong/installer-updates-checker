@@ -1,0 +1,4 @@
+# Generated Tauri schemas are rewritten by `tauri-build` when the configuration
+# changes. Watching them can make the dev watcher see its own build output and
+# trigger another rebuild.
+gen/
