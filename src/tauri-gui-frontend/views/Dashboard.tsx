@@ -39,11 +39,18 @@ export default function Dashboard() {
     const [searchQuery, setSearchQuery] = useState("");
     const [checkModalOpen, setCheckModalOpen] = useState(false);
     const [refreshModalOpen, setRefreshModalOpen] = useState(false);
-    const [detailsSwId, setDetailsSwId] = useState<string | null>(null);
+    // The row a details modal was opened from. The table has one row per
+    // (channel, version type) item, so the channel is part of the row's
+    // identity: without it the modal could not tell which item the user
+    // clicked.
+    const [detailsTarget, setDetailsTarget] = useState<{
+        swId: string;
+        channelName: string;
+    } | null>(null);
     const [detailKey, setDetailKey] = useState(0);
     const errorShown = useRef(false);
 
-    useMenuBlocker(!!detailsSwId);
+    useMenuBlocker(!!detailsTarget);
 
     const load = useCallback(async () => {
         errorShown.current = false;
@@ -63,7 +70,11 @@ export default function Dashboard() {
             }
 
             setCurrentDir(dir);
-            const data = await invoke<ListEntry[]>("list_software");
+            // The raw list keeps one row per checked source instance instead of
+            // merging a channel's sources into one row. Sources of one channel
+            // can report different versions (and version types), so the
+            // dashboard shows each source's own result.
+            const data = await invoke<ListEntry[]>("list_software_raw");
             setEntries(data);
         } catch (err) {
             const msg = String(err);
@@ -306,22 +317,38 @@ export default function Dashboard() {
                         },
                         {
                             key: "channel",
-                            label: t("dashboard.channel"),
+                            label: `${t("dashboard.channel")} / ${t("dashboard.source")}`,
                             render: (e) => (
-                                <span style={{ color: "var(--text-dim)", fontSize: 13 }}>
-                                    {e.channel_name}
-                                </span>
+                                <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                                    <span style={{ color: "var(--text-dim)", fontSize: 13 }}>
+                                        {e.channel_name}
+                                    </span>
+                                    <span
+                                        title={e.source_label}
+                                        style={{
+                                            color: "var(--text-dim)",
+                                            fontSize: 11,
+                                            fontFamily: "var(--font-mono)",
+                                        }}
+                                    >
+                                        {e.source_label}
+                                    </span>
+                                </div>
                             ),
                         },
                         {
-                            key: "current",
-                            label: t("dashboard.currentVersion"),
-                            render: (e) => <>{e.local_version || "—"}</>,
-                        },
-                        {
-                            key: "latest",
-                            label: t("dashboard.latestVersion"),
-                            render: (e) => <>{e.version_info || "—"}</>,
+                            key: "version",
+                            // Current version on top, latest below; the header
+                            // names the two lines in the same order.
+                            label: `${t("dashboard.currentVersion")} / ${t("dashboard.latestVersion")}`,
+                            render: (e) => (
+                                <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                                    <span style={{ fontSize: 13 }}>{e.local_version || "—"}</span>
+                                    <span style={{ color: "var(--text-dim)", fontSize: 12 }}>
+                                        {e.version_info || "—"}
+                                    </span>
+                                </div>
+                            ),
                         },
                         ...(showCheckTime
                             ? [
@@ -351,7 +378,7 @@ export default function Dashboard() {
                     data={displayed}
                     rowKey={(e) => `${e.sw_id}-${e.channel_name}-${e.source_label}`}
                     onRowClick={(e) => {
-                        setDetailsSwId(e.sw_id);
+                        setDetailsTarget({ swId: e.sw_id, channelName: e.channel_name });
                         setDetailKey((k) => k + 1);
                     }}
                 />
@@ -373,9 +400,10 @@ export default function Dashboard() {
             />
             <SoftwareDetailsModal
                 key={detailKey}
-                swId={detailsSwId ?? ""}
-                open={!!detailsSwId}
-                onClose={() => setDetailsSwId(null)}
+                swId={detailsTarget?.swId ?? ""}
+                channelName={detailsTarget?.channelName ?? ""}
+                open={!!detailsTarget}
+                onClose={() => setDetailsTarget(null)}
                 t={t}
             />
         </div>

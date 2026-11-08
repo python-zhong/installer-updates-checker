@@ -24,11 +24,7 @@ export default defineConfig(async () => ({
             // every `cargo build` and, on Windows, surfaces EBUSY for the
             // linker's locked outputs. The prod build output is not an input
             // either.
-            ignored: [
-                "**/target/**",
-                "**/src/crates/**",
-                "**/src/tauri-gui-frontend/dist/**",
-            ],
+            ignored: ["**/target/**", "**/src/crates/**", "**/src/tauri-gui-frontend/dist/**"],
         },
     },
     build: {

@@ -42,6 +42,7 @@
         "subtitle": "所有受追踪软件的版本概览",
         "name": "名称",
         "channel": "频道",
+        "source": "来源",
         "currentVersion": "当前版本",
         "latestVersion": "最新版本",
         "status": "状态",
@@ -82,7 +83,8 @@
         "checked": "检查于：",
         "downloadUrl": "下载地址：",
         "updateAvailable": "有更新",
-        "upToDate": "已最新"
+        "upToDate": "已最新",
+        "inheritedSource": "继承自软件级"
     },
     "menu": {
         "file": "文件(&F)",

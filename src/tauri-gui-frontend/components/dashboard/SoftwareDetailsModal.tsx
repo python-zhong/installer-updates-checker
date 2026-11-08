@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Modal } from "../repository/BasicDialogs";
 import { SoftwareData } from "../repository/SourceParamsTable";
+import { channelSourceKinds } from "./sourceKinds";
 
 interface DownloadEntry {
     url: string;
@@ -38,11 +39,15 @@ async function openDownloadUrl(url: string) {
 
 export default function SoftwareDetailsModal({
     swId,
+    channelName,
     open,
     onClose,
     t,
 }: {
     swId: string;
+    /** Channel of the dashboard row that opened this modal. The modal is scoped
+     * to that channel; empty means "no row context" (show every channel). */
+    channelName?: string;
     open: boolean;
     onClose: () => void;
     t: (key: string, vars?: Record<string, string | number>) => string;
@@ -51,6 +56,10 @@ export default function SoftwareDetailsModal({
     const [entries, setEntries] = useState<EntryInfo[]>([]);
     const [loading, setLoading] = useState(false);
     const [visible, setVisible] = useState(true);
+    // Channel picked from the modal's dropdown; `null` follows the row that
+    // opened the modal. The parent remounts this component for every row click,
+    // so a pick never leaks into the next open.
+    const [pickedChannel, setPickedChannel] = useState<string | null>(null);
 
     // Notify parent when modal is actually closed (for menu unblock etc.)
     const close = () => setVisible(false);
@@ -82,6 +91,25 @@ export default function SoftwareDetailsModal({
 
     if (!open || !visible) return null;
 
+    // The dashboard table has one row per (software, channel) item and opens
+    // this modal from that row, so scope the details to the clicked channel:
+    // showing the software's other channels here made the same item appear in
+    // the modal that had already been split out as a separate row. The channel
+    // heading is a dropdown when the software has more than one channel, so the
+    // other channels can be inspected without closing the modal. No row context
+    // (or a channel that vanished since the list was loaded) falls back to
+    // every configured channel.
+    const allChannels = sw?.channels ?? [];
+    const activeChannel = pickedChannel ?? channelName ?? "";
+    const matchedChannels = activeChannel
+        ? allChannels.filter((c) => c.name === activeChannel)
+        : [];
+    const scoped = matchedChannels.length > 0;
+    const channels = scoped ? matchedChannels : allChannels;
+    const title = `${t("dashboard.detailsTitle")} — ${sw?.name ?? swId}${
+        scoped ? ` (${activeChannel})` : ""
+    }`;
+
     // Group runtime entries by channel
     const channelEntries = new Map<string, EntryInfo[]>();
     for (const e of entries) {
@@ -95,7 +123,7 @@ export default function SoftwareDetailsModal({
     }
 
     return (
-        <Modal title={`${t("dashboard.detailsTitle")} — ${sw?.name ?? swId}`} onClose={close}>
+        <Modal title={title} onClose={close}>
             {loading ? (
                 <p style={{ color: "var(--text-dim)" }}>{t("common.loading")}</p>
             ) : !sw ? (
@@ -120,19 +148,48 @@ export default function SoftwareDetailsModal({
                         </p>
                     </div>
 
-                    {/* Channels — iterate config sources, match runtime data */}
-                    {(sw.channels ?? []).map((ch) => {
+                    {/* Channels — iterate the clicked channel's config sources,
+                        match runtime data */}
+                    {channels.map((ch) => {
                         const chEnts = channelEntries.get(ch.name) ?? [];
-                        const srcKinds = ch.sources ? Object.keys(ch.sources) : [];
+                        const srcKinds = channelSourceKinds(ch.sources, sw.sources);
                         return (
                             <div
-                                key={ch.name}
+                                // In the scoped case this is the only channel
+                                // block and switching happens through the
+                                // dropdown inside it: keep the container mounted
+                                // so the select keeps focus while its value
+                                // changes. The fallback case renders one block
+                                // per channel, where the name is stable anyway.
+                                key={scoped ? "active-channel" : ch.name}
                                 style={{
                                     borderTop: "1px solid var(--surface)",
                                     paddingTop: 10,
                                 }}
                             >
-                                <div style={{ fontWeight: 600, fontSize: 14 }}>{ch.name}</div>
+                                {scoped && allChannels.length > 1 ? (
+                                    <select
+                                        value={ch.name}
+                                        onChange={(e) => setPickedChannel(e.target.value)}
+                                        aria-label={t("dashboard.channel")}
+                                        style={{
+                                            width: "auto",
+                                            fontSize: 14,
+                                            fontWeight: 600,
+                                            padding: "2px 8px",
+                                            background: "var(--bg)",
+                                            color: "var(--text)",
+                                        }}
+                                    >
+                                        {allChannels.map((option) => (
+                                            <option key={option.name} value={option.name}>
+                                                {option.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <div style={{ fontWeight: 600, fontSize: 14 }}>{ch.name}</div>
+                                )}
                                 <div
                                     style={{
                                         fontSize: 12,
@@ -153,12 +210,10 @@ export default function SoftwareDetailsModal({
                                     )}
                                 </div>
 
-                                {/* One block per configured source kind */}
-                                {srcKinds.map((kind) => {
-                                    const params = (ch.sources?.[kind] ?? {}) as Record<
-                                        string,
-                                        unknown
-                                    >;
+                                {/* One block per effective source kind: the
+                                    channel's own plus the software-level ones
+                                    it inherits */}
+                                {srcKinds.map(({ kind, inherited, params }) => {
                                     const desc =
                                         typeof params.description === "string"
                                             ? params.description
@@ -177,6 +232,19 @@ export default function SoftwareDetailsModal({
                                                 style={{ color: "var(--accent)", fontWeight: 600 }}
                                             >
                                                 {kind}
+                                                {inherited && (
+                                                    <span
+                                                        style={{
+                                                            color: "var(--text-dim)",
+                                                            fontWeight: 400,
+                                                            fontSize: 11,
+                                                            fontStyle: "italic",
+                                                            marginLeft: 8,
+                                                        }}
+                                                    >
+                                                        {t("dashboard.inheritedSource")}
+                                                    </span>
+                                                )}
                                             </div>
                                             <div style={{ paddingLeft: 12 }}>
                                                 <div
@@ -367,61 +435,6 @@ export default function SoftwareDetailsModal({
                             </div>
                         );
                     })}
-
-                    {/* Software-level sources */}
-                    {sw.sources && Object.keys(sw.sources).length > 0 && (
-                        <div style={{ borderTop: "1px solid var(--surface)", paddingTop: 10 }}>
-                            <div
-                                style={{
-                                    fontSize: 12,
-                                    color: "var(--text-dim)",
-                                    fontWeight: 600,
-                                    marginBottom: 4,
-                                }}
-                            >
-                                {t("manage.softwareLevelSources")}
-                            </div>
-                            {Object.entries(sw.sources).map(([kind, params]) => {
-                                const p = params as Record<string, unknown>;
-                                const desc =
-                                    typeof p.description === "string" ? p.description : undefined;
-                                return (
-                                    <div
-                                        key={kind}
-                                        style={{
-                                            marginBottom: 4,
-                                            padding: "4px 8px",
-                                            background: "var(--bg)",
-                                            borderRadius: 4,
-                                            marginLeft: 8,
-                                        }}
-                                    >
-                                        <span
-                                            style={{
-                                                fontWeight: 600,
-                                                fontSize: 12,
-                                                color: "var(--accent)",
-                                            }}
-                                        >
-                                            {kind}
-                                        </span>
-                                        {desc && (
-                                            <span
-                                                style={{
-                                                    fontSize: 12,
-                                                    color: "var(--text)",
-                                                    fontStyle: "italic",
-                                                    marginLeft: 8,
-                                                }}
-                                            >
-                                                — {desc}
-                                            </span>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
                 </div>
             )}
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>

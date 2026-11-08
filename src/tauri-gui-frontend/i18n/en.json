@@ -42,6 +42,7 @@
         "subtitle": "Overview of all tracked software versions",
         "name": "Name",
         "channel": "Channel",
+        "source": "Source",
         "currentVersion": "Current Version",
         "latestVersion": "Latest Version",
         "status": "Status",
@@ -82,7 +83,8 @@
         "checked": "Checked:",
         "downloadUrl": "Download:",
         "updateAvailable": "Update available",
-        "upToDate": "Up to date"
+        "upToDate": "Up to date",
+        "inheritedSource": "inherited from software level"
     },
     "menu": {
         "file": "&File",

@@ -47,7 +47,7 @@ description = "Stable releases"  # 频道描述（可选）
 描述可通过以下方式**查看**：
 
 - CLI `show <id>` 命令（文本和 JSON 输出）
-- GUI Dashboard — 点击任意软件行打开只读详情 modal
+- GUI Dashboard — 点击任意行打开该软件与频道的只读详情 modal（频道可在弹窗内通过下拉框切换；继承自软件级的源会标注）
 
 描述可通过以下方式**编辑**：
 

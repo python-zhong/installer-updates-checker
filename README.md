@@ -58,7 +58,8 @@ or the system-specific bundle output).
 **What's included:**
 
 - **Dashboard** — lists all configured software with update status (compares `current.db`
-  vs `local.db`). Run checks, refresh acknowledgements, search and filter results.
+  vs `local.db`), one row per channel and source. Run checks, refresh acknowledgements,
+  search and filter results; click a row to open that software/channel's details.
 - **Manage Repository** — full visual editor for `repo.toml`: add, edit and remove
   softwares, channels, sources (with typed parameter editing), custom source templates
   (with arguments and conditional params), and repo-level defaults.

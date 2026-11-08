@@ -47,7 +47,9 @@ The `description` field is an optional, user-editable string that can appear in 
 Descriptions are **displayed** in:
 
 - CLI `show <id>` command (text and JSON output)
-- GUI Dashboard — click any software row to open a read-only detail modal
+- GUI Dashboard — click any row to open a read-only detail modal for that software and channel
+  (the channel can be switched from the modal's dropdown; a source inherited from the software
+  level is marked as inherited)
 
 Descriptions are **edited** in:
 
