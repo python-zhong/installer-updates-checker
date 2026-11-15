@@ -8,11 +8,11 @@ description = "Updates Checker for Installers - core crate"
 
 [dependencies]
 regex = "1.13.1"
-rusqlite = { version = "0.40.2", features = ["bundled"] }
-scraper = "0.27.0"
+rusqlite = { version = "0.42.0", features = ["bundled"] }
+scraper = "0.29.0"
 strfmt = "0.2.6"
 url = "2.5.8"
-zip = "9.0.5"
+zip = "9.5.1"
 
 async-trait.workspace = true
 chrono.workspace = true
