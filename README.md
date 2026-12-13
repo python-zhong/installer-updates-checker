@@ -2,6 +2,9 @@
 
 [中文版](README_cn.md)
 
+> [!WARNING]
+> This project is no longer maintained. Please consider using an alternative.
+
 A CLI tool that checks for updates of software installers by querying multiple sources
 (GitHub releases, web pages, WinGet, etc.). Results are cached in SQLite databases for
 offline reference and incremental checking. Supports user-editable descriptions on
